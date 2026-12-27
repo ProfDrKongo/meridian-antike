@@ -1,0 +1,204 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "MOVE"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 80
+              }
+            },
+            "required": [
+              "type",
+              "unit",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "FOUND_CITY"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "type",
+              "unit"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "PRODUCE"
+                ]
+              },
+              "city": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              },
+              "item": {
+                "type": "string",
+                "enum": [
+                  "Wache",
+                  "Bote",
+                  "Siedler",
+                  "Sch\u00fctze"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "city",
+              "item"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RESEARCH"
+                ]
+              },
+              "tech": {
+                "type": "string",
+                "enum": [
+                  "Bogen",
+                  "Archiv",
+                  "Gilde",
+                  "Optik",
+                  "Signal"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "tech"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "DIPLOMACY"
+                ]
+              },
+              "other": {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B",
+                  "C"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "WAR",
+                  "TRADE",
+                  "PEACE"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "other",
+              "mode"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ATTACK"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "type",
+              "unit",
+              "target"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "END_TURN"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "reason",
+    "actions"
+  ]
+}

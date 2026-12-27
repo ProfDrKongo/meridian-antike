@@ -1,0 +1,1 @@
+{"version":"0.2.0","configurations":[{"name":"Meridian lokal","type":"debugpy","request":"launch","module":"uvicorn","args":["app:app","--host","127.0.0.1","--port","8000"],"cwd":"${workspaceFolder}","env":{"CONCURRENCY":"1","LOG_PROMPTS":"0"}}]}

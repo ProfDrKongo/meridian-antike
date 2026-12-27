@@ -1,0 +1,5 @@
+{
+ "A":{"name":"Ägypten","capital":"Memphis","expansion":3,"economy":5,"science":3,"military":2,"riskAversion":4,"style":"Nilwirtschaft. Sichere Auen und baue dichte, gut verteidigte Siedlungen. Nutze Handel und Forschung.","trait":"Nilauen · +2 Nahrung je Stadt mit eigener Aue, einmal pro Stadt. Neue Städte 14 HP. Schützen kosten 5 Gold."},
+ "B":{"name":"Persien","capital":"Susa","expansion":5,"economy":4,"science":3,"military":4,"riskAversion":2,"style":"Königsstraße. Erkunde mit Boten, sichere Siedler mit Wachen und suche Handelspartner. Vermeide offene Flanken.","trait":"Königsstraße · Boten sehen 4 Felder weit. Siedler kosten 8 Arbeit und 6 Gold. Neue Städte haben nur 10 HP."},
+ "C":{"name":"China","capital":"Chang’an","expansion":3,"economy":3,"science":5,"military":3,"riskAversion":3,"style":"Han-Werkstätten. Erforsche Bogen und Archiv, decke Grenzen mit Schützen und strebe Signal an. Plane Siedler früh.","trait":"Han-Werkstätten · Schützen kosten 9 Arbeit. Jede vierte Runde +1 Wissen im ganzen Reich. Siedler kosten 17 Arbeit."}
+}
