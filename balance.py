@@ -1,5 +1,5 @@
 """Reproducible, isolated economy benchmarks. No runtime opponent policy."""
-from engine.game import new, finish, owned, income
+from engine.game import new, new_hex, finish, owned, income
 from itertools import permutations
 from rules.antike import costs
 
@@ -34,13 +34,13 @@ def measure(w,c):
             return start,times,pop,r
     raise AssertionError("Signal fehlt")
 
-def expansion_benchmark(c, seed=19, starts=(10, 16, 67)):
+def expansion_benchmark(c, seed=19, starts=None):
     """Isolate a fixed research/build sequence. No live opponent decisions."""
     from engine.game import ActionValidator
     from rules.antike import SPECIAL
     from rules.catalog import END
 
-    w = new(seed, starts)
+    w = new_hex(seed) if starts is None else new(seed, starts)
     key = next(iter(owned(w, c, "cities")))
     perk = SPECIAL[c]
     goals = iter(["Bogen", perk["tech"], "Archiv", "Gilde", "Optik", "Signal"])
@@ -75,5 +75,5 @@ if __name__ == "__main__":
     for side in "ABC":
         data = [measure(new(seed, pos), side)
                 for pos in permutations((10, 16, 67)) for seed in range(5)]
-        print(side, len(data), data[0], all(x == data[0] for x in data))
-        print(side, expansion_benchmark(side))
+        print("9x9", side, len(data), data[0], all(x == data[0] for x in data))
+        print("17x13", side, expansion_benchmark(side))

@@ -8,7 +8,9 @@ class StateSerializer:
         visible = sight(w,c)
         land = borders(w)
         cities = {i:dict(t,income=income(w,t)) for i,t in owned(w,c,"cities").items()}
-        return dict(actualUnitCosts=catalog(c),round=w["round"],me=c,width=N,economy=dict(w["civs"][c]),
+        grid = w.get("grid", dict(width=N,height=N,layout="square"))
+        return dict(actualUnitCosts=catalog(c),round=w["round"],me=c,**grid,
+                    economy=dict(w["civs"][c]),
                     cities=cities,units=owned(w,c,"units"),
                     tiles=[[p,w["tiles"][p],land.get(p,(0,None))[1]] for p in sorted(visible)],
                     neighbors=contacts(w,c),wars=[x for x in w["wars"] if c in x],

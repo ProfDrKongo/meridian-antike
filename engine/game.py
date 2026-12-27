@@ -1,15 +1,43 @@
 from rules.antike import BUILDINGS, SPECIAL, catalog, costs, city_hp, tech_catalog
 from copy import deepcopy
 from random import Random
-from rules.catalog import YIELDS, UNITS, TECH, END, N
+from rules.catalog import YIELDS, UNITS, TECH, END, N, LEGACY_TERRAINS, IMPASSABLE
 
 CELLS = range(N*N)
+HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
 
 def distance(a,b):
     return abs(a%N-b%N)+abs(a//N-b//N)
 
 def nearby(p,r):
     return [q for q in CELLS if distance(p,q)<=r]
+
+def distance_on(w, a, b):
+    grid = w.get("grid")
+    if not grid or grid["layout"] != "odd-r":
+        return distance(a, b)
+    ar, ac = divmod(a, grid["width"])
+    br, bc = divmod(b, grid["width"])
+    # Subtract half the row number to convert offset columns to axial columns.
+    dq = (ac - ar // 2) - (bc - br // 2)
+    dr = ar - br
+    return max(abs(dq), abs(dr), abs(dq + dr))
+
+def neighbors(w, p):
+    grid = w.get("grid")
+    if not grid or grid["layout"] != "odd-r":
+        return [q for q in nearby(p, 1) if p != q]
+    width, height = grid["width"], grid["height"]
+    row, col = divmod(p, width)
+    diagonal = col + (1 if row % 2 else -1)
+    adjacent = ((row, col - 1), (row, col + 1), (row - 1, col),
+                (row - 1, diagonal), (row + 1, col), (row + 1, diagonal))
+    return sorted(r * width + c for r, c in adjacent if 0 <= r < height and 0 <= c < width)
+
+def nearby_on(w, p, radius):
+    if radius == 1:
+        return sorted([p, *neighbors(w, p)])
+    return [q for q in range(len(w["tiles"])) if distance_on(w, p, q) <= radius]
 
 def spawn(w,c,p,k):
     w["civs"][c]["serial"] += 1
@@ -24,38 +52,108 @@ def production_cost(c,k):
         return BUILDINGS[k][:2]
     return costs(c,k)[:2]
 
+def initial_world(seed, tiles):
+    return dict(seed=seed,tiles=tiles,round=1,active="A",
+             units={},cities={},civs={},wars=[],offers=[],winner=None)
+
+def place_civilization(w, c, p, scout):
+    w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[])
+    city(w,c,p)
+    spawn(w,c,p,"Wache")
+    spawn(w,c,scout,"Bote")
+
 def new(seed,starts=(10,16,67)):
     rng = Random(seed)
-    w = dict(seed=seed,tiles=rng.choices(list(YIELDS),k=N*N),round=1,active="A",
-             units={},cities={},civs={},wars=[],offers=[],winner=None)
+    w = initial_world(seed, rng.choices(LEGACY_TERRAINS,k=N*N))
     # Same starting yields. Keep the rest of the map seed-dependent.
     for p in starts:
-        ring = list(YIELDS)
+        ring = list(LEGACY_TERRAINS)
         rng.shuffle(ring)
         for q,terrain in zip([p-N,p-1,p+1,p+N],ring):
             w["tiles"][q]=terrain
         w["tiles"][p]="Aue"
     for c,p in zip("ABC",starts):
-        w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[])
-        city(w,c,p)
-        spawn(w,c,p,"Wache")
-        spawn(w,c,p+1,"Bote")
+        place_civilization(w, c, p, p + 1)
     return w
+
+def hex_map(w, rng, starts):
+    width, height = w["grid"]["width"], w["grid"]["height"]
+    cells = range(width * height)
+    terrain = rng.choices(LEGACY_TERRAINS, weights=(4, 4, 2, 2), k=len(cells))
+    west = east = 1
+    for row in range(height):
+        west = max(1, min(2, west + rng.choice((-1, 0, 0, 1))))
+        east = max(1, min(2, east + rng.choice((-1, 0, 0, 1))))
+        for col in range(width):
+            if row == 0 or col < west or col >= width - east:
+                terrain[row * width + col] = "Meer"
+
+    for feature, col, row, radius in (("Gebirge", 4, 7, 2), ("Gebirge", 13, 7, 1),
+                                      ("Wüste", 7, 5, 2), ("Wüste", 12, 10, 2)):
+        center = (row + rng.randint(-1, 1)) * width + col + rng.randint(-1, 1)
+        for p in cells:
+            if terrain[p] != "Meer" and distance_on(w, center, p) <= radius:
+                terrain[p] = feature
+
+    # On each row a river step can stay in its column or follow the offset diagonal.
+    col = 10
+    for row in range(1, height):
+        terrain[row * width + col] = "Fluss"
+        col = max(10, min(11, col + rng.choice((0, 1 if row % 2 else -1))))
+
+    for p in starts:
+        ring = [*LEGACY_TERRAINS, "Wüste", "Wüste"]
+        rng.shuffle(ring)
+        terrain[p] = "Aue"
+        for q, feature in zip(neighbors(w, p), ring):
+            terrain[q] = feature
+    return terrain
+
+def new_hex(seed):
+    rng = Random(seed)
+    w = initial_world(seed, [])
+    w["grid"] = HEX_GRID.copy()
+    width = w["grid"]["width"]
+    starts = (2 * width + 3, 2 * width + 13, 10 * width + 8)
+    # Reject terrain arrangements that cut off any passable cell.
+    while True:
+        w["tiles"] = hex_map(w, rng, starts)
+        land = {p for p, terrain in enumerate(w["tiles"]) if terrain not in IMPASSABLE}
+        open_land = [starts[0]]
+        land.remove(starts[0])
+        while open_land:
+            p = open_land.pop()
+            for q in neighbors(w, p):
+                if q in land:
+                    land.remove(q)
+                    open_land.append(q)
+        if not land:
+            break
+    for c, p in zip("ABC", starts):
+        place_civilization(w, c, p, p + 1)
+    return w
+
+def passable(w, p):
+    return not w.get("grid") or w["tiles"][p] not in IMPASSABLE
 
 def owned(w,c,key):
     return {i:o for i,o in w[key].items() if o["c"]==c}
 
 def borders(w):
-    # Ties go to the lower city cell.
-    return {p:min((distance(p,t["p"]),t["p"],t["c"]) for t in w["cities"].values()
-                  if distance(p,t["p"])<=1)[1:]
-            for p in CELLS if any(distance(p,t["p"])<=1 for t in w["cities"].values())}
+    claims = {}
+    for t in w["cities"].values():
+        center = t["p"]
+        for p in nearby_on(w, center, 1):
+            # A center beats adjacent claims. Ties go to the lower city cell.
+            claim = (int(p != center), center, t["c"])
+            claims[p] = min(claim, claims.get(p, claim))
+    return {p: claims[p][1:] for p in sorted(claims)}
 
 def sight(w,c):
     seen = {p for p,(_,owner) in borders(w).items() if owner==c}
     for key in ("units","cities"):
         for o in owned(w,c,key).values():
-            seen.update(nearby(o["p"],(4 if c=="B" else 3) if o.get("k")=="Bote" else 2))
+            seen.update(nearby_on(w,o["p"],(4 if c=="B" else 3) if o.get("k")=="Bote" else 2))
     return seen
 
 def contacts(w,c):
@@ -77,16 +175,16 @@ def legal(w,c):
         if u["used"]:
             continue
         p = u["p"]
-        for q in nearby(p,1):
+        for q in neighbors(w,p):
             t = w["cities"].get(str(q))
-            if q not in occupied and (not t or t["c"]==c):
+            if q not in occupied and passable(w,q) and (not t or t["c"]==c):
                 opts.append(dict(type="MOVE",unit=i,to=q))
-        if u["k"]=="Siedler" and p not in land:
+        if u["k"]=="Siedler" and p not in land and passable(w,p):
             opts.append(dict(type="FOUND_CITY",unit=i))
         reach = UNITS[u["k"]][3]
         for key in ("units","cities"):
             for j,v in w[key].items():
-                if pair(c,v["c"]) in w["wars"] and distance(p,v["p"])<=reach and reach:
+                if pair(c,v["c"]) in w["wars"] and distance_on(w,p,v["p"])<=reach and reach:
                     if key=="cities" and v["p"] in occupied:
                         continue
                     opts.append(dict(type="ATTACK",unit=i,target=key+":"+j))
@@ -156,7 +254,9 @@ def finish(w,c):
                     t.setdefault("buildings",[]).append(k)
                     t.update(build=None,work=0)
                     continue
-                for q in nearby(t["p"],1):
+                for q in nearby_on(w,t["p"],1):
+                    if not passable(w,q):
+                        continue
                     if any(u["p"]==q for u in w["units"].values()):
                         continue
                     if borders(w).get(q,(None,None))[1]!=c:

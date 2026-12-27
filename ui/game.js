@@ -1,8 +1,7 @@
 const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
 const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff'}
-const terrainIcons = {Aue: '≈', Forst: '♠', Salz: '∴', Glas: '◇'}
-const pieceIcons = {Stadt: '♜', Wache: 'W', Bote: 'B', Siedler: 'S', Schütze: '↑', Streitwagen: 'SW', Unsterbliche: 'U', Armbrustschütze: 'AS'}
+const terrainColors = {Aue: '#8c9a60', Forst: '#526f55', Salz: '#d3b382', Glas: '#9eb5b6', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3'}
 const diplomacy = {WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten'}
 let state, head = 0, plan = [], busy = false, auto = false, selected = null
 
@@ -151,52 +150,54 @@ function productionText(city) {
   return city.build + ' · ' + city.work + target + ' Arbeit'
 }
 
-function showMap() {
+function showMap(focus = false) {
   const {v} = state
-  const map = $('map')
-  const info = $('info')
-  map.replaceChildren()
-  info.replaceChildren()
+  const grid = state.grid || {width: v.width || 9, height: v.width || 9, layout: 'square'}
+  const tiles = v.tiles || []
   const pieces = [
-    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id})),
-    ...Object.values(v.cities || {}).map(city => ({...city, k: 'Stadt'})),
+    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id})),
+    ...Object.entries(v.cities || {}).map(([id, city]) => ({...city, id: 'cities:' + id, k: 'Stadt'})),
     ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => ({id, c, p, k: k || 'Stadt', hp}))
   ]
-  for (let p = 0; p < 81; p++) {
-    const tile = v.tiles?.find(t => t[0] === p)
-    const here = pieces.filter(piece => piece.p === p)
-    const name = tile ? 'Feld ' + p + ' · ' + tile[1] : 'Feld ' + p + ' · Unbekannt'
-    const button = add(map, 'button', undefined, (tile?.[1] || 'fog') + (selected === p ? ' selected' : ''))
-    if (tile?.[2]) button.style.setProperty('--owner', colors[tile[2]])
-    button.setAttribute('aria-pressed', String(selected === p))
-    add(button, 'small', p)
-    for (const piece of here) {
-      const icon = add(button, 'b', pieceIcons[piece.k] || piece.k[0])
-      icon.style.color = colors[piece.c]
-    }
-    if (!here.length) button.append(tile ? terrainIcons[tile[1]] : '·')
-    const occupants = here.map(piece => piece.k + ' · ' + profileName(piece.c) + ' · ' + piece.hp + ' LP')
-    button.title = [name, ...occupants].join(' · ')
-    button.setAttribute('aria-label', button.title)
-    button.onclick = () => {
-      selected = p
+  window.atlas.draw($('map'), {
+    grid, tiles, pieces, selected, colors, game: state.game, focus,
+    onSelect(index) {
+      selected = index
       showMap()
-      map.children[p].focus()
+      showOrders()
+      controls()
     }
-    if (selected !== p) continue
-    add(info, 'strong', name)
-    if (tile) add(info, 'p', yields(state.yields[tile[1]]))
-    for (const piece of here) {
-      const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' ' + piece.id + ' · ' + profileName(piece.c)
-      add(info, 'p', description + ' · ' + piece.hp + ' LP')
-      if (piece.k === 'Stadt' && 'build' in piece) {
-        add(info, 'p', productionText(piece))
-        add(info, 'p', 'Gebäude: ' + (piece.buildings?.join(', ') || 'Keine'))
-      }
+  })
+  const info = $('info')
+  info.replaceChildren()
+  if (selected === null) {
+    add(info, 'p', 'Wähle ein Feld für Erträge und Besatzung. Die Reichsfarben markieren die Grenzen.')
+    return
+  }
+  const tile = tiles.find(entry => entry[0] === selected)
+  add(info, 'strong', 'Feld ' + selected + ' · ' + (tile?.[1] || 'Unbekannt'))
+  const tileYields = state.yields[tile?.[1]]
+  if (tileYields) add(info, 'p', yields(tileYields))
+  for (const piece of pieces.filter(item => item.p === selected)) {
+    const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
+    add(info, 'p', description + ' · ' + piece.hp + ' LP')
+    if (piece.k === 'Stadt' && 'build' in piece) {
+      add(info, 'p', productionText(piece))
+      add(info, 'p', 'Gebäude · ' + (piece.buildings?.join(', ') || 'Keine'))
     }
   }
-  if (selected === null) add(info, 'p', 'Feld auswählen, um Erträge und Besatzung zu sehen. Farbrahmen zeigen die Reichsgrenzen.')
-  write('legend', '≈ Aue · ♠ Forst · ∴ Salz · ◇ Glas · ♜ Stadt · W Wache · B Bote · S Siedler · ↑ Schütze · SW Streitwagen · U Unsterbliche · AS Armbrustschütze')
+}
+
+function showTerrainLegend() {
+  const legend = $('legend')
+  legend.replaceChildren()
+  for (const terrain of Object.keys(state.yields)) {
+    const item = add(legend, 'span', undefined, 'terrain-key')
+    const dot = add(item, 'span', '', 'terrain-swatch')
+    dot.style.backgroundColor = terrainColors[terrain] || '#9e927a'
+    dot.setAttribute('aria-hidden', 'true')
+    item.append(terrain)
+  }
 }
 
 function showSpecial() {
@@ -211,7 +212,6 @@ function showSpecial() {
   const researched = economy()?.tech.includes(tech)
   const researching = economy()?.goal === tech
 
-  add(section, 'h3', 'Spezialitäten · ' + profileName(viewer()))
   const cards = add(section, 'div', undefined, 'cards')
   const researchCard = add(cards, 'div', undefined, 'card')
   add(researchCard, 'div', 'Forschung', 'label')
@@ -226,7 +226,7 @@ function showSpecial() {
   else if (!researched && !researching && economy()?.goal) add(researchCard, 'p', 'Laufende Forschung: ' + economy().goal)
 
   const unitCard = add(cards, 'div', undefined, 'card')
-  add(unitCard, 'div', 'Spezialeinheit · ' + pieceIcons[unit], 'label')
+  add(unitCard, 'div', 'Spezialeinheit', 'label')
   add(unitCard, 'strong', unit)
   add(unitCard, 'p', cost(state.units[unit]) + ' · ' + damage + ' Schaden · Reichweite ' + range)
   add(unitCard, 'p', researched ? 'Freigeschaltet' : 'Benötigt ' + needed, 'muted')
@@ -255,8 +255,10 @@ function showCities() {
     location.setAttribute('aria-label', cityName(city) + ' auf Karte')
     location.onclick = () => {
       selected = city.p
-      showMap()
-      $('map').children[city.p].focus()
+      showMap(true)
+      $('map').scrollIntoView({block: 'nearest'})
+      showOrders()
+      controls()
     }
     add(card, 'p', city.pop + ' Bevölkerung · ' + city.hp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''), 'muted')
     add(card, 'p', productionText(city))
@@ -282,17 +284,68 @@ function showOrders() {
   section.replaceChildren()
   const special = state.special?.[viewer()]
   const research = options().filter(action => action.type === 'RESEARCH' && action.tech !== special?.tech)
-  const orders = options().filter(action => !['RESEARCH', 'PRODUCE', 'END_TURN'].includes(action.type))
+  const allOrders = options().filter(action => ['MOVE', 'ATTACK', 'FOUND_CITY'].includes(action.type))
+  const orders = selected === null ? allOrders : allOrders.filter(action => {
+    const unit = state.v.units?.[action.unit]
+    const target = action.target && action.target.split(':')
+    const defender = target && (state.v[target[0]]?.[target[1]]?.p ??
+      state.v.visibleEnemies?.find(enemy => enemy[0] === action.target)?.[2])
+    return unit?.p === selected || action.to === selected || defender === selected
+  })
   if (research.length) {
     add(section, 'h3', 'Forschung')
     const row = add(section, 'div', undefined, 'action-row')
     for (const action of research) actionButton(row, action, action.tech + ' · ' + state.tech[action.tech][0] + ' Wissen')
   }
-  if (orders.length) {
+  if (allOrders.length) {
     const group = add(section, 'div', undefined, research.length ? 'catalog-group' : undefined)
-    add(group, 'h3', 'Einheiten und Diplomatie')
+    const heading = add(group, 'div', undefined, 'row section-heading')
+    add(heading, 'h3', selected === null ? 'Einheiten' : 'Befehle für Feld ' + selected)
+    if (selected !== null) add(heading, 'button', 'Alle Befehle', 'location').onclick = () => {
+      selected = null
+      showMap()
+      showOrders()
+      controls()
+    }
     const row = add(group, 'div', undefined, 'action-row')
     for (const action of orders) actionButton(row, action, describeAction(action))
+    if (!orders.length) add(row, 'p', 'Für dieses Feld sind keine Einheitenbefehle verfügbar.', 'muted')
+  }
+}
+
+function showDiplomacy() {
+  const {v, profiles, mode} = state
+  const observer = viewer()
+  const section = $('diplomacy')
+  section.replaceChildren()
+  if (mode === 'arena') add(section, 'p', 'Sicht von ' + profileName(observer), 'muted')
+  const cards = add(section, 'div', undefined, 'envoys')
+  for (const realm of Object.keys(profiles).filter(realm => realm !== observer)) {
+    const contact = mode === 'arena' ? !!v.civs?.[realm] : v.neighbors?.includes(realm)
+    const war = v.wars?.some(pair => pair.includes(observer) && pair.includes(realm))
+    const offers = (v.offers || []).filter(([from, to]) => (from === observer && to === realm) || (from === realm && to === observer))
+    const card = add(cards, 'article', undefined, 'envoy')
+    card.style.setProperty('--realm', colors[realm])
+    const portrait = add(card, 'canvas', undefined, 'portrait')
+    portrait.setAttribute('role', 'img')
+    portrait.setAttribute('aria-label', 'Porträt · ' + profileName(realm))
+    if (window.drawPortrait) window.drawPortrait(portrait, realm)
+    const body = add(card, 'div', undefined, 'envoy-details')
+    add(body, 'h3', profileName(realm))
+    add(body, 'p', war ? 'Im Krieg' : contact ? 'In Frieden' : mode === 'arena' ? 'Ausgeschieden' : 'Kein Kontakt', war ? 'war' : 'muted')
+    for (const [from, , kind] of offers) {
+      const offer = kind === 'PEACE' ? 'Friedensangebot' : 'Handelsangebot'
+      add(body, 'p', offer + (from === observer ? ' gesendet' : ' erhalten'), 'offer')
+    }
+    const actions = options().filter(action => action.type === 'DIPLOMACY' && action.other === realm)
+    if (actions.length) {
+      const row = add(body, 'div', undefined, 'action-row')
+      for (const action of actions) {
+        const incoming = offers.some(([from, , kind]) => from === realm && kind === action.mode)
+        const label = incoming ? (action.mode === 'PEACE' ? 'Frieden' : 'Handel') + ' annehmen' : diplomacy[action.mode]
+        actionButton(row, action, label)
+      }
+    }
   }
 }
 
@@ -324,7 +377,8 @@ function render() {
   const {v, event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
   $('slider').value = n
-  write('status', (winner ? 'Ende · ' + profileName(winner) : 'Runde ' + round + ' · ' + profileName(active)) + '  /  Zug ' + n + ' von ' + head)
+  const phase = winner ? 'Ende · ' + profileName(winner) : 'Runde ' + round + ' · ' + profileName(active)
+  write('status', phase + ' · Zug ' + n + ' von ' + head)
   write('title', mode === 'arena' ? 'KI-Arena' : profileName(state.player))
   $('traits').replaceChildren()
   for (const realm of mode === 'arena' ? Object.keys(profiles) : [state.player]) {
@@ -336,13 +390,15 @@ function render() {
     (faction.tech.length ? '\nErforscht: ' + faction.tech.join(', ') : '')
   const budget = v.civs ? Object.entries(v.civs).map(([realm, faction]) => profileName(realm) + ' · ' + stats(faction)).join('\n')
     : v.economy ? stats(v.economy) : ''
-  write('stats', budget + '\nKrieg ' + (v.wars?.join(', ') || '–') + ' · Angebote ' + (v.offers?.join(' / ') || '–'))
+  write('stats', budget)
   showMap()
+  showTerrainLegend()
+  showDiplomacy()
   showSpecial()
   showCities()
   showOrders()
   showRules()
-  write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? profileName(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · '))
+  write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? profileName(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · ') || 'Die Partie hat begonnen.')
   write('log', plan.length ? plan.map(describeAction).join('\n') : [
     ...(event.actions || []).map(describeAction),
     ...(event.attempts || []).map(attempt => attempt.ms + ' ms · Tokens ' + (attempt.tokensIn ?? '–') + '/' + (attempt.tokensOut ?? '–') + ' · ' + (attempt.error || 'OK'))

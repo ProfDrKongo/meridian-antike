@@ -1,11 +1,11 @@
 """Explicit live test, not part of offline unittest discovery."""
 import asyncio
 import httpx
-from engine.game import new
+from engine.game import new_hex
 from ai.ollama.client import decide
 
 async def main():
-    w = new(19)
+    w = new_hex(19)
     async with httpx.AsyncClient(timeout=None,trust_env=False) as client:
         for i in range(3):
             c = w["active"]

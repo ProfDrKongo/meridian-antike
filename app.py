@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL
 from ai.state import StateSerializer
-from engine.game import new, ActionValidator, borders
+from engine.game import new_hex, ActionValidator, borders, income
 from rules.catalog import END, YIELDS
 
 ROOT = Path(__file__).parent
@@ -54,10 +54,12 @@ def view(game,n,mode,w,event):
     else:
         land = borders(w)
         v = dict(tiles=[[p,t,land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
-                 cities=w["cities"],units=w["units"],civs=w["civs"],wars=w["wars"],offers=w["offers"])
+                 cities={k:dict(t,income=income(w,t)) for k,t in w["cities"].items()},
+                 units=w["units"],civs=w["civs"],wars=w["wars"],offers=w["offers"])
     viewer = player if human else w["active"]
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
-    return dict(game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
+    return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
+                game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
                 event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
                 catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS,units=catalog(viewer),yields=YIELDS)
@@ -67,7 +69,7 @@ async def create(mode:str="human",seed:int=19,player:str="A"):
     if player not in ("A","B","C") or mode not in ("human","arena"):
         raise HTTPException(400)
     game = uuid.uuid4().hex
-    w = new(seed)
+    w = new_hex(seed)
     w["player"]=player
     save(game,0,mode,w,{})
     return view(game,0,mode,w,{})

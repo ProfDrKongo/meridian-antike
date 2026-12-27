@@ -4,7 +4,8 @@ Vergleiche sichtbare Bedrohungen, freie Bauplätze, Forschung und Nachbarangebot
 Setze ein erreichbares Ziel. Wähle möglichst produktive, miteinander vereinbare Aktionen aus options.
 Starte freie Forschung, erkunde mit Boten, gründe mit Siedlern auf neutralem Boden.
 Im Krieg zuerst Garnisonen beseitigen. Schütze deine letzte Stadt. Keine Annahmen über unsichtbare Felder.
-p und to sind Feldnummern ab 0, p=y*width+x. Orthogonale Schritte. Eine Aktion je Einheit,
+p und to sind Feldnummern ab 0, p=y*width+x. Bei odd-r sechs Hex-Nachbarn mit nach rechts versetzten ungeraden Zeilen, bei square vier Nachbarn.
+Gebirge und Meer sind unpassierbar. Nutze nur angebotene MOVE-Ziele. Eine Aktion je Einheit,
 ein Auftrag je freier Stadt, höchstens ein Kontakt je Nachbar. Prüfe Gesamtgold und Zielkonflikte.
 tiles=[Feld,Terrain,Eigentümer], visibleEnemies=[Ziel,Civ,Feld,Typ,HP], offers=[von,an,Modus].
 Gleiche Gegenofferte schließt Frieden oder bringt beiden 3 Gold. WAR wirkt sofort.

@@ -4,55 +4,78 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian · Antike</title>
-  <link rel="stylesheet" href="style.css?v=antike02">
+  <link rel="stylesheet" href="style.css?v=antike03">
 </head>
 <body>
-  <header>
-    <h1>◈ Meridian · Antike</h1>
-    <label>Karten-Seed <input type="number" id="seed" value="19"></label>
-    <select id="realm" aria-label="Dein Reich">
-      <option value="A">Ägypten</option>
-      <option value="B">Persien</option>
-      <option value="C">China</option>
-    </select>
-    <button id="human">Selbst spielen</button>
-    <button id="arena">KI-Arena</button>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <h1>Meridian <span>Antike</span></h1>
+    </div>
+    <div class="row setup">
+      <label>Karten-Seed <input type="number" id="seed" value="19"></label>
+      <select id="realm" aria-label="Dein Reich">
+        <option value="A">Ägypten</option>
+        <option value="B">Persien</option>
+        <option value="C">China</option>
+      </select>
+      <button id="human">Selbst spielen</button>
+      <button id="arena">KI-Arena</button>
+    </div>
   </header>
   <main>
-    <section class="map-panel" aria-label="Karte und Verlauf">
-      <div class="row"><strong id="status"></strong><button id="debug">Debug</button></div>
+    <section class="atlas-panel" aria-label="Karte und Verlauf">
+      <div class="map-heading row">
+        <h2>Weltkarte</h2>
+        <strong id="status"></strong>
+        <button id="debug">Debug</button>
+      </div>
       <div id="map" aria-label="Spielfeld"></div>
-      <p id="legend"></p>
-      <div class="row" aria-label="Zugverlauf">
-        <button id="back" aria-label="Vorheriger Zug">‹</button>
-        <input id="slider" type="range" min="0" value="0" aria-label="Zug im Verlauf">
-        <button id="next" aria-label="Nächster Zug">›</button>
-        <button id="live">Live</button>
+      <div class="map-footer">
+        <div id="info" aria-live="polite"></div>
+        <div id="legend" aria-label="Gelände"></div>
+        <div class="row timeline" aria-label="Zugverlauf">
+          <span>Verlauf</span>
+          <button id="back" aria-label="Vorheriger Zug">‹</button>
+          <input id="slider" type="range" min="0" value="0" aria-label="Zug im Verlauf">
+          <button id="next" aria-label="Nächster Zug">›</button>
+          <button id="live">Live</button>
+        </div>
       </div>
-      <div id="info" aria-live="polite"></div>
     </section>
-    <aside aria-label="Reich und Aktionen">
-      <h2 id="title"></h2>
-      <div id="traits"></div>
-      <div id="stats"></div>
-      <div class="row">
-        <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+    <aside class="command-panel" aria-label="Reich und Aktionen">
+      <div class="command-heading">
+        <h2 id="title">Reich</h2>
+        <div id="traits"></div>
+        <div id="stats"></div>
+        <div class="row turn-actions">
+          <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+        </div>
+        <p id="msg" role="status"></p>
       </div>
-      <p id="msg" role="status"></p>
-      <section id="special" aria-label="Reichsspezialitäten"></section>
       <section id="cities" aria-label="Städte"></section>
       <section id="choices" aria-label="Weitere Befehle"></section>
+      <details>
+        <summary>Reichsspezialitäten</summary>
+        <section id="special" aria-label="Reichsspezialitäten"></section>
+      </details>
       <details>
         <summary>Regeln &amp; Katalog</summary>
         <div id="rules"></div>
       </details>
-      <details>
-        <summary>Zugprotokoll</summary>
-        <div id="reason"></div><pre id="log"></pre>
-      </details>
     </aside>
+    <section class="diplomacy-panel" aria-labelledby="diplomacy-heading">
+      <h2 id="diplomacy-heading">Diplomatie</h2>
+      <div id="diplomacy"></div>
+    </section>
+    <section class="log-panel" aria-labelledby="log-heading">
+      <h2 id="log-heading">Zugprotokoll</h2>
+      <div id="reason"></div><pre id="log"></pre>
+    </section>
   </main>
   <dialog id="modal"><form method="dialog"><button>Schließen</button></form><pre id="dump"></pre></dialog>
-  <script src="game.js?v=antike02"></script>
+  <script src="pieces.js?v=antike03"></script>
+  <script src="atlas.js?v=antike03"></script>
+  <script src="game.js?v=antike03"></script>
 </body>
 </html>
