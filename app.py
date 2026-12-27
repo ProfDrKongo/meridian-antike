@@ -1,4 +1,4 @@
-from rules.antike import catalog
+from rules.antike import catalog, tech_catalog, SPECIAL, BUILDINGS
 from starlette.responses import Response
 import asyncio
 import json
@@ -13,7 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL
 from ai.state import StateSerializer
 from engine.game import new, ActionValidator, borders
-from rules.catalog import END, TECH, UNITS, YIELDS
+from rules.catalog import END, YIELDS
 
 ROOT = Path(__file__).parent
 DB = ROOT/"saves/antike.db"
@@ -28,11 +28,13 @@ async def local(request:Request,call_next):
     return await call_next(request)
 
 def save(game,n,mode,w,event):
+    DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB)) as db,db:
         db.execute("CREATE TABLE IF NOT EXISTS frames(game TEXT,n INT,mode TEXT,state TEXT,event TEXT,PRIMARY KEY(game,n))")
         db.execute("INSERT INTO frames VALUES(?,?,?,?,?)",(game,n,mode,json.dumps(w),json.dumps(event)))
 
 def load(game,n=-1):
+    DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB)) as db:
         try:
             row = db.execute("SELECT n,mode,state,event FROM frames WHERE game=? AND (?=-1 OR n=?) ORDER BY n DESC LIMIT 1",(game,n,n)).fetchone()
@@ -53,9 +55,12 @@ def view(game,n,mode,w,event):
         land = borders(w)
         v = dict(tiles=[[p,t,land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
                  cities=w["cities"],units=w["units"],civs=w["civs"],wars=w["wars"],offers=w["offers"])
+    viewer = player if human else w["active"]
+    catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
-                event=event,v=v,profiles=PROFILES,model=MODEL,tech=TECH,units=catalog(player if human else w["active"]),yields=YIELDS)
+                event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
+                catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS,units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
 async def create(mode:str="human",seed:int=19,player:str="A"):

@@ -1,10 +1,25 @@
-# Meridian · Drei Reiche
+# Meridian · Antike v0.2
 
-Ein lokales, rundenbasiertes 4X-Spiel mit drei eigenständigen Fraktionen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig.
+Ein lokales, rundenbasiertes 4X-Spiel mit drei eigenständigen Fraktionen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.11 oder 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig.
+
+## Wechsel von v0.1
+
+Die [neuen Technologien, Einheiten und Gebäude](ANTIKE.md) sind nach der Erforschung von Bogen verfügbar. Das Spiel speichert wie bisher in `saves/antike.db`. Bestehende Antike-Städte starten ohne Spezialgebäude. Vor einem Versionswechsel den Server beenden und die Datenbank sichern. Mit v0.2 fortgesetzte Spielstände können neue Aufträge enthalten, die ältere Versionen nicht kennen.
+
+Wenn du die bestehende Python-Umgebung aus dem Vorgängerprojekt nutzt, reichen diese Befehle in PowerShell.
+
+```powershell
+Set-Location C:\Meridian-Antike
+C:\Meridian\.venv\Scripts\python.exe -m unittest -v
+C:\Meridian\.venv\Scripts\python.exe smoke_ollama.py
+C:\Meridian\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001
+```
+
+Öffne [Meridian](http://127.0.0.1:8001). Für eine Neuinstallation folge dem Schnellstart.
 
 ## Schnellstart unter Windows
 
-Entpacke das Archiv. Öffne in VS Code über **Datei → Ordner öffnen** den Ordner Meridian mit app.py. Installiere die Erweiterungen Python und Python Debugger von Microsoft. Öffne ein PowerShell-Terminal im Projektordner.
+Öffne in VS Code über **Datei → Ordner öffnen** den Ordner Meridian-Antike mit app.py. Installiere die Erweiterungen Python und Python Debugger von Microsoft. Öffne ein PowerShell-Terminal im Projektordner.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -18,14 +33,14 @@ Installiere [Ollama](https://ollama.com/download) und starte die Anwendung. Fall
 ollama pull qwen2.5:7b
 ollama list
 .\.venv\Scripts\python.exe smoke_ollama.py
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001
 ```
 
-Öffne [Meridian](http://127.0.0.1:8000). Für F5 wähle über **Python: Select Interpreter** die Datei .venv/Scripts/python.exe und starte „Meridian lokal“. Beende vorher den Terminalserver mit Strg+C. Unter Linux/macOS ersetze `py -3.12` durch `python3.12` und verwende `.venv/bin/python`. Ein Node-Build entfällt.
+Öffne [Meridian](http://127.0.0.1:8001). Für F5 wähle über **Python: Select Interpreter** die Datei .venv/Scripts/python.exe und starte „Meridian lokal“. Beende vorher den Terminalserver mit Strg+C. Unter Linux/macOS ersetze `py -3.12` durch `python3.12` und verwende `.venv/bin/python`. Ein Node-Build entfällt.
 
-**Erste Runde.** Wähle „Selbst spielen“. A1 ist die Wache auf Feld 10, A2 der Bote auf Feld 11. Wähle RESEARCH · Archiv, PRODUCE · 10 · Siedler und MOVE · A2 · 12. „Zurück“ entfernt den letzten Befehl. „Zug beenden“ schreibt alle Befehle gemeinsam fest. Klicke zweimal auf „KI-Zug“, bis A wieder aktiv ist. Nach der Produktion bewege den Siedler aus dem Grenzgebiet und gründe im Folgezug eine Stadt. Ein Klick auf eine Kachel zeigt Erträge, IDs und Trefferpunkte. Die Aktionsliste gilt für alle eigenen Einheiten.
+**Erste Runde mit Ägypten.** Wähle „Selbst spielen“ und erforsche „Bogen“. Wähle bei Stadt 10 den Siedler und bewege den Boten A2 auf Feld 12. „Befehl zurücknehmen“ entfernt den letzten Befehl. „Zug beenden“ schreibt alle Befehle gemeinsam fest. Klicke zweimal auf „KI-Zug“, bis Ägypten wieder aktiv ist. Nach Bogen erscheint unter „Spezialitäten“ die Forschung Wagenbau. Sobald sie fertig ist, kannst du in einer freien Stadt einen Streitwagen oder das Nilometer bauen. Persien beginnt als zweites, China als drittes Reich.
 
-**Arena.** „KI-Arena“ startet eine neue Partie. „KI-Zug“ verarbeitet eine Civ, „Automatik“ spielt bis Pause oder Ende. Pause lässt die laufende Anfrage abschließen. Pfeile und Regler zeigen gespeicherte Stände. „Live“ springt zum neuesten Zug. Beim Wechsel in die Historie gehen unbestätigte Befehle verloren. Die letzte Partie wird über ihre Browser-ID wieder geöffnet. Für eine ältere Partie kopiere vorher die game-ID aus Debug. Setze auf derselben lokalen Seite in der Browserkonsole `localStorage.meridian="DEINE_ID"` und lade neu. Die Datenbank bleibt erhalten.
+**Arena.** „KI-Arena“ startet eine neue Partie. „KI-Zug“ verarbeitet eine Civ, „Automatik“ spielt bis Pause oder Ende. Pause lässt die laufende Anfrage abschließen. Pfeile und Regler zeigen gespeicherte Stände. „Live“ springt zum neuesten Zug. Beim Wechsel in die Historie gehen unbestätigte Befehle verloren. Die letzte Partie wird über ihre Browser-ID wieder geöffnet. Für eine ältere Partie kopiere vorher die game-ID aus Debug. Setze auf derselben lokalen Seite in der Browserkonsole `localStorage.antike="DEINE_ID"` und lade neu. Die Datenbank bleibt erhalten.
 
 ## Architektur und Zuständigkeiten
 
@@ -42,7 +57,7 @@ Python verbindet Regeltests, asynchrone HTTP-Aufrufe, JSON Schema und SQLite dir
 | ai/ollama/client.py | Kontextbudget, HTTP, Fehlerfeedback, Telemetrie und Fallback |
 | app.py | FastAPI, Zugversion, getrennte Ansichten, SQLite |
 | ui/ | HTML, CSS und JavaScript ohne CDN |
-| saves/meridian.db | Automatisch erzeugte lokale Datenbank |
+| saves/antike.db | Automatisch erzeugte lokale Datenbank |
 | tests/test_game.py | Offline-Tests mit künstlichen HTTP-Antworten |
 | smoke_ollama.py und audit.py | Live-Abnahme und deterministischer Replay-Vergleich |
 | .vscode/launch.json | Debug-Profil für F5 |
@@ -50,7 +65,7 @@ Python verbindet Regeltests, asynchrone HTTP-Aufrufe, JSON Schema und SQLite dir
 ### Ablauf eines Zugs
 
 1. Die UI sendet Partie-ID und erwartete Zugnummer. Der Server vergleicht sie unter einer Sperre mit dem letzten Datenbankeintrag. HTTP 409 verhindert doppelte Übernahme. Ein Worker verwaltet den lokalen Spielbetrieb.
-2. Der aktive Spieler ist im Spielstand festgelegt. Für A im Menschenmodus prüft der Server Zwischenstände auf einer Kopie. Nur ein abgeschlossener Zug erzeugt einen neuen Frame.
+2. Der aktive Spieler ist im Spielstand festgelegt. Im Menschenmodus prüft der Server Zwischenstände auf einer Kopie. Nur ein abgeschlossener Zug erzeugt einen neuen Frame.
 3. Für eine KI erzeugt StateSerializer eine neue Sicht. Nur eigene Wirtschaft, eigene Städte und Einheiten, aktuell sichtbare Felder und Gegner, bekannte Nachbarn, eigene Verträge und konkrete Befehle gehen an das Modell. Seed, unbekannte Kartenteile, fremde Aufträge und gegnerische Forschung fehlen. Eigene IDs haben getrennte Zähler. Die Arena-Gesamtansicht wird ausschließlich an die Beobachter-UI geliefert.
 4. Der Client setzt Profil und Regeln ein. Jede Anfrage beginnt ohne Gesprächshistorie. Die Ausgabe muss das Schema erfüllen. Jede KI-Aktion muss Teil der angebotenen Optionen sein. Der Validator berechnet nach jeder Aktion die Legalität neu. So scheitern auch einzeln legale Befehle, die zusammen dasselbe Gold verbrauchen.
 5. Scheitert ein Schritt, bleibt der Ausgangszustand erhalten. Eine zweite Anfrage erhält den Fehler samt Aktionsindex, soweit verfügbar. Danach führt die Engine ausschließlich END_TURN aus. Laufende Produktion und Forschung gehen weiter. Es gibt keine Ersatzstrategie mit Bewertungen oder Suchbaum.
@@ -58,16 +73,16 @@ Python verbindet Regeltests, asynchrone HTTP-Aufrufe, JSON Schema und SQLite dir
 
 ## Spielregeln des MVP
 
-- **Raum und Sicht.** Neun Spalten und neun Zeilen. Feldnummer = 9 × y + x, Ursprung links oben. Vier Bewegungsrichtungen, ein Schritt je Zug. Städte und normale Einheiten sehen bis Manhattan-Distanz 2, Boten bis 3. Außer Sicht verschwindet das Gelände wieder. Diplomatische Kontakte bleiben bekannt. Sichtbare Farbgrenzen zeigen das Gebiet bis Abstand 1. Bei Gleichstand erhält das kleinere Stadtfeld die Kachel. Eine Einheit pro Feld, eigene Stadt und Einheit dürfen zusammenstehen. Fremde Stadtzentren sind blockiert. Grenzübertritte sind frei.
+- **Raum und Sicht.** Neun Spalten und neun Zeilen. Feldnummer = 9 × y + x, Ursprung links oben. Vier Bewegungsrichtungen, ein Schritt je Zug. Städte und normale Einheiten sehen bis Manhattan-Distanz 2, Boten bis 3, persische Boten bis 4. Außer Sicht verschwindet das Gelände wieder. Diplomatische Kontakte bleiben bekannt. Sichtbare Farbgrenzen zeigen das Gebiet bis Abstand 1. Bei Gleichstand erhält das kleinere Stadtfeld die Kachel. Eine Einheit pro Feld, eigene Stadt und Einheit dürfen zusammenstehen. Fremde Stadtzentren sind blockiert. Grenzübertritte sind frei.
 - **Wirtschaft.** Alle zugehörigen Felder liefern am Ende des eigenen Zugs Nahrung, Arbeit, Gold und Wissen. Aue liefert 3/1/0/0, Forst 1/3/0/0, Salz 1/1/2/0, Glas 1/1/0/2. Wachstum kostet 12 × aktuelle Bevölkerung Nahrung. Jede Person bringt eine Arbeit, jede Stadt ein Wissen. Gold wird beim Auftrag gezahlt. Die Produktion setzt die Einheit auf das erste freie eigene Feld im Radius 1, sonst wartet sie. Überschüssige Arbeit verfällt.
-- **Einheiten.** Wache kostet 9 Arbeit und 2 Gold, Schaden 4, Reichweite 1. Bote 6/1, Schaden 2, Reichweite 1. Siedler 14/5, unbewaffnet, gründet auf neutralem Feld und wird verbraucht. Schütze 12/4, Schaden 3, Reichweite 2, benötigt Bogen. Jede Einheit startet mit 8 HP. Bewegung, Angriff oder Gründung verbrauchen ihre Aktion.
-- **Krieg.** Angriff nur bei Krieg. Eine Garnison schützt das Zentrum, bis sie besiegt ist. Bei höchstens 0 HP wechselt die Stadt mit 6 von 12 HP den Besitzer. Die letzte verlorene Stadt entfernt die Civ einschließlich ihrer Einheiten. Keine Heilung und kein Gegenschlag im MVP.
+- **Basiseinheiten.** Für reichsspezifische Kosten gilt [ANTIKE.md](ANTIKE.md). Wache kostet 9 Arbeit und 2 Gold, Schaden 4, Reichweite 1. Bote 6/1, Schaden 2, Reichweite 1. Siedler 14/5, unbewaffnet, gründet auf neutralem Feld und wird verbraucht. Schütze 12/4, Schaden 3, Reichweite 2, benötigt Bogen. Jede Einheit startet mit 8 HP. Bewegung, Angriff oder Gründung verbrauchen ihre Aktion.
+- **Krieg.** Angriff nur bei Krieg. Eine Garnison schützt das Zentrum, bis sie besiegt ist. Bei höchstens 0 HP wechselt die Stadt mit 6 HP und ohne Gebäude den Besitzer. Die letzte verlorene Stadt entfernt die Civ einschließlich ihrer Einheiten. Keine Heilung und kein Gegenschlag im MVP.
 - **Diplomatie.** Pro Nachbar ein Kontakt je Zug. WAR wirkt sofort und löscht offene Angebote des Paars. Gegenseitiges PEACE beendet den Krieg. Gegenseitiges TRADE im Frieden gibt beiden drei Gold. Offerten bleiben bis Annahme oder Zustandswechsel bestehen. Die KI sieht neu freigeschaltete Angriffe erst bei ihrer nächsten Planung. Menschen können sie in der Vorschau auswählen.
 - **Forschung.** Bogen kostet 12, Archiv 16 und Gilde 18. Archiv gibt zwei Wissen, Gilde zwei Gold je Stadt. Bogen und Archiv öffnen Optik für 32. Optik und Gilde öffnen Signal für 65. Ein aktives Ziel, überschüssiges Wissen bleibt erhalten. Signal oder die letzte verbliebene Civ gewinnt. Nach 60 vollständigen Runden endet die Partie sonst remis. Im Menschenmodus endet die Ansicht bei Verlust der eigenen letzten Stadt.
 
 ## Ollama betreiben
 
-Die Vorlage markiert `@PROFILE@` und `@RULES@` als Einsetzstellen. Profilwerte 1–5 sind Textkontext für das Modell. Die Engine verwendet sie in keiner Berechnung. Die Liste legaler Aktionen enthält keine strategische Rangfolge. Beispiel für A im ersten Zug:
+Die Vorlage markiert `@PROFILE@`, `@RULES@` und `@OUTPUT@` als Einsetzstellen. Profilwerte 1–5 sind Textkontext für das Modell. Die Engine verwendet sie in keiner Berechnung. Die Liste legaler Aktionen enthält keine strategische Rangfolge. Beispiel für A im ersten Zug:
 
 ```json
 {"reason":"Der Bote erkundet den Osten, während das Archiv unsere Forschung beschleunigt.","actions":[{"type":"MOVE","unit":"A2","to":12},{"type":"RESEARCH","tech":"Archiv"},{"type":"END_TURN"}]}
@@ -106,6 +121,6 @@ In der Arena zeigt **Debug** den aktuellen Frame. Unter event.attempts stehen Mo
 ### Annahmen, offene Entscheidungen und Release-Abnahme
 
 - Lokales Einzelplatzspiel, vertrauenswürdiger Rechner, ein Uvicorn-Worker. Keine Konten, Netzfreigabe oder Mehrspieler-Isolation. Nur an 127.0.0.1 binden. Spielstände nur bei gestopptem Server sichern. Für Regeländerungen eine Kopie der Datenbank samt passendem Quellstand behalten. Keine automatischen Save-Migrationen.
-- Bewusst kompakte Regeln. Startfelder sind fest, Terrain ist zufällig und nicht auf gleiche Chancen optimiert. Unbegrenzte wiederholte Handelsabschlüsse, Erstzugvorteil und schnelles Forschungsende im Balancing prüfen. Offene Erweiterungen sind Kartengedächtnis, faire Startzonen, Diplomatiefristen und Mehrzugziele.
+- Bewusst kompakte Regeln. Alle Startstädte besitzen die gleiche Geländemischung. Die übrigen Felder hängen vom Seed ab. Unbegrenzte wiederholte Handelsabschlüsse, Erstzugvorteil und schnelles Forschungsende im Balancing prüfen. Offene Erweiterungen sind Kartengedächtnis, faire Startzonen, Diplomatiefristen und Mehrzugziele.
 - Vor einer Freigabe auf der Zielhardware den Live-Test und mehrere komplette Arenen mit dokumentiertem Modellstand durchführen. Modellfehler, Fallback-Quote, Speicherbedarf, Tokenzahl und 95. Perzentil der Zugdauer erfassen. Vorgeschlagenes Ziel nach Warmlauf sind unter 5 % Fallbacks und unter 30 Sekunden pro Zug. Diese Werte sind Zielvorgaben ohne Messnachweis.
 - Die Oberfläche in Firefox und Chromium mit Tastatur, 200 % Zoom und kleinen Fenstern prüfen. Offline-Tests decken keine visuelle Abnahme ab. Vor Distribution Abhängigkeiten samt transitiven Versionen für die Zielplattform einfrieren, Lizenzen prüfen, Save-Versionierung und Speicherbegrenzung für Protokolle ergänzen.

@@ -82,7 +82,13 @@
                   "Wache",
                   "Bote",
                   "Siedler",
-                  "Sch\u00fctze"
+                  "Sch\u00fctze",
+                  "Streitwagen",
+                  "Unsterbliche",
+                  "Armbrustsch\u00fctze",
+                  "Nilometer",
+                  "Satrapenpalast",
+                  "Akademie"
                 ]
               }
             },
@@ -109,7 +115,10 @@
                   "Archiv",
                   "Gilde",
                   "Optik",
-                  "Signal"
+                  "Signal",
+                  "Wagenbau",
+                  "Reichsstra\u00dfe",
+                  "Mechanik"
                 ]
               }
             },

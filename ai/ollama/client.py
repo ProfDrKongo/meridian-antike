@@ -7,10 +7,11 @@ import httpx
 from jsonschema import Draft202012Validator, ValidationError
 from ai.state import StateSerializer
 from engine.game import ActionValidator
-from rules.catalog import END, TECH, UNITS, YIELDS
+from rules.catalog import END, YIELDS
+from rules.antike import BUILDINGS, SPECIAL, tech_catalog
 
 ROOT = Path(__file__).parent
-SCHEMA = json.loads((ROOT/"turn.schema.json").read_text())
+SCHEMA = json.loads((ROOT/"turn.schema.json").read_text(encoding="utf-8"))
 GUARD = Draft202012Validator(SCHEMA)
 PROFILES = json.loads((ROOT.parent.parent/"rules/personas.json").read_text(encoding="utf-8"))
 SYSTEM = (ROOT/"system.txt").read_text(encoding="utf-8")
@@ -28,30 +29,49 @@ def check(plan):
     if not plan["reason"].strip():
         raise ValueError("Kurze Begründung fehlt")
 
+OUTPUT = (
+    'Nur JSON mit reason und actions. Kopiere 1–3 kompatible Aktionen aus options. '
+    'Höchstens 8 Aktionen, danach genau einmal {"type":"END_TURN"}. Keine weiteren Felder.',
+    'Nur JSON mit reason und option. Wähle genau eine Nummer vor dem | aus options. '
+    'option ist eine ganze Zahl. Python beendet danach den Zug.',
+)
+
+
+def snapshots(view):
+    """Apply the same action window to both requests, including retry overhead."""
+    def numbered(options):
+        return [f"{i} | {compact(a)}" for i, a in enumerate(options)]
+
+    options = view["options"]
+    if len(compact(dict(view, options=numbered(options))).encode()) > 12000:
+        rest = options[1:]
+        offset = (view["round"] * 31) % max(1, len(rest))
+        rest = rest[offset:] + rest[:offset]
+        lo, hi = 0, len(rest)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if len(compact(dict(view, options=numbered([END] + rest[:mid]))).encode()) <= 12000:
+                lo = mid
+            else:
+                hi = mid - 1
+        options = [END] + rest[:lo]
+    return (options, compact(dict(view, options=options)),
+            compact(dict(view, options=numbered(options))))
+
+
 async def decide(w,client,timeout=TIMEOUT):
     c = w["active"]
-    system = SYSTEM.replace("@PROFILE@",compact(PROFILES[c])).replace(
-        "@RULES@",compact(dict(tech=TECH,units=UNITS,terrain=YIELDS)))
-    view = StateSerializer.snapshot(w,c)
-    # Rotate the action window in crowded games, without strategic ranking.
-    if len(compact(view).encode())>12000:
-        options = view["options"][1:]
-        offset = (w["round"]*31)%max(1,len(options))
-        view["options"] = [END]
-        for opt in (options[offset:]+options[:offset]):
-            view["options"].append(opt)
-            if len(compact(view).encode())>12000:
-                view["options"].pop()
-                break
-    snapshot = compact(view)
-    retry_snapshot = compact(dict(view,options=[
-        f"{index} | {compact(option)}"
-        for index,option in enumerate(view["options"])]))
+    special = SPECIAL[c]
+    building = special["building"]
+    rules = dict(tech=tech_catalog(c), terrain=YIELDS, special=special,
+                 buildings={building: BUILDINGS[building]})
+    system = SYSTEM.replace("@PROFILE@",compact(PROFILES[c])).replace("@RULES@",compact(rules))
+    options, snapshot, retry_snapshot = snapshots(StateSerializer.snapshot(w,c))
     log = []
     feedback = ""
     for attempt in range(2):
         request_snapshot = snapshot if attempt==0 else retry_snapshot
-        messages = [dict(role="system",content=system),
+        messages = [dict(role="system",content=system.replace("@OUTPUT@", OUTPUT[attempt])),
                     dict(role="user",content=request_snapshot)]
         if feedback:
             messages.append(dict(role="user",content="Korrektur: "+feedback))
@@ -65,14 +85,14 @@ async def decide(w,client,timeout=TIMEOUT):
                 raise ValueError("Snapshot über 12 kB")
             schema = SCHEMA
             if attempt==1:
-                if not view["options"]:
+                if not options:
                     raise ValueError("Keine erlaubten Aktionen verfügbar")
                 schema = dict(
                     type="object",
                     additionalProperties=False,
                     properties=dict(
                         reason=dict(type="string",minLength=1,maxLength=160),
-                        option=dict(type="integer",enum=list(range(len(view["options"])))),
+                        option=dict(type="integer",enum=list(range(len(options)))),
                     ),
                     required=["reason","option"],
                 )
@@ -93,14 +113,14 @@ async def decide(w,client,timeout=TIMEOUT):
             if attempt==0:
                 check(plan)
                 for index,a in enumerate(plan["actions"],1):
-                    if a not in view["options"]:
+                    if a not in options:
                         raise ValueError(f"Aktion {index} illegal: nur Objekte aus options kopieren.")
                 actions = plan["actions"]
             else:
                 Draft202012Validator(schema).validate(plan)
                 if not plan["reason"].strip():
                     raise ValueError("Kurze Begründung fehlt")
-                actions = [view["options"][plan["option"]]]
+                actions = [options[int(plan["option"])]]
                 if actions[0] != END:
                     actions.append(END)
                 plan = dict(reason=plan["reason"],actions=actions)

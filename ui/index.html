@@ -1,15 +1,58 @@
-<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meridian · Antike</title>
-<link rel="stylesheet" href="style.css?v=antike1">
-<header><h1>◈ Meridian · Antike</h1><label>Seed <input type="number" id="seed" value="19"></label>
-<select id="realm" aria-label="Dein Reich"><option value="A">Ägypten</option><option value="B">Persien</option><option value="C">China</option></select><button id="human">Selbst spielen</button><button id="arena">KI-Arena</button></header>
-<main><section><div class="row"><strong id="status"></strong><button id="debug">Debug</button></div>
-<div id="map"></div><p id="legend"></p>
-<div class="row"><button id="back">‹</button><input id="slider" type="range" min="0" value="0"><button id="next">›</button><button id="live">Live</button></div>
-<p id="info"></p></section>
-<aside><h2 id="title"></h2><div id="traits"></div><div id="stats"></div><div class="row"><button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Zurück</button></div>
-<p id="msg" role="status"></p><div id="choices"></div>
-<h3>Zugprotokoll</h3><div id="reason"></div><pre id="log"></pre>
-<details><summary>Regeln &amp; Doktrinen</summary><pre id="rules"></pre></details></aside></main>
-<dialog id="modal"><button onclick="this.parentNode.close()">Schließen</button><pre id="dump"></pre></dialog>
-<script src="game.js?v=antike1"></script></html>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meridian · Antike</title>
+  <link rel="stylesheet" href="style.css?v=antike02">
+</head>
+<body>
+  <header>
+    <h1>◈ Meridian · Antike</h1>
+    <label>Karten-Seed <input type="number" id="seed" value="19"></label>
+    <select id="realm" aria-label="Dein Reich">
+      <option value="A">Ägypten</option>
+      <option value="B">Persien</option>
+      <option value="C">China</option>
+    </select>
+    <button id="human">Selbst spielen</button>
+    <button id="arena">KI-Arena</button>
+  </header>
+  <main>
+    <section class="map-panel" aria-label="Karte und Verlauf">
+      <div class="row"><strong id="status"></strong><button id="debug">Debug</button></div>
+      <div id="map" aria-label="Spielfeld"></div>
+      <p id="legend"></p>
+      <div class="row" aria-label="Zugverlauf">
+        <button id="back" aria-label="Vorheriger Zug">‹</button>
+        <input id="slider" type="range" min="0" value="0" aria-label="Zug im Verlauf">
+        <button id="next" aria-label="Nächster Zug">›</button>
+        <button id="live">Live</button>
+      </div>
+      <div id="info" aria-live="polite"></div>
+    </section>
+    <aside aria-label="Reich und Aktionen">
+      <h2 id="title"></h2>
+      <div id="traits"></div>
+      <div id="stats"></div>
+      <div class="row">
+        <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+      </div>
+      <p id="msg" role="status"></p>
+      <section id="special" aria-label="Reichsspezialitäten"></section>
+      <section id="cities" aria-label="Städte"></section>
+      <section id="choices" aria-label="Weitere Befehle"></section>
+      <details>
+        <summary>Regeln &amp; Katalog</summary>
+        <div id="rules"></div>
+      </details>
+      <details>
+        <summary>Zugprotokoll</summary>
+        <div id="reason"></div><pre id="log"></pre>
+      </details>
+    </aside>
+  </main>
+  <dialog id="modal"><form method="dialog"><button>Schließen</button></form><pre id="dump"></pre></dialog>
+  <script src="game.js?v=antike02"></script>
+</body>
+</html>

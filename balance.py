@@ -34,7 +34,46 @@ def measure(w,c):
             return start,times,pop,r
     raise AssertionError("Signal fehlt")
 
-if __name__=="__main__":
-    for c in "ABC":
-        data=[measure(new(seed,pos),c) for pos in permutations((10,16,67)) for seed in range(5)]
-        print(c,len(data),data[0],all(x==data[0] for x in data))
+def expansion_benchmark(c, seed=19, starts=(10, 16, 67)):
+    """Isolate a fixed research/build sequence. No live opponent decisions."""
+    from engine.game import ActionValidator
+    from rules.antike import SPECIAL
+    from rules.catalog import END
+
+    w = new(seed, starts)
+    key = next(iter(owned(w, c, "cities")))
+    perk = SPECIAL[c]
+    goals = iter(["Bogen", perk["tech"], "Archiv", "Gilde", "Optik", "Signal"])
+    record = {}
+    while not w["winner"]:
+        actor, r = w["active"], w["round"]
+        orders = []
+        if actor == c:
+            f, town = w["civs"][c], w["cities"][key]
+            if not f["goal"]:
+                orders.append(dict(type="RESEARCH", tech=next(goals)))
+            if perk["tech"] in f["tech"] and not town["build"]:
+                if not town["buildings"]:
+                    orders.append(dict(type="PRODUCE", city=key, item=perk["building"]))
+                elif "unit" not in record:
+                    orders.append(dict(type="PRODUCE", city=key, item=perk["unit"]))
+            w = ActionValidator.run(w, actor, orders + [END])
+            if perk["tech"] in w["civs"][c]["tech"]:
+                record.setdefault("tech", r)
+            if w["cities"][key]["buildings"]:
+                record.setdefault("building", r)
+            if any(u["k"] == perk["unit"] for u in w["units"].values()):
+                record.setdefault("unit", r)
+        else:
+            finish(w, actor)
+    record["winner"] = w["winner"]
+    record["round"] = w["round"]
+    return record
+
+
+if __name__ == "__main__":
+    for side in "ABC":
+        data = [measure(new(seed, pos), side)
+                for pos in permutations((10, 16, 67)) for seed in range(5)]
+        print(side, len(data), data[0], all(x == data[0] for x in data))
+        print(side, expansion_benchmark(side))

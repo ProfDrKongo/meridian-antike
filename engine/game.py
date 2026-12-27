@@ -1,4 +1,4 @@
-from rules.antike import costs, city_hp
+from rules.antike import BUILDINGS, SPECIAL, catalog, costs, city_hp, tech_catalog
 from copy import deepcopy
 from random import Random
 from rules.catalog import YIELDS, UNITS, TECH, END, N
@@ -16,7 +16,13 @@ def spawn(w,c,p,k):
     w["units"][c+str(w["civs"][c]["serial"])] = dict(c=c,p=p,k=k,hp=8,used=False)
 
 def city(w,c,p):
-    w["cities"][str(p)] = dict(c=c,p=p,hp=city_hp(c),pop=1,food=0,work=0,build=None)
+    w["cities"][str(p)] = dict(c=c,p=p,hp=city_hp(c),pop=1,food=0,work=0,
+                               build=None,buildings=[])
+
+def production_cost(c,k):
+    if k in BUILDINGS:
+        return BUILDINGS[k][:2]
+    return costs(c,k)[:2]
 
 def new(seed,starts=(10,16,67)):
     rng = Random(seed)
@@ -84,11 +90,19 @@ def legal(w,c):
                     if key=="cities" and v["p"] in occupied:
                         continue
                     opts.append(dict(type="ATTACK",unit=i,target=key+":"+j))
+    unit_catalog = catalog(c)
+    building = SPECIAL[c]["building"]
+    _,building_gold,building_tech = BUILDINGS[building]
     for j,t in owned(w,c,"cities").items():
-        for k,(_,cost,_,_,need) in UNITS.items():
-            if not t["build"] and costs(c,k)[1]<=f["gold"] and (not need or need in f["tech"]):
+        if t["build"]:
+            continue
+        for k,(_,gold,_,_,need) in unit_catalog.items():
+            if gold<=f["gold"] and (not need or need in f["tech"]):
                 opts.append(dict(type="PRODUCE",city=j,item=k))
-    for k,(_,deps) in TECH.items():
+        if (building not in t.get("buildings",()) and building_gold<=f["gold"]
+                and building_tech in f["tech"]):
+            opts.append(dict(type="PRODUCE",city=j,item=building))
+    for k,(_,deps) in tech_catalog(c).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
             opts.append(dict(type="RESEARCH",tech=k))
     for b in contacts(w,c):
@@ -103,13 +117,22 @@ def legal(w,c):
 
 def income(w,t):
     tech = w["civs"][t["c"]]["tech"]
+    buildings = t.get("buildings",())
     result = [0,t["pop"],int("Gilde" in tech)*2,1+2*int("Archiv" in tech)]
+    has_floodplain = False
     for p,(center,_) in borders(w).items():
         if center==t["p"]:
-            result = [a+b for a,b in zip(result,YIELDS[w["tiles"][p]])]
-    if t["c"]=="A" and any(center==t["p"] and w["tiles"][p]=="Aue"
-                           for p,(center,_) in borders(w).items()):
+            terrain = w["tiles"][p]
+            result = [a+b for a,b in zip(result,YIELDS[terrain])]
+            has_floodplain |= terrain=="Aue"
+    if t["c"]=="A" and has_floodplain:
         result[0]+=2
+    if "Nilometer" in buildings and has_floodplain:
+        result[1]+=2
+    if "Satrapenpalast" in buildings:
+        result[2]+=2
+    if "Akademie" in buildings:
+        result[3]+=1
     return result
 
 def finish(w,c):
@@ -128,7 +151,11 @@ def finish(w,c):
         k = t["build"]
         if k:
             t["work"] += work
-            if t["work"]>=costs(c,k)[0]:
+            if t["work"]>=production_cost(c,k)[0]:
+                if k in BUILDINGS:
+                    t.setdefault("buildings",[]).append(k)
+                    t.update(build=None,work=0)
+                    continue
                 for q in nearby(t["p"],1):
                     if any(u["p"]==q for u in w["units"].values()):
                         continue
@@ -164,7 +191,7 @@ def apply(w,c,a):
         f["goal"] = a["tech"]
     elif k=="PRODUCE":
         w["cities"][a["city"]]["build"] = a["item"]
-        f["gold"] -= costs(c,a["item"])[1]
+        f["gold"] -= production_cost(c,a["item"])[1]
     elif k=="DIPLOMACY":
         b,m = a["other"],a["mode"]
         link = pair(c,b)
@@ -197,7 +224,7 @@ def apply(w,c,a):
                     del w[key][j]
                 else:
                     b = v["c"]
-                    v.update(c=c,hp=6,build=None,work=0)
+                    v.update(c=c,hp=6,build=None,work=0,buildings=[])
                     if not owned(w,b,"cities"):
                         del w["civs"][b]
                         w["units"] = {i:x for i,x in w["units"].items() if x["c"]!=b}
