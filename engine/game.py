@@ -1,4 +1,4 @@
-from engine import resources, contracts, culture as civic
+from engine import resources, contracts, culture as civic, disease as sickness
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
@@ -96,6 +96,8 @@ def city(w,c,p):
     used = {t.get("name") for t in w["cities"].values() if t.get("name")}
     w["cities"][str(p)] = dict(c=c,p=p,name=next_city_name(c,used),hp=city_hp(c),
                                pop=1,food=0,work=0,build=None,buildings=[],wonders=[])
+    if sickness.enabled(w):
+        w["cities"][str(p)]["disease"] = sickness.initial()
 
 def remember(w, c):
     if c in w["civs"]:
@@ -254,7 +256,7 @@ def hex_map(w, rng, starts):
         terrain[p] = "Hügel"
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False, disease=False):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
@@ -284,6 +286,8 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, c
     w.update(economy_version=6, resources=resources.generate(w, starts), contracts=[], roads={})
     if culture or culture_victory:
         w.update(culture_version=7, culture_victory=culture_victory, culture_events=[])
+    if disease:
+        sickness.initialize(w, starts)
     return w
 
 def passable(w, p):
@@ -1187,7 +1191,11 @@ def income(w,t, *, base=False):
         result[2] += 1
     elif policy == "WAR_ECONOMY":
         result[1] += 1
-    return civic.adjust(w, t, result) if civic.enabled(w) and not base else result
+    if base:
+        return result
+    if civic.enabled(w):
+        return civic.adjust(w, t, result)
+    return sickness.adjust(w, t, result)
 
 
 def work_breakdown(w, t):
@@ -1231,8 +1239,15 @@ def work_breakdown(w, t):
     scaled = int(subtotal * mult)
     policy = int(w["civs"][c].get("economy_policy", "BALANCED") == "WAR_ECONOMY")
     local = income(w, t)[1] - scaled - policy if civic.enabled(w) else 0
+    disease_loss = 0
+    if sickness.enabled(w):
+        healthy = income(w, dict(t, disease=sickness.initial()))[1]
+        disease_loss = income(w, t)[1] - healthy
+        local -= disease_loss if civic.enabled(w) else 0
+    total = scaled + policy + local + disease_loss
     return dict(
         **({"civic": local} if civic.enabled(w) else {}),
+        **({"disease": int(disease_loss)} if sickness.enabled(w) else {}),
         population=int(t["pop"]),
         terrain=int(work_terrain),
         improvements=int(work_improvements),
@@ -1243,7 +1258,7 @@ def work_breakdown(w, t):
         happiness_mult=mult,
         scaled=int(scaled),
         policy=policy,
-        total=int(scaled + policy + local),
+        total=int(total),
     )
 
 
@@ -1495,6 +1510,7 @@ def finish(w,c):
             t["work"] += work
             if _complete_city_project(w, c, city_id, t):
                 civic.advance(t)
+        sickness.tick(w, t)
     f["gold"] -= ledger["upkeep"]["total"]
     f["deficit_streak"] = f.get("deficit_streak", 0) + 1 if f["gold"] < 0 else 0
     if c == "C" and w["round"] % 4 == 0:

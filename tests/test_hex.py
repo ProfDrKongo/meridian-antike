@@ -34,7 +34,8 @@ class HexMap(unittest.TestCase):
                 tiles = world["tiles"]
                 self.assertEqual(world["grid"], {"width": 17, "height": 13, "layout": "odd-r"})
                 self.assertEqual(len(tiles), 221)
-                self.assertEqual(set(tiles), set(YIELDS))
+                # Sumpf entsteht nur in Partien mit Seuchen (new_hex(..., disease=True)).
+                self.assertEqual(set(tiles), set(YIELDS) - {"Sumpf"})
                 for terrain in ("Meer", "Fluss"):
                     self.assertTrue(connected_cells(world, [p for p, tile in enumerate(tiles) if tile == terrain]))
                 self.assertTrue(

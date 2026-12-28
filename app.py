@@ -139,7 +139,7 @@ def view(game,n,mode,w,event):
                 victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
-async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False):
+async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False):
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     if mode not in ("human","arena"):
@@ -148,7 +148,7 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
         raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
-                human_player=player if mode=="human" else None)
+                disease=disease, human_player=player if mode=="human" else None)
     w["player"]=player
     register_diplomacy_contacts(w, player)
     save(game,0,mode,w,{})

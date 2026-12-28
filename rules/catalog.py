@@ -2,7 +2,7 @@
 LEGACY_TERRAINS = ("Aue", "Forst", "Salzpfanne", "Ruinen")
 LEGACY_TERRAIN_ALIASES = {"Glas": "Ruinen", "Salz": "Salzpfanne"}
 YIELDS = {"Hügel":[0,2,3,0],"Aue":[3,1,0,0],"Forst":[1,3,0,0],"Salzpfanne":[1,1,2,0],"Ruinen":[1,1,0,2],
-          "Meer":[0,0,0,0],"Gebirge":[0,0,0,0],"Wüste":[0,1,0,0],"Fluss":[2,1,1,0]}
+          "Meer":[0,0,0,0],"Gebirge":[0,0,0,0],"Wüste":[0,1,0,0],"Fluss":[2,1,1,0],"Sumpf":[1,0,0,1]}
 IMPASSABLE = frozenset(("Meer", "Gebirge"))
 
 
@@ -43,6 +43,7 @@ ROAD_BUILD_MULTIPLIER = {
     "Wüste": 1.0,
     "Forst": 1.5,
     "Salzpfanne": 1.5,
+    "Sumpf": 1.5,
     "Ruinen": 1.5,
     "Gebirge": 3.0,
 }

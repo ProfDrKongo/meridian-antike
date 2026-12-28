@@ -1,6 +1,6 @@
 """High cultures. All mutation happens through validated orders and turn resolution."""
 from collections import Counter
-from engine import contracts, resources
+from engine import contracts, resources, disease as sickness
 from rules.high_cultures import (
     BUILDINGS, EFFECTS, GOVERNMENTS, MONUMENTS, PROJECTS, REQUIRES, ROLES,
     SPECIALISTS, STAGES, SYSTEMS, TRADITIONS, WONDERS, WONDER_EFFECTS,
@@ -132,13 +132,16 @@ def adjust(w, t, base, details=False):
     project = PROJECTS.get(t["build"]) or MONUMENTS.get(t["build"])
     if project and project[-2] in contracts.supply(w, t["c"]):
         work += 2
-    stability = progress["stability"]
-    loss = min(work // 2, max(0, -stability))
-    if stability <= -4 and w["round"] % 3 == 0:
-        loss = work // 2
-    progress["lostWork"] = loss
-    result = [food, work - loss, max(0, base[2] + e["gold"] + g[0] + bloom),
+    result = [food, work, max(0, base[2] + e["gold"] + g[0] + bloom),
               max(0, base[3] + e["science"] + g[1])]
+    if sickness.enabled(w):
+        result = sickness.adjust(w, t, result)
+    stability = progress["stability"]
+    loss = min(result[1] // 2, max(0, -stability))
+    if stability <= -4 and w["round"] % 3 == 0:
+        loss = result[1] // 2
+    progress["lostWork"] = loss
+    result[1] -= loss
     return (result, progress) if details else result
 
 
