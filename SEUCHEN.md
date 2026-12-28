@@ -52,20 +52,23 @@ Optionale Varianten für den Balancetest, jeweils höchstens einmal je acht Rund
 
 Die erste Testserie läuft ohne Sonderboni, die zweite mit ihnen. Die Profile entscheiden über Ollama selbst, welche legalen Angebote sie nutzen.
 
-## Optionaler Konfliktmodus · Das Aschensiegel
+## Spionage · Pest einschleppen
 
-Die Biowaffenrolle übernimmt ein vollständig erfundener Fluch. Keine reale Krankheit ist als Angriffsoption wählbar. Das Siegel hat eine eigene violette Anzeige und keine Wechselwirkung mit den drei natürlichen Leisten. Im normalen Spiel ist diese Option aus.
+In der Vorschau entsendet Persien oder China in Runde 15 einen Spion nach Memphis in Ägypten. Die Mission kostet acht der zehn Goldstücke des Angreifers. Danach wechselst du an den ägyptischen Hof. Das fremde Reich ist enttarnt und erhält eine Handelssperre von fünf Runden. Du siehst die verbleibende Dauer im Bericht.
 
-- Nur im Krieg, ab Runde 15 und einmal pro Reich und Partie. Der Rat zahlt 8 Gold und gibt den Forschungszuwachs dieses Zugs auf. Ziel ist eine sichtbare gegnerische Stadt, niemals die letzte Stadt eines Reichs. Städte in Krise oder Erholung sind geschützt.
-- Das Ziel sieht sofort den Urheber und das Siegel mit 60 Punkten. Nach zwei unbeantworteten eigenen Zügen zu je +20 beginnt eine zweizügige Störung mit −2 Arbeit je Zug. Die natürlichen Leisten ruhen während des Siegels.
-- Der Verteidiger kann für vier Gold das Siegel endgültig brechen oder einen Bauzug für eine kostenlose Bannwache opfern. Frieden löst das Siegel auf. Es springt nie auf andere Städte über.
-- Die Anwendung erscheint öffentlich in der Chronik. Für fünf Runden kann der Angreifer keinen neuen Handel anbieten. Der Gegner erhält nach Ende drei geschützte Züge. In der Vorschau wird nur die Verteidigung gezeigt. Schutz senkt hier wie in den anderen Beispielen zunächst den Testwert.
+Die Mission setzt die vorhandene Pestleiste auf 60. Wenn der Rat zweimal abwartet, steigt sie über 80 auf 100. Die Pest kostet drei Runden lang je zwei Arbeit und ein Gold. Die Rattenanimation ist dieselbe wie bei einem örtlichen Ausbruch.
+
+- Vor dem Ausbruch kann die Stadtwache den Spion für einen Bauzug fassen. Damit ist die Mission beendet.
+- Alternativ kostet die normale Vorsorge vier Gold. Die Leiste sinkt in vier Zügen auf null.
+- Nach dem Ausbruch verkürzt Nothilfe die Krise. Es folgen drei geschützte Züge.
+
+Für die Kampagne ist die Mission einmal pro Reich im Krieg ab Runde 15 vorgesehen. Nur sichtbare Städte außerhalb von Krise und Erholung dürfen ausgewählt werden. Bestehende Pestwerte werden nie gesenkt. Die Kosten, der Spion als Einheit, die Handelssperre und der Chronikeintrag sollen später vom Spielserver geprüft und gespeichert werden.
 
 ## Bilder, Ton und Lesbarkeit
 
 Bei normalem Zoom zeigt ein Randzeichen den Zustand, ohne die Garnison zu verdecken. Erst beim Heranzoomen werden die Tiere sichtbar. Ratten huschen mit kurzen Stopps hinter Krüge, zwei weitere folgen versetzt. Beim Öffnen der Stadtkarte führen die Spuren zum Speicher. Das Anklicken des Symbols öffnet direkt die passende Gegenmaßnahme. Die letzte Ratte verschwindet nach erfolgreicher Vorsorge hinter einem Tor.
 
-Im Sumpf schimmern Flügel über zwei versetzten Schilfbüscheln. Am Brunnen kreisen Wellen unter einem hölzernen Sperrzeichen. Das Aschensiegel pulsiert wie ein violetter Siegelring. Für reduzierte Bewegung bleiben statische Symbole und Text erhalten. Eine optionale Tonspur spielt nur beim Phasenwechsel ein kurzes Rascheln, Summen, Tropfen oder einen Gong. Keine Dauergeräusche. Animationen laufen ausschließlich auf sichtbaren Feldern und verändern keine Spieldaten.
+Im Sumpf schimmern Flügel über zwei versetzten Schilfbüscheln. Am Brunnen kreisen Wellen unter einem hölzernen Sperrzeichen. Vor Missionsbeginn steht ein verhüllter Spion am Stadttor. Für reduzierte Bewegung bleiben statische Symbole und Text erhalten. Eine optionale Tonspur spielt nur beim Phasenwechsel ein kurzes Rascheln, Summen, Tropfen oder einen Gong. Keine Dauergeräusche. Animationen laufen ausschließlich auf sichtbaren Feldern und verändern keine Spieldaten.
 
 ## Umsetzung und Abnahme
 
@@ -76,4 +79,4 @@ Im Sumpf schimmern Flügel über zwei versetzten Schilfbüscheln. Am Brunnen kre
 
 ## Umfang der Vorschau
 
-Die Webansicht setzt pro Szenario einen festen Startwert von 60 und +20 je ungeschütztem Zug. Sie simuliert nur Warnung, Krise, Erholung, Vorsorge, Hilfe und Gold. Die übrigen Regeln, insbesondere Kartenauslöser, Baukosten, KI-Aktionen und Angreifer, sind Entwurf. Die Vorschau hat keinen Zugriff auf die laufende Partie. Für die automatisierten Szenarien genügt `node tests/seuchen.cjs`.
+Die Webansicht setzt pro Szenario einen festen Startwert von 60 und +20 je ungeschütztem Zug. Im Spionageszenario beginnt die Warnung erst nach dem Entsenden. Die Vorschau zählt Gold, Schadensrunden und die Dauer der Handelssperre. Die übrigen Regeln, insbesondere Kartenauslöser, Baukosten, KI-Aktionen und tatsächlicher Handel, sind Entwurf. Die Vorschau hat keinen Zugriff auf die laufende Partie. Für die automatisierten Szenarien genügt `node tests/seuchen.cjs`.
