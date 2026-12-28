@@ -118,6 +118,7 @@ details[open] summary { margin-bottom: 9px }
 .city .row, .section-heading { justify-content: space-between }
 .label, .muted { color: var(--muted); font-size: .8rem }
 .city + .city { margin-top: 8px }
+.city-growth { color: var(--gold); font-weight: 600 }
 .location { background: transparent; padding: 2px 6px; color: var(--gold); font-size: .75rem }
 .action-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px }
 .action-row button { font-size: .78rem; padding: 4px 6px }
@@ -127,6 +128,7 @@ details[open] summary { margin-bottom: 9px }
 .envoy { display: flex; gap: 12px; align-items: flex-start }
 .envoy h3 { color: var(--realm); margin-bottom: 2px }
 .envoy-details { min-width: 0 }
+.envoy-court { color: var(--muted) }
 .portrait { width: 72px; height: 72px; flex: 0 0 72px; border: 1px solid var(--realm); border-radius: 4px; background: #272d26 }
 .war { color: #ff9f8b }
 .offer { color: var(--gold) }

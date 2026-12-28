@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict')
+const {initial,advance}=require('../ui/seuchen.js')
+for(let i=0;i<4;i++){
+ let s=initial(i), p=advance(s,'protect')
+ assert.equal(p.gold,4);assert.equal(p.risk,15);assert.equal(s.risk,60)
+ for(let n=0;n<3;n++)p=advance(p,'wait')
+ assert.equal(p.risk,0); assert.equal(p.shield,0)
+ s=advance(advance(s,'wait'),'wait')
+ assert.equal(s.left,i===3?2:3)
+ let a=advance(s,'aid')
+ assert.equal(a.left,i===3?0:1)
+ while(s.left)s=advance(s,'wait')
+ assert.equal(s.loss,i===3?2:3);assert.equal(s.rest,3)
+ for(let n=0;n<3;n++)s=advance(s,'wait')
+ assert.equal(s.risk,0);assert.equal(advance(s,'wait').risk,20)
+}
+console.log('Vier Szenarien bestanden')

@@ -1,4 +1,6 @@
-# Meridian · Antike v0.3
+# Meridian · Antike v0.4
+
+In v0.4 zeigen Städte ihre Wachstumsstufe und regionale Namen. Über „Seuchen · Vorschau“ öffnest du das [Planspiel](SEUCHEN.md) im eigenen Tab. Eine laufende KI-Arena vorher pausieren, falls sie im Hintergrund keine weiteren Züge ausführen soll.
 
 Ein lokales, rundenbasiertes 4X-Spiel mit drei eigenständigen Fraktionen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.11 oder 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig. v0.3 verwendet standardmäßig eine 17×13-Hexkarte im odd-r-Layout; das 9×9-Quadrat bleibt für ältere Spielstände und Tests kompatibel.
 

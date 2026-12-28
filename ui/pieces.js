@@ -15,9 +15,30 @@
     }
     return {path,circle}
   }
-  function capital(g,c,tone) {
+  function capital(g,c,tone,stage=1) {
     const {path,circle}=tools(g)
     path('M4 78L48 56L97 76L51 96Z',tone,ink,5)
+    if(stage===1){
+      if(c==='A'){
+        path('M7 72L50 16L93 72L51 84Z',ivory,ink,5)
+        path('M50 16L51 84L93 72Z',bronze)
+      } else if(c==='B'){
+        path('M17 76V39H31V76ZM69 76V39H83V76Z',ivory,ink,5)
+        path('M8 40L50 19L92 40Z',tone,ink,5)
+      } else {
+        path('M21 75V47H79V75H60V56H40V75Z',ivory,ink,5)
+        path('M5 36Q30 42 50 16Q70 42 95 36L83 50H17Z',tone,ink,5)
+      }
+      return
+    }
+    if(stage===3){
+      circle(50,47,45,'#433829',ivory,5)
+      for(let x of [3,83]) {
+        g.save();g.translate(x,0)
+        path('M0 68V22L7 9L14 22V68Z',tone,ink,3)
+        g.restore()
+      }
+    }
     if(c==='A'){
       path('M6 69L42 9L75 66L44 81Z',ivory,ink,4)
       path('M42 9L44 81L75 66Z',bronze)
@@ -43,7 +64,10 @@
       }
       path('M10 78H90L96 85H4Z',ivory)
     }
-    circle(50,90,4,ink,null)
+    if(stage===3) {
+      path('M3 72H21V79H33V72H45V79H57V72H69V79H81V72H97V91H3Z',tone,ink,4)
+      path('M42 92V86Q50 76 58 86V92Z',ink)
+    }else circle(50,90,4,ink,null)
   }
   window.drawPiece=(g,piece,x,y,size,color)=>{
     const tone=color||tones[piece.c]||ivory
@@ -51,7 +75,7 @@
     g.translate(x-size/2,y-size/2); g.scale(size/100,size/100)
     g.lineJoin='round';g.lineCap='round'
     const {path,circle}=tools(g)
-    if(piece.k==='Stadt') capital(g,piece.c,tone)
+    if(piece.k==='Stadt') capital(g,piece.c,tone,piece.growth)
     else {
       circle(50,51,46,ink,ink,5);circle(50,49,43,tone,ivory,3)
       switch(piece.k) {
@@ -89,7 +113,7 @@
     g.restore()
   }
 
-  // Fictional envoys in profile, styled after engraved bronze coins.
+  // Stylized rulers in profile, styled after engraved bronze coins.
   window.drawPortrait=(canvas,c)=>{
     canvas.width=canvas.height=240
     const g=canvas.getContext('2d'), tone=tones[c]||ivory
@@ -108,6 +132,8 @@
       path('M23 76L31 48Q21 27 51 18L67 32L70 40L46 39L45 81Z',tone,ink,2)
       path('M30 50L43 53M28 56L43 59M27 62L43 65M25 68L43 71M30 37L67 34',null,ink,3)
       circle(59,25,5,ivory)
+      path('M58 34Q53 18 61 16Q70 16 62 25L63 34Z',metal,ink,1.3)
+      path('M59 70L60 79L65 78L64 69Z',tone,ink,1.4)
     }else if(c==='B'){
       path('M29 40L27 21L37 27L42 15L51 25L61 17L66 36Z',metal)
       path('M27 38L66 34',null,ivory,2)
@@ -118,6 +144,10 @@
       circle(31,35,10,bronze)
       path('M29 43L35 26L60 24L69 37L44 41L37 59L31 55Z',ink,tone,2)
       path('M21 25L67 18L72 23L24 31Z',metal,ink,2)
+      for (let x=59;x<=74;x+=5){
+        path('M'+x+' 23v17',null,metal,.8)
+        circle(x,41,1.4,ivory,null)
+      }
       path('M52 67L62 70L60 81Z',bronze,ink,1)
       path('M56 58L63 57L68 59',null,ink,1.8)
     }

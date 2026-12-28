@@ -264,7 +264,7 @@
     const terrain = view.tileMap.get(index)?.[1] || 'Unbekannt'
     const pieces = view.pieces.get(index) || []
     return ['Feld ' + index, terrain, ...pieces.map(piece =>
-      [piece.k, piece.c, piece.hp == null ? '' : piece.hp + ' LP'].filter(Boolean).join(' · ')
+      [piece.name || piece.k, piece.c, piece.hp == null ? '' : piece.hp + ' LP'].filter(Boolean).join(' · ')
     )].join(' · ')
   }
 

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian · Der Rat von Memphis</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#213934,#101b20 75%);color:#ece5d1;font:16px/1.5 system-ui;min-height:100vh}
+main{width:min(94%,820px);margin:auto;padding:3vh 0} header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2{font:normal clamp(26px,4vw,40px) Georgia;color:#f5d399;margin:.35em 0}h2{font-size:24px}small{color:#c8b487;letter-spacing:.11em}
+article{border:1px solid #736146;border-radius:12px;overflow:hidden;background:#18282a;box-shadow:0 12px 55px #0004}
+section{padding:10px 4% 22px}button,select{background:#263c3e;color:inherit;border:1px solid #806e55;padding:10px 12px;border-radius:6px;cursor:pointer;font:inherit;font-size:14px}
+button:disabled{opacity:.48;cursor:default}button:enabled:hover,select:hover{border-color:#ffe8b7}#wait{background:#e8c894;color:#18282a}progress{width:100%;accent-color:#e4b56d}p{margin:10px 0 16px}
+svg{display:block;width:100%}.fx{display:none}svg[data-effect="0"] .rats,svg[data-effect="1"] .swarm,svg[data-effect="2"] .water,svg[data-effect="3"] .seal,svg[data-effect="safe"] .safe{display:inline}
+.run{animation:run 6s linear infinite}.rat{animation:hop .16s ease-in-out infinite alternate}.flutter{animation:float 1.8s ease-in-out infinite alternate}.ring{animation:wave 2.3s infinite;transform-origin:center;transform-box:fill-box}
+@keyframes run{0%{transform:translateX(-85px)}38%{transform:translateX(266px)}50%{transform:translateX(266px)}100%{transform:translateX(875px)}}
+@keyframes hop{to{transform:translateY(-2px) rotate(2deg)}}@keyframes float{to{transform:translate(12px,-12px)}}@keyframes wave{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){.run,.rat,.flutter,.ring{animation:none}.run{transform:translateX(245px)}}
+</style></head>
+<body><main>
+<small>MERIDIAN  /  PLANSPIEL</small>
+<header><h1>Der Rat von Memphis</h1><nav><select id="scenario" aria-label="Szenario"></select><button id="reset">Neustart</button></nav></header>
+<article>
+<svg id="scene" viewBox="0 0 820 245" role="img" aria-label="Abend am Stadttor von Memphis, mit Warnzeichen je nach Szenario">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#213743"/><stop offset="1" stop-color="#e5985b"/></linearGradient>
+<linearGradient id="wall" x2=".15" y2="1"><stop stop-color="#b48253"/><stop offset="1" stop-color="#674a39"/></linearGradient>
+<g id="tower"><path fill="url(#wall)" d="M0 180L14 48H126L140 180Z"/><path fill="#392f2c" d="M12 48L6 35H133L127 48Z"/><path stroke="#deaf6e" stroke-width="4" d="M9 38H130M18 60H121"/><path fill="#3c4440" d="M29 70H40V166H28ZM100 70H111V166H99Z"/><path fill="#e1ae5e" d="M43 90L70 96L96 90L80 104H58Z"/><circle cx="70" cy="90" r="8" fill="#efcb7d"/></g>
+<g id="mouse"><path d="M17 0Q4 5 -9 -2T-29 -2" stroke="#432e2b" stroke-width="2.8" fill="none"/><path d="M11 1Q14 -16 29 -15Q37 -15 43 -10L55 -3L47 0L42 0L45 4H36L33 0H24L19 4H12L16 0Z" fill="#241f22"/><circle cx="39" cy="-12" r="4.3" fill="#34272b"/><circle cx="46" cy="-7" r="1.4" fill="#ffb766"/></g>
+<g id="gnat"><ellipse cx="-4" cy="-4" rx="5" ry="2" fill="#f3e8b3"/><ellipse cx="4" cy="-4" rx="5" ry="2" fill="#ebd399"/><path d="M-4 3L4 -2L8 3M0 0L-1 6" fill="none" stroke="#151b1c" stroke-width="2"/></g>
+</defs>
+<rect width="820" height="245" fill="url(#sky)"/><circle cx="157" cy="79" r="45" fill="#f5d699"/>
+<path fill="#575453" d="M0 155L90 67L204 170L257 103L359 177H0Z"/><path fill="#b68e64" d="M0 155L90 67L69 155Z"/>
+<path fill="#453e37" d="M0 168V128H52V142H147V117H194V150H590V100H670V121H763V85H820V190H0Z"/>
+<path stroke="#ecba69" stroke-width="9" stroke-dasharray="4 19" d="M8 152H810"/>
+<rect x="325" y="80" width="172" height="104" fill="#292529"/><path stroke="#c19360" stroke-width="14" d="M318 80H501"/>
+<use href="#tower" x="202"/><use href="#tower" x="478"/>
+<rect y="178" width="820" height="67" fill="#af8056"/><path fill="#79563f" d="M0 180H820V194L469 188L510 245H315L358 188L0 210Z"/>
+<path stroke="#604639" stroke-width="3" d="M15 221H170M537 218H733M268 232H327M392 207H438"/>
+<g class="fx rats"><g transform="translate(0 210)"><g class="run" style="animation-delay:-2.7s"><g class="rat"><use href="#mouse"/></g></g></g>
+<g transform="translate(0 231) scale(.8)"><g class="run" style="animation-delay:-1.6s;animation-duration:4s"><g class="rat"><use href="#mouse"/></g></g></g>
+<g transform="translate(0 191) scale(.72)"><g class="run" style="animation-delay:-4.6s"><g class="rat"><use href="#mouse"/></g></g></g></g>
+<g class="fx swarm"><ellipse cx="387" cy="209" rx="297" ry="25" fill="#465f50"/><path d="M220 211L189 131L232 185L239 117L254 199L283 140L267 215M535 212L505 155L545 192L573 130L558 211" fill="#293d31"/>
+<g class="flutter"><use href="#gnat" x="315" y="117"/><use href="#gnat" x="370" y="153"/><use href="#gnat" x="260" y="97"/><use href="#gnat" x="467" y="136"/></g><g class="flutter" style="animation-delay:-1s"><use href="#gnat" x="413" y="116"/><use href="#gnat" x="351" y="97"/><use href="#gnat" x="490" y="164"/></g></g>
+<g class="fx water"><path d="M306 164H514V210Q410 234 306 210Z" fill="#695445"/><ellipse cx="410" cy="164" rx="104" ry="25" fill="#356067" stroke="#e6c699" stroke-width="9"/><ellipse class="ring" cx="410" cy="164" rx="48" ry="11" fill="none" stroke="#bce0cf" stroke-width="3"/><path stroke="#d7a365" stroke-width="8" d="M360 179L465 148M360 148L465 179"/></g>
+<g class="fx seal" stroke="#dcafff" stroke-width="4"><circle class="ring" cx="410" cy="135" r="49" fill="none"/><path d="M410 86L456 135L410 184L364 135Z" fill="#5c3c78"/><path fill="none" d="M410 111V158M395 120L410 135L425 120"/></g>
+<g class="fx safe" fill="#dbe9c2"><path d="M347 86Q370 80 375 91Q383 80 403 83L375 97ZM410 59Q428 55 430 64Q440 53 459 57L430 70Z"/></g>
+</svg>
+<section><small id="round"></small><h2 id="title"></h2>
+<div aria-live="polite"><strong id="phase"></strong><progress id="meter" aria-label="Gefahrenwert" max="100"></progress><p id="detail"></p></div>
+<nav><button id="protect"></button><button id="aid">Nothilfe leisten</button><button id="wait">Abwarten →</button></nav>
+</section></article>
+<p>Jeder Befehl verbraucht eine Runde. Die Vorschau zählt Schadensrunden und simuliert das Gold für Vorsorge. Die angezeigten Ertragsverluste gelten als Entwurf. Deine Partie bleibt unverändert.</p>
+</main><script src="seuchen.js"></script></body></html>

@@ -1,6 +1,10 @@
 ﻿# Meridian Antike – Projektstatus
 
-Stand vom 27. Dezember 2026 auf `feature/antike-v03`, Codebasis `6670b85`.
+Stand vom 28. Dezember 2026 auf `feature/antike-v04`. Ausgangspunkt ist v0.3, Commit `1f84123`.
+
+## Entwicklung v0.4
+
+Städte tragen regionale Namen und wechseln bei 3 und 6 Bevölkerung ihre Darstellung. Das Diplomatiefenster zeigt die Herrscher. Die [Seuchenvorschau](ui/seuchen.html) ist ein getrenntes Planspiel. Die [Kampagnenregeln](SEUCHEN.md) sind ein Entwurf.
 
 ## Entwicklungsstand v0.3
 

@@ -3,6 +3,16 @@ const write = (id, value) => { $(id).textContent = value }
 const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff'}
 const terrainColors = {Aue: '#8c9a60', Forst: '#526f55', Salz: '#d3b382', Glas: '#9eb5b6', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3'}
 const diplomacy = {WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten'}
+const cityRegions = [
+  {capital: 'Memphis', hex: 37, square: 10, names: ['Theben', 'Abydos', 'Elephantine', 'Sais', 'Bubastis', 'Hermopolis']},
+  {capital: 'Susa', hex: 47, square: 16, names: ['Pasargadae', 'Persepolis', 'Ekbatana', 'Anschan', 'Gabae', 'Bactra']},
+  {capital: 'Chang’an', hex: 178, square: 67, names: ['Xianyang', 'Luoyang', 'Handan', 'Linzi', 'Jinyang', 'Chengdu']}
+]
+const leaders = {
+  A: {name: 'Ramses II.', court: 'Pharao am Nil'},
+  B: {name: 'Kyros der Große', court: 'König der Achämeniden'},
+  C: {name: 'Qin Shi Huang', court: 'Erster Kaiser der Qin'}
+}
 let state, head = 0, plan = [], busy = false, auto = false, selected = null
 
 const human = () => state.mode === 'human' && state.active === state.player
@@ -127,18 +137,50 @@ function describeAction(action) {
   const actor = unit ? unit.k + ' ' + action.unit : action.unit
   switch (action.type) {
     case 'MOVE': return actor + ' → Feld ' + action.to
-    case 'ATTACK': return actor + ' greift ' + action.target.replace('cities:', 'Stadt ').replace('units:', 'Einheit ') + ' an'
+    case 'ATTACK': {
+      const [kind, id] = action.target.split(':')
+      const position = state.v.cities?.[id]?.p ??
+        state.v.visibleEnemies?.find(enemy => enemy[0] === action.target)?.[2]
+      const target = kind === 'cities' && position != null ? cityName(position) :
+        action.target.replace('cities:', 'Stadt ').replace('units:', 'Einheit ')
+      return actor + ' greift ' + target + ' an'
+    }
     case 'FOUND_CITY': return actor + ' gründet eine Stadt'
     case 'RESEARCH': return action.tech + ' erforschen'
-    case 'PRODUCE': return action.item + ' in Stadt ' + action.city + ' beginnen'
+    case 'PRODUCE': {
+      const city = state.v.cities?.[action.city]
+      return action.item + ' in ' + (city ? cityName(city.p) : 'Stadt ' + action.city) + ' beginnen'
+    }
     case 'DIPLOMACY': return diplomacy[action.mode] + ' · ' + profileName(action.other)
     case 'END_TURN': return 'Zug beenden'
     default: return Object.values(action).join(' · ')
   }
 }
 
-function cityName(city) {
-  return profileName(city.c) + ' · Stadt ' + city.p
+function cityName(position) {
+  const width = state.grid?.width || state.v.width || 9
+  const layout = state.grid?.layout === 'odd-r' ? 'hex' : 'square'
+  const capital = cityRegions.find(region => region[layout] === position)
+  if (capital) return capital.capital
+
+  // The town name depends on its founding site, so ownership and visibility never change it.
+  const distance = region => {
+    const anchor = region[layout]
+    return Math.hypot(position % width - anchor % width, Math.floor(position / width) - Math.floor(anchor / width))
+  }
+  const region = cityRegions.reduce((nearest, candidate) => distance(candidate) < distance(nearest) ? candidate : nearest)
+  return region.names[position % region.names.length] + ' · ' + position
+}
+
+function cityGrowth(population) {
+  if (population == null) return undefined
+  if (population >= 6) return 3
+  return population >= 3 ? 2 : 1
+}
+
+function cityGrowthLabel(population) {
+  const growth = cityGrowth(population)
+  return ['Siedlung', 'Stadt', 'Metropole'][growth - 1]
 }
 
 function productionText(city) {
@@ -156,8 +198,10 @@ function showMap(focus = false) {
   const tiles = v.tiles || []
   const pieces = [
     ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id})),
-    ...Object.entries(v.cities || {}).map(([id, city]) => ({...city, id: 'cities:' + id, k: 'Stadt'})),
-    ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => ({id, c, p, k: k || 'Stadt', hp}))
+    ...Object.entries(v.cities || {}).map(([id, city]) => ({
+      ...city, id: 'cities:' + id, k: 'Stadt', name: cityName(city.p), growth: cityGrowth(city.pop)
+    })),
+    ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => ({id, c, p, k: k || 'Stadt', hp, name: k ? undefined : cityName(p)}))
   ]
   window.atlas.draw($('map'), {
     grid, tiles, pieces, selected, colors, game: state.game, focus,
@@ -179,9 +223,10 @@ function showMap(focus = false) {
   const tileYields = state.yields[tile?.[1]]
   if (tileYields) add(info, 'p', yields(tileYields))
   for (const piece of pieces.filter(item => item.p === selected)) {
-    const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
+    const description = (piece.name || piece.k) + ' · ' + profileName(piece.c)
     add(info, 'p', description + ' · ' + piece.hp + ' LP')
     if (piece.k === 'Stadt' && 'build' in piece) {
+      if (piece.growth) add(info, 'p', cityGrowthLabel(piece.pop) + ' · ' + piece.pop + ' Bevölkerung')
       add(info, 'p', productionText(piece))
       add(info, 'p', 'Gebäude · ' + (piece.buildings?.join(', ') || 'Keine'))
     }
@@ -250,9 +295,9 @@ function showCities() {
   for (const [id, city] of cities) {
     const card = add(section, 'article', undefined, 'city')
     const heading = add(card, 'div', undefined, 'row')
-    add(heading, 'strong', cityName(city))
+    add(heading, 'strong', cityName(city.p))
     const location = add(heading, 'button', 'Auf Karte', 'location')
-    location.setAttribute('aria-label', cityName(city) + ' auf Karte')
+    location.setAttribute('aria-label', cityName(city.p) + ' auf Karte')
     location.onclick = () => {
       selected = city.p
       showMap(true)
@@ -260,7 +305,9 @@ function showCities() {
       showOrders()
       controls()
     }
-    add(card, 'p', city.pop + ' Bevölkerung · ' + city.hp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''), 'muted')
+    const details = add(card, 'p', undefined, 'muted')
+    add(details, 'span', cityGrowthLabel(city.pop), 'city-growth')
+    details.append(' · ' + city.pop + ' Bevölkerung · ' + city.hp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''))
     add(card, 'p', productionText(city))
     add(card, 'p', 'Gebäude: ' + (city.buildings?.join(', ') || 'Keine'))
     if (!atLiveTurn() || city.build) continue
@@ -326,12 +373,14 @@ function showDiplomacy() {
     const offers = (v.offers || []).filter(([from, to]) => (from === observer && to === realm) || (from === realm && to === observer))
     const card = add(cards, 'article', undefined, 'envoy')
     card.style.setProperty('--realm', colors[realm])
+    const leader = leaders[realm]
     const portrait = add(card, 'canvas', undefined, 'portrait')
     portrait.setAttribute('role', 'img')
-    portrait.setAttribute('aria-label', 'Porträt · ' + profileName(realm))
+    portrait.setAttribute('aria-label', 'Porträt · ' + (leader?.name || profileName(realm)))
     if (window.drawPortrait) window.drawPortrait(portrait, realm)
     const body = add(card, 'div', undefined, 'envoy-details')
-    add(body, 'h3', profileName(realm))
+    add(body, 'h3', leader?.name || profileName(realm))
+    if (leader) add(body, 'p', profileName(realm) + ' · ' + leader.court, 'envoy-court')
     add(body, 'p', war ? 'Im Krieg' : contact ? 'In Frieden' : mode === 'arena' ? 'Ausgeschieden' : 'Kein Kontakt', war ? 'war' : 'muted')
     for (const [from, , kind] of offers) {
       const offer = kind === 'PEACE' ? 'Friedensangebot' : 'Handelsangebot'
