@@ -8,8 +8,9 @@ from unittest.mock import patch
 import app
 from audit import verify
 from engine import disease
-from engine.game import (ActionValidator, borders, city, distance_on, finish, income, neighbors,
-                         new_hex, passable, tile_yields, work_breakdown)
+from engine.game import (ActionValidator, borders, build_cost, city, distance_on, finish, income,
+                         legal, neighbors, new_hex, passable, production_cost, tile_yields,
+                         work_breakdown)
 from rules import disease as rules
 from rules.catalog import END
 
@@ -28,6 +29,25 @@ def set_pasture(w, p, pillaged=False):
 
 def healthy_income(w, t):
     return income(w, dict(t, disease=disease.initial()))
+
+
+def measure(city_id, name, **extra):
+    return dict(type="MEASURE", city=str(city_id), measure=name, **extra)
+
+
+def to_active(w, civ):
+    """Beendet Züge, bis das Reich am Zug ist."""
+    while w["active"] != civ:
+        w = ActionValidator.run(w, w["active"], [END])
+    return w
+
+
+def scout(w, civ, unit, near):
+    """Stellt einen Boten neben eine Stadt, damit sie für das Reich sichtbar ist."""
+    spot = next(q for q in neighbors(w, near) if passable(w, q)
+                and q not in {u["p"] for u in w["units"].values()})
+    w["units"][unit] = dict(c=civ, p=spot, k="Bote", hp=8, used=False, fortified=False)
+    return spot
 
 
 class DiseaseRules(unittest.TestCase):
@@ -357,3 +377,418 @@ class DiseaseRounds(unittest.TestCase):
         self.assertEqual((seen[11][0]["pest"], seen[11][0]["cholera"], seen[11][1],
                           seen[11][2], seen[11][3]), (0, 20, 0, 3, "recovery"))
         self.assertEqual(seen[12][2], 2)
+
+
+class DiseaseMeasures(unittest.TestCase):
+    def setUp(self):
+        self.w = new_hex(19, disease=True)
+        self.t = next(town for town in self.w["cities"].values() if town["c"] == "A")
+        self.city_id = str(self.t["p"])
+        self.w["civs"]["A"]["gold"] = 10
+        self.t["disease"]["grace"] = 0
+
+    def warn(self, pest=60):
+        self.t["disease"].update(risk=dict(pest=pest, malaria=0, cholera=0),
+                                 warned=dict(pest=1, malaria=0, cholera=0),
+                                 focus="pest", phase="warning")
+
+    def crisis(self, remaining=3):
+        self.t["disease"].update(risk=dict(pest=100, malaria=0, cholera=0), focus="pest",
+                                 phase="crisis", remaining=remaining, crises=1)
+
+    def test_vorsorge_costs_four_gold_cuts_35_and_shields_four_own_turns(self):
+        self.warn(60)
+        action = measure(self.city_id, "vorsorge", bar="pest")
+        self.assertIn(action, legal(self.w, "A"))
+        control = ActionValidator.run(self.w, "A", [END])
+        after = ActionValidator.run(self.w, "A", [action, END])
+        self.assertEqual(control["civs"]["A"]["gold"] - after["civs"]["A"]["gold"], rules.VORSORGE_COST)
+        state = after["cities"][self.city_id]["disease"]
+        self.assertEqual((state["risk"]["pest"], state["shield"]["pest"], state["phase"]),
+                         (15, 3, "calm"))
+        current = after
+        for pest, shield in ((5, 2), (0, 1), (0, 0)):
+            current = ActionValidator.run(to_active(current, "A"), "A", [END])
+            state = current["cities"][self.city_id]["disease"]
+            self.assertEqual((state["risk"]["pest"], state["shield"]["pest"]), (pest, shield))
+
+    def test_action_can_be_withdrawn_until_the_turn_ends(self):
+        self.warn(60)
+        action = measure(self.city_id, "vorsorge", bar="pest")
+        preview = ActionValidator.run(self.w, "A", [action], complete=False)
+        self.assertEqual(preview["civs"]["A"]["gold"], 6)
+        self.assertEqual(self.w["civs"]["A"]["gold"], 10)  # Vorschau arbeitet auf einer Kopie
+        committed = ActionValidator.run(self.w, "A", [END])  # Aktion zurückgenommen
+        done = ActionValidator.run(self.w, "A", [action, END])
+        self.assertEqual(committed["civs"]["A"]["gold"] - done["civs"]["A"]["gold"], rules.VORSORGE_COST)
+        self.assertEqual(committed["cities"][self.city_id]["disease"]["shield"],
+                         dict.fromkeys(rules.KEYS, 0))
+        self.assertEqual(committed["cities"][self.city_id]["disease"]["risk"]["pest"], 50)
+        self.assertEqual(done["cities"][self.city_id]["disease"]["risk"]["pest"], 15)
+
+    def test_only_one_measure_per_city_and_turn(self):
+        set_pasture(self.w, owned_cells(self.w, self.t)[0])
+        free = next(p for p in range(len(self.w["tiles"]))
+                    if p not in borders(self.w) and passable(self.w, p)
+                    and p not in {u["p"] for u in self.w["units"].values()})
+        city(self.w, "A", free)
+        pause = measure(self.city_id, "weide")
+        self.assertIn(pause, legal(self.w, "A"))
+        spent = ActionValidator.run(self.w, "A", [measure(self.city_id, "vorsorge", bar="pest")],
+                                    complete=False)
+        self.assertEqual([a for a in legal(spent, "A") if a.get("city") == self.city_id
+                          and a["type"] in ("MEASURE", "HELP", "ACCEPT_HELP")], [])
+        self.assertIn(measure(free, "vorsorge", bar="pest"), legal(spent, "A"))
+        ended = ActionValidator.run(spent, "A", [END])
+        self.assertNotIn("disease_measure", ended["cities"][self.city_id])
+        self.assertIn(pause, legal(to_active(ended, "A"), "A"))
+
+
+    def test_nothilfe_uses_the_build_turn_and_skips_one_crisis_turn(self):
+        self.crisis(3)
+        self.w["civs"]["A"]["gold"] = 0
+        aid = measure(self.city_id, "nothilfe")
+        self.assertNotIn(aid, legal(self.w, "A"))  # ohne Bauauftrag gibt es keinen Bauzug
+        order = dict(type="PRODUCE", city=self.city_id, item="Kaserne")
+        self.assertIn(aid, legal(ActionValidator.run(self.w, "A", [order], complete=False), "A"))
+        paid = ActionValidator.run(self.w, "A", [order, aid, END])
+        after = paid["cities"][self.city_id]
+        self.assertEqual(after["build"], "Kaserne")  # Der Bauauftrag bleibt erhalten.
+        self.assertEqual(after["work"], 0)  # Der Bauzug ist verbraucht.
+        self.assertEqual(after["disease"]["remaining"], 1)  # 3 - 1 Zug - 1 Nothilfe
+        self.assertEqual(paid["civs"]["A"]["gold"], 0)  # günstigster Ausweg ohne Gold
+        control = ActionValidator.run(self.w, "A", [order, END])["cities"][self.city_id]
+        self.assertEqual(control["disease"]["remaining"], 2)
+        self.assertGreater(control["work"], 0)
+        self.t["disease"]["remaining"] = 2
+        quick = ActionValidator.run(self.w, "A", [order, aid, END])["cities"][self.city_id]["disease"]
+        self.assertEqual((quick["remaining"], quick["recovery"], quick["risk"]["pest"]), (0, 3, 0))
+        self.t["disease"]["remaining"] = 1
+        self.assertNotIn(aid, legal(self.w, "A"))  # Bei nur einem Restzug ausgeblendet.
+
+    def test_weide_pauses_trigger_and_yield_bonus_until_reactivated(self):
+        set_pasture(self.w, owned_cells(self.w, self.t)[0])
+        pause = measure(self.city_id, "weide")
+        self.assertIn(pause, legal(self.w, "A"))
+        self.assertEqual(disease.triggers(self.w, self.t)["pest"], 10)
+        paused = ActionValidator.run(self.w, "A", [pause, END])
+        town = paused["cities"][self.city_id]
+        self.assertTrue(town["disease"]["paused"])
+        self.assertEqual(disease.triggers(paused, town)["pest"], 0)
+        self.assertEqual(town["disease"]["risk"]["pest"], 0)
+        healthy = income(paused, dict(town, disease=disease.initial()))
+        self.assertEqual([a - b for a, b in zip(healthy, income(paused, town))], [1, 1, 0, 0])
+        nxt = to_active(paused, "A")
+        self.assertIn(pause, legal(nxt, "A"))  # Reaktivierung
+        active = ActionValidator.run(nxt, "A", [pause, END])
+        town = active["cities"][self.city_id]
+        self.assertFalse(town["disease"]["paused"])
+        self.assertEqual(disease.triggers(active, town)["pest"], 10)
+        self.assertEqual(income(active, town), income(active, dict(town, disease=disease.initial())))
+
+    def test_nachbarschaftshilfe_requires_acceptance_and_pays_three_gold(self):
+        self.crisis(3)
+        self.t["build"] = "Große Pyramiden"
+        self.t["work"] = 0
+        self.w["civs"]["B"]["gold"] = 10
+        scout(self.w, "B", "B98", self.t["p"])
+        helper = next(j for j, v in self.w["cities"].items() if v["c"] == "B")
+        offer = dict(type="HELP", city=helper, target=self.city_id)
+        accept = dict(type="ACCEPT_HELP", city=self.city_id, other="B")
+        start = ActionValidator.run(self.w, "A", [END])  # A: Krisenzug, remaining 3 -> 2
+        self.assertIn(offer, legal(start, "B"))
+        war = deepcopy(start)
+        war["wars"] = ["AB"]
+        self.assertNotIn(offer, legal(war, "B"))
+        offered = ActionValidator.run(start, "B", [offer, END])
+        self.assertEqual(offered["disease_offers"], [["B", self.city_id]])
+        self.assertEqual(offered["civs"]["B"]["gold"], start["civs"]["B"]["gold"])  # zahlt bei Annahme
+        waiting = to_active(offered, "A")
+        self.assertNotIn(accept, legal(start, "A"))  # ohne Annahme keine Wirkung
+        self.assertIn(accept, legal(waiting, "A"))
+        already = deepcopy(waiting)
+        already["cities"][self.city_id]["disease"]["helped"] = 1
+        self.assertNotIn(accept, legal(already, "A"))  # höchstens einmal pro Krise
+        before = waiting["civs"]["B"]["gold"]
+        accepted = ActionValidator.run(waiting, "A", [accept, END])
+        town = accepted["cities"][self.city_id]
+        self.assertEqual(accepted["civs"]["B"]["gold"], before - rules.HELP_COST)
+        self.assertEqual(town["disease"]["helped"], 1)
+        self.assertEqual((town["disease"]["remaining"], town["disease"]["recovery"]), (0, 3))
+        self.assertEqual(town["build"], "Große Pyramiden")
+        self.assertGreater(town["work"], 0)  # Nothilfe ohne Baupause
+        self.assertEqual(accepted["disease_offers"], [])
+        self.assertEqual(accepted["disease_events"][-1][0], "A")
+
+
+
+class DiseaseBuildings(unittest.TestCase):
+    def items(self, w):
+        return {a["item"] for a in legal(w, "A") if a["type"] in ("PRODUCE", "QUEUE")}
+
+    def test_buildings_are_offered_only_with_disease_and_need_a_well(self):
+        off, on = new_hex(19), new_hex(19, disease=True)
+        names = {"Speicherhof", "Entwässerung", "Brunnen", "Abwasserkanal"}
+        self.assertFalse(names & self.items(off))
+        self.assertTrue({"Speicherhof", "Entwässerung", "Brunnen"} <= self.items(on))
+        self.assertNotIn("Abwasserkanal", self.items(on))
+        town = next(t for t in on["cities"].values() if t["c"] == "A")
+        town["buildings"].append("Brunnen")
+        self.assertIn("Abwasserkanal", self.items(on))
+        self.assertEqual([build_cost(on, "A", n) for n in
+                          ("Speicherhof", "Entwässerung", "Brunnen", "Abwasserkanal")],
+                         [12, 12, 10, 16])
+        self.assertEqual([build_cost(new_hex(19, culture=True, disease=True), "A", n) for n in
+                          ("Speicherhof", "Brunnen")], [12, 12])
+        self.assertEqual(production_cost("A", "Speicherhof"), [12, 3])
+        self.assertEqual(production_cost("A", "Abwasserkanal"), [16, 4])
+
+    def test_store_and_drain_cut_triggers_and_swamp_food(self):
+        w = new_hex(19, disease=True)
+        t = next(town for town in w["cities"].values() if town["c"] == "A")
+        t["disease"]["grace"] = 0
+        cells = owned_cells(w, t)
+        set_pasture(w, cells[0])
+        w["tiles"][cells[1]] = "Sumpf"
+        t["pop"] = 3
+        w["round"] = 1
+        self.assertEqual(disease.triggers(w, t), {"pest": 20, "malaria": 10, "cholera": 0})
+        t["buildings"] = ["Speicherhof"]
+        self.assertEqual(disease.triggers(w, t)["pest"], 10)
+        t["buildings"] = ["Speicherhof", "Entwässerung"]
+        self.assertEqual(disease.triggers(w, t)["malaria"], 0)  # normaler Rückgang
+        w["round"] = 5  # Regenzeit
+        self.assertEqual(disease.triggers(w, t)["malaria"], 10)
+        t["pop"] = 1
+        self.assertEqual(disease.triggers(w, t)["pest"], 0)
+        healthy = income(w, dict(t, buildings=[]))
+        drained = income(w, t)
+        self.assertEqual(healthy[0] - drained[0], 1)  # Sumpf liefert dauerhaft 1 Nahrung weniger
+        self.assertEqual(healthy[1:], drained[1:])
+
+    def test_completed_building_acts_from_the_next_turn(self):
+        w = new_hex(19, disease=True)
+        t = next(town for town in w["cities"].values() if town["c"] == "A")
+        t["pop"] = 4  # Hygiene 40: Choleraauslöser 10
+        t["disease"]["grace"] = 0
+        t["build"] = "Brunnen"
+        t["work"] = 10  # in diesem Zug fertig
+        after = ActionValidator.run(w, "A", [END])
+        town = after["cities"][str(t["p"])]
+        self.assertIn("Brunnen", town["buildings"])
+        self.assertEqual(town["disease"]["risk"]["cholera"], 10)  # wirkte in diesem Zug noch nicht
+        self.assertEqual(disease.hygiene(town), 65)
+        self.assertEqual(disease.triggers(after, town)["cholera"], 0)
+        nxt = ActionValidator.run(to_active(after, "A"), "A", [END])
+        self.assertEqual(nxt["cities"][str(t["p"])]["disease"]["risk"]["cholera"], 0)
+
+    def test_health_buildings_finish_as_buildings_and_follow_the_build_plan(self):
+        w = new_hex(19, disease=True)
+        t = next(town for town in w["cities"].values() if town["c"] == "A")
+        order = dict(type="PRODUCE", city=str(t["p"]), item="Speicherhof")
+        self.assertIn(order, legal(w, "A"))
+        planned = ActionValidator.run(w, "A", [order], complete=False)
+        self.assertEqual(planned["cities"][str(t["p"])]["build"], "Speicherhof")
+        t["build"] = "Abwasserkanal"
+        t["buildings"] = ["Brunnen"]
+        t["work"] = 16
+        after = ActionValidator.run(w, "A", [END])
+        town = after["cities"][str(t["p"])]
+        self.assertIn("Abwasserkanal", town["buildings"])
+        self.assertEqual(town["build"], None)
+        self.assertEqual(disease.hygiene(town), 100)
+        self.assertEqual(town["buildings"].count("Abwasserkanal"), 1)
+        self.assertEqual(set(after["units"]), set(w["units"]))  # Bau, keine Einheit
+        self.assertNotIn("Abwasserkanal", {u["k"] for u in after["units"].values()})
+
+
+
+class DiseaseSpionage(unittest.TestCase):
+    def setUp(self):
+        self.w = new_hex(19, disease=True)
+        self.w["round"] = rules.SPY_ROUND
+        self.w["wars"] = ["AB"]
+        self.w["civs"]["B"]["gold"] = 20
+        self.w["civs"]["A"]["gold"] = 20
+        self.target = "37"
+        self.town = self.w["cities"][self.target]
+        self.town["disease"]["grace"] = 0
+        scout(self.w, "B", "B98", self.town["p"])
+        self.w = ActionValidator.run(self.w, "A", [END])  # B ist am Zug
+
+    def test_mission_costs_eight_gold_sets_pest_60_and_imposes_embargo(self):
+        mission = dict(type="SPY", target=self.target)
+        self.assertIn(mission, legal(self.w, "B"))
+        control = ActionValidator.run(self.w, "B", [END])
+        after = ActionValidator.run(self.w, "B", [mission, END])
+        self.assertEqual(control["civs"]["B"]["gold"] - after["civs"]["B"]["gold"], rules.SPY_COST)
+        state = after["cities"][self.target]["disease"]
+        self.assertEqual(state["risk"]["pest"], rules.SPY_PEST)
+        self.assertEqual(state["spy"], dict(attacker="B", round=rules.SPY_ROUND, state="exposed"))
+        self.assertEqual((state["phase"], state["focus"]), ("warning", "pest"))
+        until = rules.SPY_ROUND + rules.SPY_EMBARGO
+        self.assertEqual(after["trades"]["AB"], until)
+        self.assertEqual(after["diplomacy"]["A|B"]["trade_until"], until)
+        self.assertTrue(disease.embargo(after, "A", "B"))
+        self.assertIn("Memphis", after["disease_events"][-1][1])
+        self.assertEqual(after["disease_missions"],
+                         [dict(attacker="B", target="A", city=self.target, round=rules.SPY_ROUND)])
+        peace = deepcopy(after)
+        peace.update(active="B", wars=[], round=until - 1)
+        self.assertFalse(any(a["type"] == "DIPLOMACY" and a.get("mode") == "TRADE"
+                             for a in legal(peace, "B")))
+        self.assertNotIn(dict(type="TRADE_PACT", other="A"), legal(peace, "B"))
+        self.assertTrue(disease.embargo(peace, "A", "B"))
+        peace["round"] = until
+        self.assertFalse(disease.embargo(peace, "A", "B"))
+        self.assertIn(dict(type="TRADE_PACT", other="A"), legal(peace, "B"))
+
+    def test_mission_needs_war_round_15_sight_and_a_healthy_target(self):
+        mission = dict(type="SPY", target=self.target)
+        early = deepcopy(self.w)
+        early["round"] = rules.SPY_ROUND - 1
+        self.assertNotIn(mission, legal(early, "B"))
+        peace = deepcopy(self.w)
+        peace["wars"] = []
+        self.assertNotIn(mission, legal(peace, "B"))
+        hidden = deepcopy(self.w)
+        hidden["units"].pop("B98")
+        self.assertNotIn(mission, legal(hidden, "B"))
+        crisis = deepcopy(self.w)
+        crisis["cities"][self.target]["disease"].update(remaining=2, focus="pest",
+                                                        phase="crisis", crises=1)
+        self.assertNotIn(mission, legal(crisis, "B"))
+        recovering = deepcopy(self.w)
+        recovering["cities"][self.target]["disease"]["recovery"] = 2
+        self.assertNotIn(mission, legal(recovering, "B"))
+        poor = deepcopy(self.w)
+        poor["civs"]["B"]["gold"] = rules.SPY_COST - 1
+        self.assertNotIn(mission, legal(poor, "B"))
+
+    def test_mission_is_allowed_once_per_war(self):
+        mission = dict(type="SPY", target=self.target)
+        used = ActionValidator.run(self.w, "B", [mission, END])
+        again = deepcopy(used)
+        again.update(active="B", round=rules.SPY_ROUND + 1)
+        again["cities"][self.target]["disease"]["spy"]["state"] = "survived"
+        self.assertNotIn(mission, legal(again, "B"))
+        again["war_peace"] = {"AB": rules.SPY_ROUND + 1}
+        again["round"] = rules.SPY_ROUND + 2
+        self.assertIn(mission, legal(again, "B"))
+
+    def test_all_four_realms_can_run_the_mission(self):
+        for attacker, victim in (("A", "B"), ("B", "C"), ("C", "D"), ("D", "A")):
+            with self.subTest(attacker=attacker, victim=victim):
+                w = new_hex(19, disease=True)
+                w["round"] = rules.SPY_ROUND
+                link = "".join(sorted((attacker, victim)))
+                w["wars"] = [link]
+                w["civs"][attacker]["gold"] = 20
+                target = next(j for j, v in w["cities"].items() if v["c"] == victim)
+                w["cities"][target]["disease"]["grace"] = 0
+                scout(w, attacker, attacker + "98", w["cities"][target]["p"])
+                w = to_active(w, attacker)
+                mission = dict(type="SPY", target=target)
+                self.assertIn(mission, legal(w, attacker))
+                control = ActionValidator.run(w, attacker, [END])
+                done = ActionValidator.run(w, attacker, [mission, END])
+                state = done["cities"][target]["disease"]
+                self.assertEqual(state["spy"]["attacker"], attacker)
+                self.assertEqual(state["risk"]["pest"], rules.SPY_PEST)
+                self.assertEqual(control["civs"][attacker]["gold"] - done["civs"][attacker]["gold"],
+                                 rules.SPY_COST)
+                self.assertEqual(done["trades"][link], rules.SPY_ROUND + rules.SPY_EMBARGO)
+
+
+    def test_guard_catches_the_spy_and_vorsorge_prevents_the_outbreak(self):
+        sent = ActionValidator.run(self.w, "B", [dict(type="SPY", target=self.target), END])
+        guard = measure(self.target, "wache")
+        waiting = to_active(sent, "A")
+        self.assertNotIn(guard, legal(waiting, "A"))  # ohne Bauauftrag kein Bauzug
+        waiting["cities"][self.target]["build"] = "Kaserne"
+        waiting["cities"][self.target]["work"] = 0
+        self.assertIn(guard, legal(waiting, "A"))
+        caught = ActionValidator.run(waiting, "A", [guard, END])
+        town = caught["cities"][self.target]
+        self.assertEqual((town["disease"]["risk"]["pest"], town["disease"]["spy"]["state"]),
+                         (0, "caught"))
+        self.assertEqual((town["work"], town["build"]), (0, "Kaserne"))
+        self.assertIn("Stadtwache", caught["disease_events"][-1][1])
+        vorsorge = measure(self.target, "vorsorge", bar="pest")
+        self.assertIn(vorsorge, legal(waiting, "A"))
+        prevented = ActionValidator.run(waiting, "A", [vorsorge, END])
+        self.assertEqual(prevented["cities"][self.target]["disease"]["risk"]["pest"], 15)
+        second = ActionValidator.run(to_active(prevented, "A"), "A", [END])
+        self.assertEqual(second["cities"][self.target]["disease"]["risk"]["pest"], 5)
+        third = ActionValidator.run(to_active(second, "A"), "A", [END])
+        state = third["cities"][self.target]["disease"]
+        self.assertEqual((state["risk"]["pest"], state["spy"]["state"]), (0, "prevented"))
+        self.assertIn("verhindert", third["disease_events"][-1][1])
+
+    def test_two_waits_lead_to_crisis_and_nothilfe_ends_the_mission(self):
+        sent = ActionValidator.run(self.w, "B", [dict(type="SPY", target=self.target), END])
+        waiting = to_active(sent, "A")
+        waiting["cities"][self.target]["build"] = "Kaserne"
+        first = ActionValidator.run(waiting, "A", [END])
+        self.assertEqual(first["cities"][self.target]["disease"]["risk"]["pest"], 80)
+        second = ActionValidator.run(to_active(first, "A"), "A", [END])
+        state = second["cities"][self.target]["disease"]
+        self.assertEqual((state["risk"]["pest"], state["remaining"], state["crises"]), (100, 3, 1))
+        third = to_active(second, "A")
+        third["cities"][self.target]["build"] = "Kaserne"
+        third["civs"]["A"]["gold"] = 0
+        aid = measure(self.target, "nothilfe")
+        control = ActionValidator.run(third, "A", [END])["cities"][self.target]["disease"]
+        self.assertEqual(control["remaining"], 2)
+        healed = ActionValidator.run(third, "A", [aid, END])
+        self.assertEqual(healed["cities"][self.target]["disease"]["remaining"], 1)
+        over = ActionValidator.run(to_active(healed, "A"), "A", [END])
+        state = over["cities"][self.target]["disease"]
+        self.assertEqual((state["remaining"], state["recovery"], state["risk"]["pest"],
+                          state["spy"]["state"]), (0, 3, 0, "survived"))
+        self.assertIn("überstanden", over["disease_events"][-1][1])
+
+
+class DiseaseTurnSchema(unittest.TestCase):
+    def test_all_legal_disease_actions_pass_the_turn_schema(self):
+        from ai.ollama.client import check
+        w = new_hex(19, disease=True)
+        w["round"] = rules.SPY_ROUND
+        w["wars"] = ["AB"]
+        w["civs"]["A"]["gold"] = 20
+        w["civs"]["B"]["gold"] = 20
+        town = w["cities"]["37"]
+        town["disease"].update(grace=0, remaining=3, focus="pest", phase="crisis", crises=1)
+        town["build"] = "Kaserne"
+        w["disease_offers"] = [["B", "37"]]
+        scout(w, "B", "B98", town["p"])
+        for action in legal(w, "A") + legal(ActionValidator.run(w, "A", [END]), "B"):
+            check(dict(reason="Test", actions=[action]))
+        for action in (measure("37", "vorsorge", bar="pest"), dict(type="SPY", target="37"),
+                       dict(type="HELP", city="47", target="37"),
+                       dict(type="ACCEPT_HELP", city="37", other="B")):
+            check(dict(reason="Test", actions=[action, END]))
+        for item in ("Speicherhof", "Entwässerung", "Brunnen", "Abwasserkanal"):
+            check(dict(reason="Test", actions=[dict(type="PRODUCE", city="37", item=item), END]))
+        with self.assertRaises(ValueError):
+            check(dict(reason="Test", actions=[measure("37", "wunder"), END]))
+
+    def test_new_game_endpoint_exposes_measures_and_buildings(self):
+        from fastapi.testclient import TestClient
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "seuchen.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                frame = client.post("/new?seed=19&disease=true").json()
+                self.assertIn("Speicherhof", frame["basicBuildings"])
+                self.assertIn("Abwasserkanal", frame["buildingEffects"])
+                vorsorge = next(a for a in frame["v"]["options"]
+                                if a["type"] == "MEASURE" and a["measure"] == "vorsorge"
+                                and a["bar"] == "pest")
+                url = "/step?game=" + frame["game"] + "&n=0"
+                answer = client.post(url, json=[vorsorge])
+                self.assertEqual(answer.status_code, 200)
+                world = app.load(frame["game"])[2]
+                self.assertEqual(world["cities"]["37"]["disease"]["shield"]["pest"],
+                                 rules.VORSORGE_TURNS)
+                self.assertEqual(world["cities"]["37"]["disease"]["grace"], rules.GRACE_TURNS - 1)
+                self.assertNotIn("disease_measure", world["cities"]["37"])
+

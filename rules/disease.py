@@ -1,4 +1,4 @@
-"""Version 1: Risikoleisten, Schwellen und Erträge der Seuchenmechanik.
+"""Version 1: Risikoleisten, Schwellen, Erträge und Maßnahmen der Seuchenmechanik.
 
 Reine Daten und Regeln ohne Zeit, Zufall oder Zugriff auf Spielzustände.
 Die Leisten sind sprachneutral benannt; ``NAMES`` liefert die Anzeigenamen.
@@ -37,3 +37,47 @@ SEWER, SEWER_HYGIENE = "Abwasserkanal", 20
 
 # Cholera: unter 50 Hygiene +10, unter 30 insgesamt +20.
 CHOLERA_WATCH, CHOLERA_CRITICAL = 50, 30
+
+# Bauten: Arbeit, Gold-Richtwert, Technologie. Sie belegen den normalen
+# Produktionsplatz; der Gold-Richtwert bleibt wie bei allen Bauten unbezahlt.
+STORE, DRAIN = "Speicherhof", "Entwässerung"
+PASTURE = "PASTURE"
+BUILDINGS = {
+    STORE: [12, 3, None],
+    DRAIN: [12, 3, None],
+    WELL: [10, 2, None],
+    SEWER: [16, 4, None],
+}
+REQUIRES = {SEWER: WELL}
+EFFECTS = {
+    STORE: "Senkt den Weidebeitrag um 10",
+    DRAIN: "Senkt den Sumpfbeitrag um 10 · Sumpf liefert dauerhaft 1 Nahrung weniger",
+    WELL: "+25 Hygiene",
+    SEWER: "+20 Hygiene · benötigt Brunnen",
+}
+# Ausbau senkt den Auslöser um je zehn Punkte.
+STORE_CUT, DRAIN_CUT = 10, 10
+
+# Maßnahmen: höchstens eine aktive Gesundheitsmaßnahme je Stadt und Zug.
+VORSORGE, NOTHILFE, WEIDE, WACHE, HELP = "vorsorge", "nothilfe", "weide", "wache", "hilfe"
+MEASURES = (VORSORGE, NOTHILFE, WEIDE, WACHE)
+MEASURE_NAMES = {
+    VORSORGE: "Vorsorge", NOTHILFE: "Nothilfe", WEIDE: "Weide ruhen lassen",
+    WACHE: "Stadtwache", HELP: "Nachbarschaftshilfe",
+}
+VORSORGE_COST, VORSORGE_CUT, VORSORGE_TURNS = 4, 35, 4
+VORSORGE_NAMES = {
+    "pest": "Speicher sichern",
+    "malaria": "Schilfgürtel pflegen",
+    "cholera": "Brunnen instand setzen",
+}
+# Nothilfe kostet einen Bauzug und lässt einen weiteren Krisenzug entfallen.
+# Nachbarschaftshilfe wirkt wie Nothilfe, ohne den Bauzug zu verbrauchen.
+# Die Stadtwache kostet einen Bauzug und fasst den Spion vor dem Ausbruch.
+CRISIS_SHORTEN = (NOTHILFE, HELP)
+WORK_PAUSE = (NOTHILFE, WACHE)
+HELP_COST = 3
+
+# Spionage "Pest einschleppen": einmal je Reich im Krieg ab Runde 15.
+SPY_ROUND, SPY_COST, SPY_PEST, SPY_EMBARGO = 15, 8, 60, 5
+SPY_TRIGGER = 2 * STEP

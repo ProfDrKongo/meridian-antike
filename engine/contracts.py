@@ -74,6 +74,7 @@ def options(w, c):
             or w["winner"] or w["active"] != c):
         return []
     from engine.game import contacts, pair
+    from engine.disease import embargo
     from engine.resources import CATALOG
 
     deals, free = _ledger(w, c)
@@ -92,7 +93,7 @@ def options(w, c):
     payments = sorted(CATALOG)
     for other in contacts(w, c):
         link = pair(c, other)
-        if link in occupied or link in w["wars"]:
+        if link in occupied or link in w["wars"] or embargo(w, c, other):
             continue
         for give in goods:
             for take in payments:

@@ -204,6 +204,9 @@
                   "Palast",
                   "Töpferei",
                   "Hafenlager",
+                  "Speicherhof",
+                  "Entwässerung",
+                  "Abwasserkanal",
                   "Tempel von Karnak",
                   "Königlicher Garten",
                   "Kaiserliches Observatorium",
@@ -393,6 +396,46 @@
               }
             },
             "required": ["type", "city"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["MEASURE"]},
+              "city": {"type": "string", "minLength": 1, "maxLength": 16},
+              "measure": {"type": "string", "enum": ["vorsorge", "nothilfe", "weide", "wache"]},
+              "bar": {"type": "string", "enum": ["pest", "malaria", "cholera"]}
+            },
+            "required": ["type", "city", "measure"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["HELP"]},
+              "city": {"type": "string", "minLength": 1, "maxLength": 16},
+              "target": {"type": "string", "minLength": 1, "maxLength": 16}
+            },
+            "required": ["type", "city", "target"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["ACCEPT_HELP"]},
+              "city": {"type": "string", "minLength": 1, "maxLength": 16},
+              "other": {"type": "string", "enum": ["A", "B", "C", "D"]}
+            },
+            "required": ["type", "city", "other"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["SPY"]},
+              "target": {"type": "string", "minLength": 1, "maxLength": 16}
+            },
+            "required": ["type", "target"]
           },
           {
             "type": "object",

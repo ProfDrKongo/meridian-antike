@@ -14,9 +14,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer
-from engine import culture, resources
+from engine import culture, disease, resources
 from engine.game import (
-    new_hex, ActionValidator, borders, income, production_cost, tile_yields,
+    new_hex, ActionValidator, borders, income, build_cost, tile_yields,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
     economy_summary, economy_advisor, execute_diplomacy_interaction,
@@ -101,7 +101,7 @@ def view(game,n,mode,w,event):
                          t,
                          income=income(w,t),
                          maxHp=city_max_hp(w,t),
-                         buildCost=production_cost(t["c"],t["build"])[0] if t["build"] else 0,
+                         buildCost=build_cost(w, t["c"], t["build"]) if t["build"] else 0,
                      )
                      for k,t in w["cities"].items()
                  },
@@ -119,6 +119,10 @@ def view(game,n,mode,w,event):
                 town.update(culture.visual(w, town))
     modern = culture.enabled(w)
     extra = culture.BUILDINGS if modern else {}
+    effects = culture.EFFECTS if modern else {}
+    if disease.enabled(w):
+        extra = {**disease.BUILDINGS, **extra}
+        effects = {**disease.EFFECTS, **effects}
     # UI-only advisor rows; kept out of the AI prompt snapshot.
     if human and v and modern:
         v["projectForecast"] = culture.forecasts(w, viewer, v["options"])
@@ -132,7 +136,7 @@ def view(game,n,mode,w,event):
                 event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
                 catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS | extra,
                 basicBuildings=BASIC_BUILDINGS | extra,uniqueBuildings=UNIQUE_BUILDINGS,
-                buildingEffects=BUILDING_EFFECTS | (culture.EFFECTS if modern else {}),unitEffects=UNIT_EFFECTS,
+                buildingEffects=BUILDING_EFFECTS | effects,unitEffects=UNIT_EFFECTS,
                 wonders=WONDERS | (culture.WONDERS if modern else {}),
                 wonderEffects=WONDER_EFFECTS | (culture.WONDER_EFFECTS if modern else {}),
                 wondersBuilt=v.get("wondersBuilt", {}),

@@ -117,14 +117,27 @@ def production_cost(c,k):
         return WONDERS[k][:2]
     if k in BUILDINGS:
         return BUILDINGS[k][:2]
+    if k in sickness.BUILDINGS:
+        return sickness.BUILDINGS[k][:2]
     return costs(c,k)[:2]
+
+def build_cost(w, c, k):
+    """Arbeitskosten eines Bauauftrags in dieser Partie.
+
+    Gesundheitsbauten gelten nur mit Seuchen; ohne Kulturspiel kostet der
+    Brunnen dort 10 Arbeit statt der 12 des Kulturprojekts.
+    """
+    if (sickness.enabled(w) and not civic.enabled(w) and k in sickness.BUILDINGS
+            and k not in BUILDINGS and k not in WONDERS):
+        return sickness.BUILDINGS[k][0]
+    return production_cost(c, k)[0]
 
 def city_work_remaining(w, c, town):
     """Missing work on a city's active build order (0 without an order)."""
     item = town.get("build")
     if not item:
         return 0
-    return max(0, build_work(c, item) - town.get("work", 0))
+    return max(0, build_cost(w, c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles):
     return dict(seed=seed,tiles=tiles,round=1,active="A",
@@ -1009,6 +1022,7 @@ def legal(w,c):
     opts = [END] + contracts.options(w, c)
     if modern:
         opts.extend(civic.orders(w, c))
+    opts.extend(sickness.options(w, c))
     f = w["civs"][c]
     land = borders(w)
     occupied = {u["p"] for u in w["units"].values()}
@@ -1050,6 +1064,9 @@ def legal(w,c):
     wonders_built = w.get("wonders_built", {})
     wonders = WONDERS | civic.WONDERS if modern else WONDERS
     buildings = BASIC_BUILDINGS | civic.BUILDINGS if modern else BASIC_BUILDINGS
+    if sickness.enabled(w):
+        # Gesundheitsbauten ergänzen den normalen Produktionsplatz.
+        buildings = {**sickness.BUILDINGS, **buildings}
     wonders_in_progress = {name for t in owned(w,c,"cities").values()
                            for name in [t["build"], *t.get("queue", ())] if name in wonders}
     for j,t in owned(w,c,"cities").items():
@@ -1068,6 +1085,7 @@ def legal(w,c):
             if (bname not in t.get("buildings",())
                     and bname != t["build"] and bname not in t.get("queue", ())
                     and (not modern or civic.permitted(w, t, bname))
+                    and (not sickness.enabled(w) or sickness.permitted(t, bname))
                     and (not btech or btech in f["tech"])):
                 opts.append(dict(type=order,city=j,item=bname))
         for wname,(_wwork,_wgold,wtech) in wonders.items():
@@ -1145,6 +1163,13 @@ def income(w,t, *, base=False):
             has_floodplain |= terrain in ("Aue", "Fluss")
             has_sea |= terrain == "Meer"
             has_highland |= terrain in ("Hügel", "Gebirge")
+    paused = sickness.pasture_pause(w, t)
+    drained = sickness.drain_food(w, t)
+    if paused or drained:
+        # Ruhende Weide: Verzicht auf den Weidebonus. Entwässerung: der Sumpf
+        # liefert dauerhaft einen Nahrungspunkt weniger.
+        result[0] = max(0, result[0] - paused - drained)
+        result[1] -= paused
     if c=="A" and has_floodplain:
         result[0]+=2
     if c=="D" and has_highland:
@@ -1411,7 +1436,7 @@ def _record_economy_receipt(w, c, kind, amount):
 
 def _complete_city_project(w, c, city_id, town):
     item = town.get("build")
-    if not item or town["work"] < production_cost(c, item)[0]:
+    if not item or town["work"] < build_cost(w, c, item):
         return False
     if item in WONDERS or item in civic.WONDERS:
         built = w.setdefault("wonders_built", {})
@@ -1431,7 +1456,7 @@ def _complete_city_project(w, c, city_id, town):
                     civic.advance(other_city)
         town.update(build=None, work=0)
         return True
-    if item in BUILDINGS or item in civic.BUILDINGS:
+    if item in BUILDINGS or item in civic.BUILDINGS or item in sickness.BUILDINGS:
         town.setdefault("buildings", []).append(item)
         if item in civic.PROJECTS:
             town["hp"] += civic.PROJECTS[item][-1].get("defense", 0)
@@ -1490,6 +1515,7 @@ def finish(w,c):
         for other in contacts(w, c):
             _update_diplomacy(w, c, other, 1)
     for city_id, t in owned(w,c,"cities").items():
+        measure = t.pop("disease_measure", None)
         max_hp = city_max_hp(w, t)
         if not t.pop("captured", False) and t["hp"] < max_hp:
             t["hp"] = min(max_hp, t["hp"] + 1)
@@ -1503,14 +1529,18 @@ def finish(w,c):
         if t["food"]>=12*t["pop"]:
             t["food"] -= 12*t["pop"]
             t["pop"] += 1
+        # Krankheit vor der Baufertigstellung: neue Bauten wirken ab dem Folgezug.
+        sickness.tick(w, t, measure)
         k = t["build"]
         if k:
             # Every round adds the city's full work yield: population, fertile
             # tiles, mines, quarries and lumber camps shorten the build time.
-            t["work"] += work
-            if _complete_city_project(w, c, city_id, t):
-                civic.advance(t)
-        sickness.tick(w, t)
+            # Nothilfe und Stadtwache verbrauchen den Bauzug; der Auftrag bleibt.
+            if not sickness.pauses_work(measure):
+                t["work"] += work
+                if _complete_city_project(w, c, city_id, t):
+                    civic.advance(t)
+    sickness.prune_offers(w)
     f["gold"] -= ledger["upkeep"]["total"]
     f["deficit_streak"] = f.get("deficit_streak", 0) + 1 if f["gold"] < 0 else 0
     if c == "C" and w["round"] % 4 == 0:
@@ -1629,6 +1659,8 @@ def apply(w,c,a):
         _apply_diplomacy_offer(w, c, a["other"], "PEACE")
     elif k=="DECLARE_WAR":
         _apply_diplomacy_offer(w, c, a["other"], "WAR")
+    elif k in sickness.ACTIONS:
+        sickness.apply(w, c, a)
     else:
         u = w["units"][a["unit"]]
         u["used"] = True
@@ -1726,6 +1758,7 @@ def apply(w,c,a):
                 else:
                     b = v["c"]
                     v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
+                    v.pop("disease_measure", None)
                     if civic.enabled(w):
                         v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
                         for wonder in v["wonders"]:

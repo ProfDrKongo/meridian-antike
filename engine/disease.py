@@ -1,11 +1,16 @@
-"""Version 1: Drei Krankheitsleisten je Stadt.
+"""Version 1: Drei Krankheitsleisten je Stadt mit Maßnahmen und Spionage.
 
 Der Zustand wird ausschliesslich in ``finish`` einmal je eigenem Zug
 fortgeschrieben. Alle Abfragen sind reine Leser und veraendern nichts.
+Maßnahmen und Missionen laufen als legale Aktionen durch ``apply``.
 """
 from random import Random
 
 from rules import disease as rules
+
+ACTIONS = {"MEASURE", "HELP", "ACCEPT_HELP", "SPY"}
+BUILDINGS = rules.BUILDINGS
+EFFECTS = rules.EFFECTS
 
 
 def enabled(w):
@@ -16,17 +21,25 @@ def initial():
     """Standardwerte einer Stadt: alle Leisten auf null, zwei geschützte Züge.
 
     ``paused`` ist der Merker für "Weide ruhen lassen": solange er gesetzt ist,
-    entfällt der Weideauslöser. Gesetzt wird er von der späteren Maßnahme.
+    entfällt der Weideauslöser und der Weidebonus. ``helped`` merkt sich die
+    Krisennummer, in der Nachbarschaftshilfe angenommen wurde. ``spy`` hält eine
+    laufende Mission "Pest einschleppen" (Angreifer, Runde, Zustand).
     """
     return dict(version=1, risk=dict.fromkeys(rules.KEYS, 0),
                 shield=dict.fromkeys(rules.KEYS, 0), warned=dict.fromkeys(rules.KEYS, 0),
                 grace=rules.GRACE_TURNS, phase="calm", focus=rules.KEYS[0],
-                remaining=0, recovery=0, crises=0, paused=False)
+                remaining=0, recovery=0, crises=0, paused=False, helped=0, spy=None)
 
 
 def state(t):
     """Stadtzustand oder Standardwerte für Bestände ohne ``disease``-Feld."""
     return t.get("disease") or initial()
+
+
+def _fill(s):
+    for key, value in initial().items():
+        s.setdefault(key, value)
+    return s
 
 
 def clamp(value):
@@ -58,19 +71,79 @@ def local_tiles(w, t):
     return [p for p in nearby_on(w, t["p"], 1) if land.get(p, (None,))[0] == t["p"]]
 
 
+def permitted(t, name):
+    """Bauvoraussetzung einer Gesundheitsmaßnahme (Kanal setzt Brunnen voraus)."""
+    need = rules.REQUIRES.get(name)
+    return not need or need in t.get("buildings", ())
+
+
+def pasture_tiles(w, t):
+    """Weiden im Stadtgebiet; geplünderte Weiden zählen nicht."""
+    from engine.game import improvement_at
+    return [p for p in local_tiles(w, t) if improvement_at(w, p) == rules.PASTURE]
+
+
+def swamp_tiles(w, t):
+    return [p for p in local_tiles(w, t) if w["tiles"][p] == rules.SUMP]
+
+
+def pasture_pause(w, t):
+    """Ertragsverzicht je ruhender Weide: je ein Punkt Nahrung und Arbeit."""
+    if not enabled(w) or not state(t).get("paused"):
+        return 0
+    return len(pasture_tiles(w, t))
+
+
+def drain_food(w, t):
+    """Dauerhafter Nahrungsabzug der Entwässerung je Sumpffeld."""
+    if not enabled(w) or rules.DRAIN not in t.get("buildings", ()):
+        return 0
+    return len(swamp_tiles(w, t))
+
+
+def spy_state(s):
+    spy = s.get("spy")
+    return spy if isinstance(spy, dict) else None
+
+
+def embargo(w, a, b):
+    """Handelssperre zwischen zwei Reichen nach einem enttarnten Spion."""
+    if not enabled(w):
+        return False
+    from engine.game import diplomacy_pair_key
+    record = w.get("diplomacy", {}).get(diplomacy_pair_key(a, b), {})
+    return record.get("embargo_until", 0) > w["round"]
+
+
+def crisis_id(s):
+    """Kennung der laufenden Krise für "höchstens einmal pro Krise"."""
+    return s["crises"] or -1
+
+
+def already_helped(s):
+    return s.get("helped", 0) == crisis_id(s)
+
+
 def triggers(w, t):
     """Auslöser des eigenen Zugs. Mehrfach gleiche Merkmale zählen einmal."""
     from engine.game import improvement_at
     cells = local_tiles(w, t)
     s = state(t)
-    pasture = any(improvement_at(w, p) == "PASTURE" for p in cells)
+    buildings = t.get("buildings", ())
+    pasture = any(improvement_at(w, p) == rules.PASTURE for p in cells)
     swamp = any(w["tiles"][p] == rules.SUMP for p in cells)
     pest = 0
     if pasture and not s["paused"]:  # "Weide ruhen lassen" entfernt den Auslöser.
-        pest = rules.STEP * (1 + int(t["pop"] >= 3))
+        pest = max(0, rules.STEP * (1 + int(t["pop"] >= 3))
+                   - rules.STORE_CUT * (rules.STORE in buildings))
+    spy = spy_state(s)
+    if spy and spy.get("state") == "exposed":
+        # Eingeschleppte Pest: Ratten zwischen den Marktständen, +20 je Zug.
+        pest = max(pest, rules.SPY_TRIGGER)
     malaria = 0
     if swamp:
-        malaria = rules.STEP * (1 + int(rainy(w["round"])))
+        malaria = max(0, rules.STEP * (1 + int(rainy(w["round"])))
+                      - rules.DRAIN_CUT * (rules.DRAIN in buildings))
     return dict(pest=pest, malaria=malaria, cholera=cholera(hygiene(t)))
 
 
@@ -136,33 +209,54 @@ def adjust(w, t, yields):
     return [max(0, value - cut) for value, cut in zip(yields, loss)]
 
 
-def tick(w, t):
-    """Ein eigener Zug der Stadt: Schutz, Krise, Erholung oder normale Änderung."""
+def pauses_work(measure):
+    """Maßnahmen, die den Bauzug der Stadt verbrauchen."""
+    return measure in rules.WORK_PAUSE
+
+
+def _end_crisis(s):
+    s["risk"][s["focus"]] = 0
+    s["warned"][s["focus"]] = 0
+    s["recovery"] = rules.RECOVERY_TURNS
+
+
+def tick(w, t, measure=None):
+    """Ein eigener Zug der Stadt: Schutz, Krise, Erholung oder normale Änderung.
+
+    ``measure`` ist die in diesem Zug durchgeführte Gesundheitsmaßnahme. Nothilfe
+    und Nachbarschaftshilfe lassen einen weiteren Krisenzug entfallen; der
+    Schutz aus Vorsorge zählt nur eigene Züge ohne Krise oder Erholung.
+    """
     if not enabled(w):
         return
-    s = t.setdefault("disease", initial())
-    for key, value in initial().items():
-        s.setdefault(key, value)
+    s = _fill(t.setdefault("disease", initial()))
+    ended = False
     if s["grace"]:
         s["grace"] -= 1
     elif s["recovery"]:
         s["recovery"] -= 1
     elif s["remaining"]:
-        s["remaining"] -= 1
+        s["remaining"] = max(0, s["remaining"] - 1 - int(measure in rules.CRISIS_SHORTEN))
         if not s["remaining"]:
-            s["risk"][s["focus"]] = 0
-            s["warned"][s["focus"]] = 0
-            s["recovery"] = rules.RECOVERY_TURNS
+            _end_crisis(s)
+            ended = True
     else:
         delta = changes(s, triggers(w, t))
         for key in rules.KEYS:
             s["risk"][key] += delta[key]
             s["warned"][key] = s["warned"][key] + 1 if s["risk"][key] >= rules.WARNING else 0
+            s["shield"][key] = max(0, s["shield"][key] - 1)
         leading = focus(s, s["risk"])
         if s["risk"][leading] >= rules.CRISIS:
             s.update(remaining=rules.CRISIS_TURNS, focus=leading, crises=s["crises"] + 1)
-    for key in rules.KEYS:
-        s["shield"][key] = max(0, s["shield"][key] - 1)
+    spy = spy_state(s)
+    if spy and spy.get("state") == "exposed":
+        if ended:
+            spy["state"] = "survived"
+            announce(w, f"{t.get('name', t['p'])} hat die eingeschleppte Pest überstanden.")
+        elif s["risk"]["pest"] == 0:
+            spy["state"] = "prevented"
+            announce(w, f"{t.get('name', t['p'])} · Die Vorsorge hat den Ausbruch verhindert.")
     refresh(s)
 
 
@@ -182,3 +276,198 @@ def initialize(w, starts):
     rng.shuffle(sites)
     for p in sites[:rules.SUMP_SITES]:
         w["tiles"][p] = rules.SUMP
+
+
+def announce(w, message, owner=None):
+    """Chronikeintrag; ``owner`` = None bedeutet öffentlich sichtbar."""
+    events = w.setdefault("disease_events", [])
+    events.append([owner, f'Runde {w["round"]} · {message}'])
+    del events[:-60]
+
+
+def mission_used(w, c, enemy):
+    """Mission einmal je Reich und Krieg; nach einem Frieden zählt sie neu."""
+    from engine.game import pair
+    since = w.get("war_peace", {}).get(pair(c, enemy), 0)
+    return any(m.get("attacker") == c and m.get("target") == enemy and m.get("round", 0) > since
+               for m in w.get("disease_missions", ()))
+
+
+def prune_offers(w):
+    """Entfernt Hilfsangebote, deren Krise beendet oder nicht mehr annehmbar ist."""
+    from engine.game import pair
+    if not w.get("disease_offers"):
+        return
+    keep = []
+    for offer in w["disease_offers"]:
+        helper, city_id = offer[0], offer[1]
+        town = w["cities"].get(city_id)
+        if not town or helper not in w["civs"] or town["c"] not in w["civs"]:
+            continue
+        if pair(helper, town["c"]) in w["wars"]:
+            continue
+        s = state(town)
+        if s["remaining"] < 2 or already_helped(s):
+            continue
+        keep.append([helper, city_id])
+    w["disease_offers"] = keep
+
+
+def options(w, c):
+    """Legale Gesundheitsmaßnahmen, Nachbarschaftshilfe und Spionage."""
+    if not enabled(w):
+        return []
+    from engine.game import pair, sight
+    f = w["civs"][c]
+    result = []
+    seen = None
+    own = [(j, t) for j, t in sorted(w["cities"].items()) if t["c"] == c]
+    for j, t in own:
+        if t.get("disease_measure"):
+            continue  # höchstens eine Gesundheitsmaßnahme je Stadt und Zug
+        s = state(t)
+        protected = any(s["shield"].values())
+        if (f["gold"] >= rules.VORSORGE_COST and not s["remaining"] and not s["recovery"]
+                and not protected):
+            for bar in rules.KEYS:
+                result.append(dict(type="MEASURE", city=j, measure=rules.VORSORGE, bar=bar))
+        if s["remaining"] >= 2 and t.get("build"):
+            # Nothilfe braucht einen Bauauftrag, der den Bauzug trägt.
+            result.append(dict(type="MEASURE", city=j, measure=rules.NOTHILFE))
+        if s["paused"] or pasture_tiles(w, t):
+            result.append(dict(type="MEASURE", city=j, measure=rules.WEIDE))
+        spy = spy_state(s)
+        if (spy and spy.get("state") == "exposed" and not s["remaining"]
+                and not s["recovery"] and not protected and t.get("build")):
+            result.append(dict(type="MEASURE", city=j, measure=rules.WACHE))
+        if s["remaining"] >= 2 and not already_helped(s):
+            for offer in w.get("disease_offers", ()):
+                helper, target = offer[0], offer[1]
+                if (target == j and helper != c and helper in w["civs"]
+                        and pair(c, helper) not in w["wars"]
+                        and w["civs"][helper]["gold"] >= rules.HELP_COST):
+                    result.append(dict(type="ACCEPT_HELP", city=j, other=helper))
+    if f["gold"] >= rules.HELP_COST:
+        for j, town in own:
+            if town.get("disease_measure"):
+                continue
+            if seen is None:
+                seen = sight(w, c)
+            for k, v in sorted(w["cities"].items()):
+                if v["c"] == c or v["c"] not in w["civs"] or pair(c, v["c"]) in w["wars"]:
+                    continue
+                if v["p"] not in seen:
+                    continue
+                s = state(v)
+                if s["remaining"] < 2 or already_helped(s):
+                    continue
+                if any(offer[:2] == [c, k] for offer in w.get("disease_offers", ())):
+                    continue
+                result.append(dict(type="HELP", city=j, target=k))
+    if w["round"] >= rules.SPY_ROUND and f["gold"] >= rules.SPY_COST:
+        if seen is None:
+            seen = sight(w, c)
+        for k, v in sorted(w["cities"].items()):
+            if v["c"] == c or v["c"] not in w["civs"] or pair(c, v["c"]) not in w["wars"]:
+                continue
+            if v["p"] not in seen:
+                continue
+            s = state(v)
+            spy = spy_state(s)
+            if s["remaining"] or s["recovery"] or (spy and spy.get("state") == "exposed"):
+                continue
+            if mission_used(w, c, v["c"]):
+                continue
+            result.append(dict(type="SPY", target=k))
+    return result
+
+
+
+def apply(w, c, a):
+    """Führt eine legale Gesundheitsaktion aus."""
+    kind = a["type"]
+    if kind == "SPY":
+        send_spy(w, c, a)
+    elif kind == "HELP":
+        offer_help(w, c, a)
+    elif kind == "ACCEPT_HELP":
+        accept_help(w, c, a)
+    else:
+        measure(w, c, a)
+
+
+def measure(w, c, a):
+    t = w["cities"][a["city"]]
+    s = _fill(t.setdefault("disease", initial()))
+    name = a["measure"]
+    t["disease_measure"] = name
+    if name == rules.VORSORGE:
+        w["civs"][c]["gold"] -= rules.VORSORGE_COST
+        bar = a["bar"]
+        s["shield"][bar] = max(s["shield"][bar], rules.VORSORGE_TURNS)
+        s["risk"][bar] = max(0, s["risk"][bar] - rules.VORSORGE_CUT)
+        announce(w, f"{t['name']} · {rules.VORSORGE_NAMES[bar]}", c)
+    elif name == rules.WEIDE:
+        s["paused"] = not s["paused"]
+        announce(w, f"{t['name']} · "
+                    + ("Weide ruhen lassen" if s["paused"] else "Weide wieder aktiv"), c)
+    elif name == rules.WACHE:
+        spy = spy_state(s)
+        if spy:
+            spy["state"] = "caught"
+        s["risk"]["pest"] = 0
+        s["warned"]["pest"] = 0
+        announce(w, f"{t['name']} · Die Stadtwache hat den Spion gefasst. Ein Bauzug entfällt.", c)
+    refresh(s)
+
+
+def offer_help(w, c, a):
+    helper = w["cities"][a["city"]]
+    target = w["cities"][a["target"]]
+    w.setdefault("disease_offers", []).append([c, a["target"]])
+    helper["disease_measure"] = rules.HELP
+    message = (f"{helper['name']} bietet {target['name']} Nachbarschaftshilfe an "
+               f"({rules.HELP_COST} Gold).")
+    announce(w, message, c)
+    announce(w, message, target["c"])
+
+
+def accept_help(w, c, a):
+    helper = a["other"]
+    offer = [helper, a["city"]]
+    offers = w.setdefault("disease_offers", [])
+    if offer not in offers:
+        raise ValueError("Kein Hilfsangebot vorhanden")
+    offers.remove(offer)
+    w["civs"][helper]["gold"] -= rules.HELP_COST
+    t = w["cities"][a["city"]]
+    s = _fill(t.setdefault("disease", initial()))
+    s["helped"] = crisis_id(s)
+    t["disease_measure"] = rules.HELP
+    announce(w, f"{t['name']} nimmt die Nachbarschaftshilfe an · Nothilfe ohne Baupause.", c)
+
+
+def send_spy(w, c, a):
+    from engine.game import _update_diplomacy, pair
+    target = w["cities"][a["target"]]
+    owner = target["c"]
+    w["civs"][c]["gold"] -= rules.SPY_COST
+    s = _fill(target.setdefault("disease", initial()))
+    s["risk"]["pest"] = max(s["risk"]["pest"], rules.SPY_PEST)
+    s["spy"] = dict(attacker=c, round=w["round"], state="exposed")
+    refresh(s)
+    until = w["round"] + rules.SPY_EMBARGO
+    link = pair(c, owner)
+    trades = w.setdefault("trades", {})
+    trades[link] = max(trades.get(link, 0), until)
+    _update_diplomacy(
+        w, c, owner, -10,
+        f"Spion enttarnt: {target['name']} erhält eine Handelssperre von "
+        f"{rules.SPY_EMBARGO} Runden.",
+        trade_until=until, embargo_until=until,
+    )
+    w.setdefault("disease_missions", []).append(
+        dict(attacker=c, target=owner, city=a["target"], round=w["round"]))
+    announce(w, f"Spion aus {c} in {target['name']} enttarnt · "
+                f"Handelssperre {rules.SPY_EMBARGO} Runden")
+

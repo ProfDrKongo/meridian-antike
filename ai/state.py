@@ -1,5 +1,5 @@
 from engine.game import (
-    sight, borders, owned, contacts, legal, income, production_cost, tile_yields,
+    sight, borders, owned, contacts, legal, income, build_cost, tile_yields,
     diplomacy_view, city_max_hp, economy_summary,
 )
 from rules.catalog import N, canonical_terrain
@@ -27,7 +27,7 @@ class StateSerializer:
                 t,
                 income=income(w,t),
                 maxHp=city_max_hp(w,t),
-                buildCost=production_cost(t["c"],t["build"])[0] if t["build"] else 0,
+                buildCost=build_cost(w, t["c"], t["build"]) if t["build"] else 0,
             )
             for i,t in owned(w,c,"cities").items()
         }
