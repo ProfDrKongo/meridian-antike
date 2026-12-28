@@ -1,0 +1,58 @@
+.mr-research {
+  background: #18251f;
+  border: 1px solid #53675b;
+  border-radius: .75rem;
+  color: #f0eee3;
+  font: 1rem/1.5 system-ui, sans-serif;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.mr-research .mr-heading, .mr-research .mr-name, .mr-research p {
+  margin: 0;
+}
+.mr-research .mr-heading {
+  font: 600 2rem/1.2 Georgia, serif;
+}
+.mr-research .mr-summary, .mr-research .mr-needs, .mr-research .mr-missing {
+  color: #cbd9ce;
+}
+.mr-research .mr-columns {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.mr-research .mr-level {
+  border-bottom: 1px solid #53675b;
+  font-size: .9rem;
+  letter-spacing: .06em;
+  padding-bottom: .35rem;
+}
+.mr-research .mr-card {
+  background: #24352b;
+  border: 1px solid #596f60;
+  border-left: .25rem solid #829087;
+  border-radius: .4rem;
+  display: grid;
+  gap: .25rem;
+  margin-bottom: .65rem;
+  overflow-wrap: anywhere;
+  padding: .8rem;
+}
+.mr-research .mr-active { border-left-color: #efc06e; }
+.mr-research .mr-available { border-left-color: #afd68f; }
+.mr-research .mr-completed { border-left-color: #94cbbd; }
+.mr-research .mr-status { font-weight: 650; }
+.mr-research .mr-button {
+  background: #d6e5c4;
+  border: 0;
+  border-radius: .3rem;
+  color: #172519;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  margin-top: .35rem;
+  padding: .45rem .65rem;
+}
+.mr-research .mr-button:focus-visible {
+  outline: 2px solid #efc06e;
+  outline-offset: 3px;
+}

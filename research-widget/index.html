@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meridian · Forschungsbaum</title>
+  <link rel="stylesheet" href="research.css">
+  <style>
+    body { background: #101914; color: #f0eee3; margin: 0; font: 1rem/1.5 system-ui, sans-serif; }
+    main { max-width: 62rem; margin: 2rem auto; padding: 0 1rem; }
+    #result { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>Meridian · Vorschau mit fiktiven Testdaten</p>
+    <div id="research"></div>
+    <p id="result" role="status"></p>
+  </main>
+  <script src="research.js"></script>
+  <script>
+    MeridianResearch.mount(document.getElementById('research'), {
+      tech: {
+        Ackerbau: [8, []], Töpferei: [12, []], Schrift: [16, ['Ackerbau']],
+        Bewässerung: [18, ['Ackerbau']], Vermessung: [28, ['Schrift', 'Bewässerung']],
+      },
+      completed: ['Ackerbau'],
+      goal: 'Schrift',
+      science: 10,
+      options: [{type: 'RESEARCH', tech: 'Töpferei'}],
+      onResearch(action) {
+        document.getElementById('result').textContent = 'Testaktion ausgewählt: ' + action.tech;
+      }
+    });
+  </script>
+</body>
+</html>
