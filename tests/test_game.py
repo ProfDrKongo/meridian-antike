@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 import app
 from engine.game import new, legal, ActionValidator, spawn, city
 from ai.state import StateSerializer
-from ai.ollama.client import decide, check, GUARD, SCHEMA
+from ai.ollama import client as ollama_client
+from ai.ollama.client import decide_actions, check, GUARD, SCHEMA
 from rules.catalog import END
 
 def run(w,*actions):
@@ -69,7 +70,7 @@ class Game(unittest.TestCase):
 
     def test_signal(self):
         w = new(2)
-        w["civs"]["A"].update(science=65,tech=["Optik","Gilde"])
+        w["civs"]["A"].update(science=85,tech=["Optik","Gilde"])
         self.assertEqual(run(w,dict(type="RESEARCH",tech="Signal"))["winner"],"A")
 
     def test_schema(self):
@@ -100,8 +101,12 @@ class Agent(unittest.IsolatedAsyncioTestCase):
                 answer = dict(reason="Plan",option=1)
             return httpx.Response(200,json=dict(done=True,message=dict(content=json.dumps(answer))))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            w,event = await decide(new(19),client)
+            w,event = await decide_actions(new(19),client)
         self.assertEqual(event["source"],"Ollama")
+        self.assertEqual(
+            [request["options"]["num_predict"] for request in seen],
+            [512, 128],
+        )
         self.assertIn("illegal",seen[1]["messages"][-1]["content"])
         self.assertEqual(seen[0]["format"],SCHEMA)
         retry_schema = seen[1]["format"]
@@ -121,7 +126,7 @@ class Agent(unittest.IsolatedAsyncioTestCase):
                       else dict(reason="Plan",option=10000))
             return httpx.Response(200,json=dict(done=True,message=dict(content=json.dumps(answer))))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            w,event = await decide(new(19),client)
+            w,event = await decide_actions(new(19),client)
         self.assertEqual(event["source"],"Fallback")
         self.assertIn("ValidationError",event["attempts"][1]["error"])
         self.assertEqual(w,run(new(19)))
@@ -134,7 +139,7 @@ class Agent(unittest.IsolatedAsyncioTestCase):
                       else dict(reason="Plan",option=0))
             return httpx.Response(200,json=dict(done=True,message=dict(content=json.dumps(answer))))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            w,event = await decide(new(19),client)
+            w,event = await decide_actions(new(19),client)
         self.assertEqual(event["actions"],[END])
         self.assertEqual(w,run(new(19)))
 
@@ -146,10 +151,17 @@ class Agent(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200,json={"done":True,"message":{"content":"{"}})
         calls = []
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            w,e = await decide(new(19),client,0.04)
+            w,e = await decide_actions(new(19),client,0.04)
         self.assertEqual(w,run(new(19)))
         self.assertEqual(e["source"],"Fallback")
         self.assertIn("Timeout",e["attempts"][1]["error"])
+        self.assertEqual(e["attempts"][0]["error_kind"],"schema")
+        self.assertEqual(e["attempts"][1]["error_kind"],"timeout")
+
+    async def test_thinking_model_token_limit_guard_and_fallback(self):
+        self.assertIsNone(ollama_client._num_predict("deepseek-r1:8b", 0))
+        with patch.object(ollama_client, "THINKING_NUM_PREDICT", 2048):
+            self.assertEqual(ollama_client._num_predict("deepseek-r1:8b", 0), 2048)
 
 class Replay(unittest.TestCase):
     def test_draw_audit(self):

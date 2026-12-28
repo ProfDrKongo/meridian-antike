@@ -1,0 +1,653 @@
+import * as T from './vendor/three.module.js'
+import {softwareRenderer} from './world-software.js'
+import {climate} from './world-climate.js'
+import {routes} from './world-routes.js'
+import {motion} from './world-motion.js'
+import {terrain} from './world-terrain.js?v=flight'
+import {models} from './world-models.js'
+import {nature} from './world-nature.js?v=flight'
+import {loadGrove} from './world-grove.js?v=flight'
+
+const clamp = T.MathUtils.clamp
+const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
+const step = Math.sqrt(3)
+const offsets = Array.from({length:6}, (_, i) => [Math.sin(i*Math.PI/3),-Math.cos(i*Math.PI/3)])
+function release(group) {
+  const resources = new Set()
+  group.traverse(o => {
+    if (o.isInstancedMesh) o.dispose()
+    if (o.userData.grove) return
+    if (o.geometry) resources.add(o.geometry)
+    for (const mat of [o.material || []].flat()) {
+      resources.add(mat)
+      for (const value of Object.values(mat)) if (value?.isTexture) resources.add(value)
+    }
+  })
+  resources.forEach(o => o.dispose())
+  group.clear()
+}
+
+export function createWorld(host, fallback, forceCPU=false) {
+  const frame = document.createElement('div')
+  frame.className = 'world-frame'
+  frame.innerHTML = '<canvas tabindex="0" aria-label="Weltkarte. Enter beendet den Zug. Einheit über mehrere Felder ziehen, um eine Route zu planen; Escape bricht ab. Rechtsziehen dreht die Karte. Pfeiltasten bewegen den Cursor; Leertaste wählt Felder; F verschanzt eine ausgewählte Einheit in der eigenen Stadt."></canvas><canvas aria-hidden="true"></canvas><div class="world-tools"></div><output aria-live="polite"></output>'
+  const [canvas, overlay] = frame.querySelectorAll('canvas')
+  const ctx = overlay.getContext('2d')
+  const tools = frame.querySelector('.world-tools')
+  const context = !forceCPU && canvas.getContext('webgl2',{antialias:true,alpha:true})
+  const cpu = !context
+  const renderer = cpu ? softwareRenderer(T,canvas) : new T.WebGLRenderer({canvas,context,antialias:true,alpha:true})
+  frame.dataset.renderer = cpu ? 'cpu' : 'webgl'
+  canvas.addEventListener('webglcontextlost', e=>{e.preventDefault();pause();fallback('WebGL-Kontext verloren')})
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(12,1,.08,600)
+  const haze = scene.fog = new T.Fog(0xffecc9,40,120)
+  let pitch, square, flight, distance, currentLight
+  const air = {day:0xe0f3ff, dusk:0xffbd91, dawn:0xffd0a6, night:0x394977}
+  const sun = new T.DirectionalLight(0xffedcd,2.15)
+  sun.position.set(-5,26,20)
+  sun.target.position.set(14,0,9)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048,2048)
+  Object.assign(sun.shadow.camera,{left:-20,right:20,top:17,bottom:-17,far:65})
+  sun.shadow.normalBias = .018
+  sun.shadow.bias = -.00022
+  const hemi = new T.HemisphereLight(0xfffaff,0xaaa0a0,1.65)
+  scene.add(sun,sun.target,hemi)
+  const sky = climate(T,scene,sun,hemi)
+  const traffic = new T.Group(), effects = new T.Group()
+  scene.add(traffic,effects)
+  let travel, routeKey, transition, shifts, library, currentSeason
+  function rebuildPlants(){
+    release(vegetation)
+    flora=nature(T,vegetation,cells,ground.height,library)
+    dirty=true
+  }
+  if(!cpu) loadGrove(T).then(models=>{
+    library=models
+    if(cells) rebuildPlants()
+  })
+  const settings = document.createElement('div')
+  settings.className = 'world-settings'
+  settings.hidden = true
+  frame.append(settings)
+  function preference(key,title,options) {
+    const label=document.createElement('label')
+    label.textContent=title
+    const select=document.createElement('select')
+    const storage='meridian.scene.'+key
+    for(const [id,name] of Object.entries(options)) select.add(new Option(name,id))
+    const saved=localStorage.getItem(storage)
+    if(Object.hasOwn(options,saved)) select.value=saved
+    select.onchange=()=>{
+      localStorage.setItem(storage,select.value)
+      dirty=true
+    }
+    label.append(select)
+    settings.append(label)
+    return select
+  }
+  const daylight=preference('light','Tageszeit',{day:'Tag',dawn:'Morgengrauen',dusk:'Abendrot',night:'Nacht',auto:'Wechselnd'})
+  const season=preference('season','Jahreszeit',{summer:'Sommer',autumn:'Herbst',winter:'Winter',spring:'Frühling',auto:'Wechselnd'})
+  const weather=preference('weather','Wetter',{clear:'Klar',rain:'Regen',snow:'Schnee',auto:'Wechselnd'})
+  function atmosphere(t){
+    const r=Math.max(0,(data.round||1)-1)
+    const period=season.value==='auto'?['summer','autumn','winter','spring'][Math.floor(r/6)%4]:season.value
+    const light=daylight.value==='auto'?['day','dusk','night','dawn'][r%4]:daylight.value
+    const skyMode=weather.value==='auto'?(r%5===2?(period==='winter'?'snow':'rain'):'clear'):weather.value
+    currentSeason=period
+    if(light!==currentLight){
+      currentLight=light
+      haze.color.setHex(air[light])
+      frame.dataset.light=light
+    }
+    sky(t,period,skyMode,light,cx,cz,zoom)
+    return light
+  }
+  const vegetation = new T.Group(), land = new T.Group(), armies = new T.Group()
+  scene.add(land,vegetation,armies)
+  let data,cells,ground,flora,actors,forestKey,landKey,armyKey,loop,last=0,dirty=true
+  let w,h,scale,cx,cz,angle,zoom,grid=false,cursor=-1,hover=-1
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const ray = new T.Raycaster()
+  const vec = new T.Vector3()
+  function reset(){
+    softPan=null
+    square=data.grid.layout==='square'
+    lattice.textContent=square?'▦':'⬡'
+    lattice.title=square?'Quadratraster umschalten':'Hexraster umschalten'
+    lattice.setAttribute('aria-label',lattice.title)
+    cx = (data.grid.width-(square?1:.5))*step/2
+    cz = (data.grid.height-1)*(square?step:1.5)/2
+    zoom = 1
+    angle = 0
+    dirty = true
+  }
+  function resize(){
+    w = frame.clientWidth
+    h = frame.clientHeight
+    if (!w || !h) return
+    const ratio = Math.min(2,devicePixelRatio)
+    renderer.setPixelRatio(Math.min(1.5,ratio))
+    renderer.setSize(w,h,false)
+    overlay.width = w*ratio
+    overlay.height = h*ratio
+    ctx.setTransform(ratio,0,0,ratio,0,0)
+    dirty = true
+  }
+  const observer=new ResizeObserver(resize)
+  observer.observe(frame)
+  function view(){
+    const a = Math.sin(angle), b = Math.cos(angle)
+    const close=T.MathUtils.smoothstep(zoom,1,5)
+    pitch=T.MathUtils.degToRad(56-16*close-(flight?6*close:0))
+    scale = Math.min(w/((data.grid.width+1.6)*step),h/((data.grid.height*(square?step:1.5)+3.6)*.83))*zoom
+    cx=clamp(cx,0,(data.grid.width-(square?1:.5))*step)
+    cz=clamp(cz,0,(data.grid.height-1)*(square?step:1.5))
+    camera.aspect=w/h
+    distance=Math.max(4.8,h/(2*scale*Math.tan(T.MathUtils.degToRad(5+11*close))))
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)))
+    camera.far=Math.max(160,distance+100)
+    const aim=.23+close*.19
+    camera.position.set(cx+distance*a*Math.cos(pitch),aim+distance*Math.sin(pitch),cz+distance*b*Math.cos(pitch))
+    camera.lookAt(cx,aim,cz)
+    haze.near=distance+.3
+    haze.far=distance+Math.max(8,h/scale*1.9)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+  function nearest(x,z){
+    if(square){
+      const col=Math.round(x/step),row=Math.round(z/step)
+      if(col<0||row<0||col>=data.grid.width||row>=data.grid.height) return -1
+      return row*data.grid.width+col
+    }
+    let best=-1, d=1.001
+    cells.forEach((c,i)=>{
+      const r=(c.x-x)**2+(c.z-z)**2
+      if(r<d){best=i;d=r}
+    })
+    return best
+  }
+  function pick(e){
+    const rect=canvas.getBoundingClientRect()
+    ray.setFromCamera({x:2*(e.clientX-rect.left)/w-1,y:1-2*(e.clientY-rect.top)/h},camera)
+    // Trace down from above the highest ridge, then refine the first crossing.
+    const {origin:o,direction:d}=ray.ray
+    let y=4
+    for(;y>0;y-=.1){
+      ray.ray.at((y-o.y)/d.y,vec)
+      if(y<=ground.height(vec.x,vec.z)) break
+    }
+    let low=y, high=y+.1
+    for(let i=0;i<7;i++){
+      y=(low+high)/2
+      ray.ray.at((y-o.y)/d.y,vec)
+      if(y<ground.height(vec.x,vec.z)) low=y
+      else high=y
+    }
+    return nearest(vec.x,vec.z)
+  }
+  function point(x,z,lift=0){
+    vec.set(x,ground.height(x,z)+lift,z).project(camera)
+    return [(1+vec.x)*w/2,(1-vec.y)*h/2]
+  }
+  function line(color,width){
+    ctx.strokeStyle=color
+    ctx.lineWidth=width
+    ctx.stroke()
+  }
+  function fortificationBadge(x,y,size){
+    const r=Math.max(6,size*.17)
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(x,y-r)
+    ctx.lineTo(x+r*.78,y-r*.52)
+    ctx.lineTo(x+r*.62,y+r*.28)
+    ctx.lineTo(x,y+r)
+    ctx.lineTo(x-r*.62,y+r*.28)
+    ctx.lineTo(x-r*.78,y-r*.52)
+    ctx.closePath()
+    ctx.fillStyle='#174c66f2'
+    ctx.strokeStyle='#ffe09a'
+    ctx.lineWidth=Math.max(1,r*.16)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle='#fff1c2'
+    ctx.font='bold '+Math.max(7,r*.9)+'px system-ui,sans-serif'
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    ctx.fillText('V',x,y+r*.04)
+    ctx.restore()
+  }
+  function outline(cell,color,width,inset=1,owner){
+    const {x,z}=cell
+    ctx.beginPath()
+    const corners=square?squareOffsets:offsets
+    corners.forEach(([a,b],i)=>{
+      const [u,v]=corners[(i+1)%corners.length]
+      if(owner && cells[nearest(x+a+u,z+b+v)]?.owner===owner) return
+      for(let j=0;j<=5;j++){
+        const p=point(x+inset*(a+(u-a)*j/5),z+inset*(b+(v-b)*j/5),.035)
+        if(j) ctx.lineTo(...p)
+        else ctx.moveTo(...p)
+      }
+    })
+    if(width>1) line('#091419ab',width+2)
+    line(color,width)
+  }
+  function overlayMap(){
+    ctx.clearRect(0,0,w,h)
+    if(flight) return
+    ctx.lineCap=ctx.lineJoin='round'
+    const routes=[
+      ...(data.routes||[]),
+      ...(draftRoute?.length?[{
+        cells:draftRoute,
+        color:draftRouteInvalid?'#ff746a':(data.colors[dragUnit?.c]||'#ffe099'),
+        paused:false
+      }]:[])
+    ]
+    for(const route of routes){
+      const points=(route.cells||[]).map(i=>cells[i]&&point(cells[i].x,cells[i].z,.08)).filter(Boolean)
+      if(!points.length) continue
+      ctx.save()
+      ctx.beginPath()
+      points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y))
+      ctx.setLineDash([8,6])
+      ctx.strokeStyle=route.paused?'#ff8c68':(route.color||'#ffe099')
+      ctx.lineWidth=3.5
+      ctx.stroke()
+      ctx.setLineDash([])
+      const [x,y]=points[points.length-1]
+      ctx.beginPath()
+      ctx.arc(x,y,7,0,Math.PI*2)
+      ctx.fillStyle='#101712d9'
+      ctx.fill()
+      ctx.strokeStyle=route.paused?'#ff8c68':(route.color||'#ffe099')
+      ctx.lineWidth=2.2
+      ctx.stroke()
+      ctx.restore()
+    }
+    for(const c of cells){
+      if(grid) outline(c,'#f8eaca55',.8)
+      if(data.colors[c.owner]) outline(c,data.colors[c.owner],1.7,.96,c.owner)
+    }
+    for(const t of data.targets){
+      outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',found:'#ffcf52'}[t.kind],2.7,.84)
+    }
+    if(cells[data.selected]) outline(cells[data.selected],'#ffda67',3)
+    if(cells[hover]) outline(cells[hover],'#fff9de',1.3,.93)
+    ctx.textAlign='center'
+    ctx.font='bold 13px Georgia'
+    for(const p of data.pieces){
+      const c=cells[p.p]
+      if(!c) continue
+      const city=p.k==='Stadt'
+      const offset=shifts?.get(p.id)?.offset
+      const [x,y]=offset?point(c.x+offset.x,c.z+offset.z):point(c.x,c.z)
+      const color=data.colors[p.c] || '#eed7a6'
+      const base=y+(city ? .56 : -.68)*scale
+      let length=18
+      if(city){
+        const text=(p.name || 'Stadt')+(p.pop ? ' · '+p.pop : '')
+        length=ctx.measureText(text).width+16
+        ctx.fillStyle='#061521ed'
+        ctx.fillRect(x-length/2,base-10,length,20)
+        ctx.strokeStyle=color
+        ctx.lineWidth=1
+        ctx.strokeRect(x-length/2,base-10,length,20)
+        ctx.fillStyle=color
+        ctx.fillText(text,x,base+4)
+      }
+      const top=base+(city?10:0)
+      ctx.fillStyle='#06121d'
+      ctx.fillRect(x-length/2-1,top-1,length+2,4)
+      ctx.fillStyle=p.hp<p.maxHp*.4?'#ff855a':color
+      ctx.fillRect(x-length/2,top,length*clamp(p.hp/p.maxHp,0,1),2)
+      if(p.fortified && !city) fortificationBadge(x+15,base-5,12)
+      if(data.readyCells.includes(p.p)){
+        ctx.beginPath()
+        ctx.arc(x-length/2-3,top,3.5,0,Math.PI*2)
+        ctx.fillStyle='#95ffaf'
+        ctx.fill()
+        line('#14222b',1.3)
+      }
+    }
+  }
+  function pause(){cancelAnimationFrame(loop);loop=0}
+  function tick(now){
+    loop=requestAnimationFrame(tick)
+    if(!w || !h || !frame.isConnected || document.hidden) return
+    if(!dirty && ((reduced.matches && !flight) || now-last<(cpu?125:32))) return
+    try {
+      last=now
+      const t=reduced.matches?0:now/1000
+      if(flight) flyOver(now)
+      if(dirty) view()
+      ground.animate?.(t)
+      if(transition){
+        shifts=reduced.matches?null:transition(t)
+        if(!shifts){transition=null;release(effects)}
+        dirty=true
+      }
+      const light=atmosphere(t)
+      flora?.(t,zoom,camera,currentSeason)
+      actors?.(t,shifts,light)
+      travel?.(t)
+      renderer.render(scene,camera)
+      if(dirty) overlayMap()
+      dirty=false
+    } catch(e){pause();fallback(e)}
+  }
+  function draw(next){
+    if(!frame.isConnected){host.replaceChildren(frame);resize()}
+    const fresh=data?.game!==next.game
+    const before=data
+    const turnChanged=before && before.turn!==next.turn
+    data=next
+    if(fresh){stopFlight();reset();cursor=hover=-1}
+    else if(turnChanged && next.selected==null) cursor=next.focusCells?.[0]??0
+    const occupied=new Set(data.pieces.map(p=>p.p))
+    for(const id of Object.keys(data.improvements || {})) occupied.add(Number(id))
+    const cities=new Set(data.pieces.filter(p=>p.k==='Stadt').map(p=>p.p))
+    if(fresh && data.tiles.length<data.grid.width*data.grid.height){
+      const start=[...cities].find(i=>data.tiles.some(t=>t[0]===i && t[2]))
+      if(start!=null){
+        const row=Math.floor(start/data.grid.width)
+        cx=step*(start%data.grid.width+(square?0:.5*(row%2)))
+        cz=row*(square?step:1.5)
+        zoom=2.55
+      }
+    }
+    const key=JSON.stringify([data.game,data.tiles,data.exploredTiles,[...cities].sort()])
+    if(key!==landKey){
+      release(land)
+      const visible=new Map(data.tiles.map(t=>[t[0],t]))
+      const memory=new Map(data.exploredTiles)
+      cells=Array.from({length:data.grid.width*data.grid.height},(_,i)=>{
+        const row=Math.floor(i/data.grid.width), tile=visible.get(i)
+        return {x:step*(i%data.grid.width+(square?0:.5*(row%2))),z:(square?step:1.5)*row,
+          kind:tile?.[1]??memory.get(i),owner:tile?.[2],explored:!tile&&memory.has(i),city:cities.has(i)}
+      })
+      ground=terrain(T,land,cells,cpu?4:10)
+      forestKey=null
+      landKey=key
+      armyKey=routeKey=null
+    }
+    const locations=JSON.stringify([...occupied].sort())
+    if(forestKey!==locations){
+      cells.forEach((c,i)=>c.occupied=occupied.has(i))
+      rebuildPlants()
+      forestKey=locations
+    }
+    const network=JSON.stringify([data.pieces.filter(p=>p.k==='Stadt').map(p=>[p.p,p.c]),data.tradeCooldowns,data.wars])
+    if(network!==routeKey){
+      release(traffic)
+      travel=routes(T,traffic,data,cells,ground.height)
+      routeKey=network
+    }
+    if(fresh || before.turn!==data.turn || before.plan.length!==data.plan.length){
+      release(effects)
+      transition=shifts=null
+      if(!fresh && !reduced.matches && (data.turn===before.turn+1 ||
+        (data.turn===before.turn && data.plan.length>before.plan.length))){
+        transition=motion(T,effects,before,data,cells,ground.height)
+      }
+    }
+    const units=JSON.stringify([data.pieces,data.improvements])
+    if(armyKey!==units){
+      release(armies)
+      actors=models(T,armies,data,cells,ground.height)
+      armyKey=units
+    }
+    if(!flight && data.focus && cells[data.selected]){
+      const cell=cells[data.selected]
+      if(data.focus==='soft'){
+        view()
+        vec.set(cell.x,ground.height(cell.x,cell.z),cell.z).project(camera)
+        const offscreen = Math.abs(vec.x)>0.72 || Math.abs(vec.y)>0.72
+        if(offscreen){
+          if(reduced.matches){softPan=null;cx=cell.x;cz=cell.z}
+          else{
+            const token={}, sx=cx, sz=cz, t0=performance.now(), dur=280
+            softPan=token
+            const easePan=now=>{
+              if(softPan!==token) return
+              const u=Math.min(1,(now-t0)/dur)
+              const e=1-Math.pow(1-u,3)
+              cx=sx+(cell.x-sx)*e;cz=sz+(cell.z-sz)*e;dirty=true
+              if(!loop) tick(now)
+              if(u<1) requestAnimationFrame(easePan)
+              else if(softPan===token) softPan=null
+            }
+            requestAnimationFrame(easePan)
+          }
+        }
+      }else{
+        softPan=null
+        cx=cell.x;cz=cell.z;zoom=Math.max(2,zoom)
+      }
+    }
+    dirty=true
+    if(!loop) tick(performance.now())
+  }
+  let softPan=null
+  function pan(dx,dy){
+    softPan=null
+    const a=Math.sin(angle), b=Math.cos(angle)
+    cx-=(dx*b+dy*a/Math.sin(pitch))/scale
+    cz-=(dy*b/Math.sin(pitch)-dx*a)/scale
+    dirty=true
+  }
+  function magnify(ratio,x=w/2,y=h/2){
+    const old=zoom
+    zoom=clamp(zoom*ratio,.75,9)
+    pan((x-w/2)*(old/zoom-1),(y-h/2)*(old/zoom-1))
+  }
+  function button(text,title,fn){
+    const b=document.createElement('button')
+    b.type='button'
+    b.textContent=text
+    b.title=title
+    b.setAttribute('aria-label',title)
+    b.onclick=()=>{if(b!==tour) stopFlight();fn();dirty=true}
+    tools.append(b)
+    return b
+  }
+  const skyButton=button('☀','Licht, Jahreszeit und Wetter',()=>{
+    settings.hidden=!settings.hidden
+    skyButton.setAttribute('aria-expanded',String(!settings.hidden))
+  })
+  frame.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !settings.hidden){settings.hidden=true;skyButton.setAttribute('aria-expanded','false');skyButton.focus()}
+  })
+  const lattice=button('⬡','Hexraster umschalten',()=>{
+    grid=!grid
+    lattice.setAttribute('aria-pressed',String(grid))
+  })
+  button('↶','Nach links drehen',()=>angle-=Math.PI/6)
+  button('↷','Nach rechts drehen',()=>angle+=Math.PI/6)
+  button('−','Verkleinern',()=>magnify(.75))
+  button('+','Vergrößern',()=>magnify(4/3))
+  button('⌂','Gesamtansicht',reset)
+  // Catmull-Rom flight path passes only through landmarks in the current view.
+  function stopFlight(){
+    if(!flight) return
+    ;({cx,cz,angle,zoom}=flight.saved)
+    flight=null
+    tour.textContent='Rundflug'
+    tour.setAttribute('aria-pressed','false')
+    dirty=true
+  }
+  function flyOver(now){
+    const dt=(now-flight.start)/1000
+    const p=flight.path.getPointAt((dt/flight.duration)%1)
+    const ease=T.MathUtils.smoothstep(dt,0,2.4)
+    const from=flight.saved
+    cx=T.MathUtils.lerp(from.cx,p.x,ease)
+    cz=T.MathUtils.lerp(from.cz,p.y,ease)
+    angle=from.angle+dt*.065
+    zoom=T.MathUtils.lerp(from.zoom,3.8+.7*Math.sin(dt*.26),ease)
+    dirty=true
+  }
+  const tour=button('Rundflug','Rundflug starten oder beenden',()=>{
+    if(flight){stopFlight();return}
+    const known=cells.filter(c=>c.kind && !c.explored)
+    if(!known.length) return
+    const stops=[]
+    for(const kind of ['Stadt','Hügel','Gebirge','Fluss','Stadt','Forst','Meer']){
+      const candidates=known.filter(c=>(kind==='Stadt'?c.city:c.kind===kind)&&!stops.includes(c))
+      if(!candidates.length) continue
+      const last=stops.at(-1)
+      if(last) candidates.sort((a,b)=>Math.hypot(a.x-last.x,a.z-last.z)-Math.hypot(b.x-last.x,b.z-last.z))
+      stops.push(candidates[Math.floor(candidates.length/3)])
+    }
+    for(const c of known) if(stops.length<4 && !stops.includes(c)) stops.push(c)
+    if(stops.length<3) return
+    softPan=null
+    const path=new T.CatmullRomCurve3(stops.map(c=>new T.Vector3(c.x,c.z,0)),true)
+    flight={saved:{cx,cz,angle,zoom},path,start:performance.now(),duration:Math.max(26,path.getLength()*1.25)}
+    tour.textContent='Stopp'
+    tour.setAttribute('aria-pressed','true')
+  })
+  function escapeFlight(e){
+    if(flight && e.key==='Escape'){stopFlight();e.preventDefault();e.stopPropagation()}
+  }
+  document.addEventListener('keydown',escapeFlight,true)
+  canvas.onwheel=e=>{
+    if(flight){stopFlight();view()}
+    e.preventDefault()
+    magnify(Math.exp(-clamp(e.deltaY,-240,240)*.002),e.offsetX,e.offsetY)
+  }
+  const pointers=new Map()
+  const span=()=>{
+    const [a,b]=pointers.values()
+    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)
+  }
+  let source,drag,moved,rotate,draftRoute,draftRouteInvalid,dragUnit
+  function clearRouteDraft(){
+    draftRoute=null
+    draftRouteInvalid=false
+    dragUnit=null
+    drag=false
+    moved=true
+    dirty=true
+  }
+  canvas.oncontextmenu=e=>{
+    e.preventDefault()
+    if(drag) clearRouteDraft()
+  }
+  canvas.onpointerdown=e=>{
+    if(flight){stopFlight();return}
+    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId,e)
+    if(pointers.size>1){
+      draftRoute=null
+      draftRouteInvalid=false
+      dragUnit=null
+      drag=false
+      moved=true
+      return
+    }
+    source=pick(e)
+    dragUnit=data.draggableUnits?.find(unit=>unit.cell===source)||null
+    rotate=e.button===2||e.shiftKey
+    moved=drag=false
+  }
+  function indicate(i){
+    if(hover===i) return
+    hover=i
+    const target=data.targets.find(t=>t.cell===i)
+    frame.querySelector('output').textContent=cells[i]?
+      target?.label||[cells[i].kind||'Unerforscht',data.improvementTypes?.[data.improvements?.[i]?.kind]?.name,i].filter(v=>v!=null).join(' · '):''
+    dirty=true
+  }
+  canvas.onpointermove=e=>{
+    const prev=pointers.get(e.pointerId)
+    if(!prev){if(!flight) indicate(pick(e));return}
+    if(pointers.size>1){
+      const before=span()
+      pointers.set(e.pointerId,e)
+      if(before>1) magnify(span()/before)
+      return
+    }
+    const dx=e.clientX-prev.clientX, dy=e.clientY-prev.clientY
+    if(!moved && Math.hypot(dx,dy)<5) return
+    if(!moved && !rotate && data.draggableCells.includes(source)){
+      drag=true
+      draftRoute=[source]
+      draftRouteInvalid=false
+      data.onSelect(source,false,true)
+    }
+    moved=true
+    pointers.set(e.pointerId,e)
+    if(drag){
+      const index=pick(e)
+      const existing=draftRoute.indexOf(index)
+      if(existing>=0){
+        draftRoute=draftRoute.slice(0,existing+1)
+        draftRouteInvalid=false
+      }else if(data.extendRoute){
+        const extended=data.extendRoute(dragUnit?.id,draftRoute,index)
+        if(extended){draftRoute=extended;draftRouteInvalid=false}
+        else draftRouteInvalid=true
+      }
+      indicate(index)
+      dirty=true
+    }
+    else if(rotate){angle+=dx*.009;dirty=true}
+    else pan(dx,dy)
+  }
+  canvas.onpointerleave=()=>indicate(-1)
+  canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+    pointers.delete(e.pointerId)
+    clearRouteDraft()
+  }
+  canvas.onpointerup=e=>{
+    if(!pointers.delete(e.pointerId)||pointers.size||rotate) return
+    const i=pick(e)
+    const target=data.targets.find(t=>t.cell===i)
+    const route=draftRoute, routeUnit=dragUnit?.id, routeInvalid=draftRouteInvalid
+    draftRoute=null
+    draftRouteInvalid=false
+    dragUnit=null
+    if(target?.kind!=='attack' && drag && routeUnit && route?.length &&
+      data.onRouteComplete?.(routeUnit,route,routeInvalid)) return
+    if(i>=0 && (!moved || (drag && target && target.kind!=='found'))){
+      cursor=i
+      data.onSelect(i,true)
+    }
+  }
+  canvas.onkeydown=e=>{
+    if(e.key==='Escape' && drag){
+      clearRouteDraft()
+      e.preventDefault()
+      return
+    }
+    const key=e.key.toLowerCase(), width=data.grid.width
+    const deltas={arrowleft:-1,a:-1,arrowright:1,d:1,arrowdown:width,s:width,arrowup:-width,w:-width}
+    if(cursor<0) cursor=data.selected??data.focusCells?.[0]??0
+    if(Object.hasOwn(deltas,key)){
+      cursor=clamp(cursor+deltas[key],0,cells.length-1)
+      indicate(cursor)
+      const c=cells[cursor], [x,y]=point(c.x,c.z)
+      if(x<20||y<20||x>w-20||y>h-20){cx=c.x;cz=c.z;dirty=true}
+    }else if(key===' ') data.onSelect(cursor,true)
+    else if(key==='escape'&&data.selected!=null) data.onSelect(data.selected,false)
+    else if(key==='home') reset()
+    else if(key==='+'||key==='-') magnify(key==='+'?1.35:1/1.35)
+    else return
+    e.preventDefault()
+  }
+  function dispose(){
+    pause()
+    document.removeEventListener('keydown',escapeFlight,true)
+    observer.disconnect()
+    release(scene)
+    renderer.dispose()
+  }
+  return {draw,pause,dispose}
+}

@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -15,6 +16,68 @@ from rules.catalog import END
 
 
 class HexAPI(unittest.TestCase):
+    def test_leader_artwork_is_served(self):
+        images = (
+            "Panorama-Startbildschirm.jpeg",
+            "Pharao (Memphis).jpeg",
+            "Schah (Susa).jpeg",
+            "Han-Kaiser (Chang'an).jpeg",
+        )
+        with TestClient(app.app) as client:
+            for image in images:
+                with self.subTest(image=image):
+                    response = client.get("/assets/images/" + quote(image, safe=""))
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/jpeg")
+                    self.assertTrue(response.content)
+
+    def test_unit_sprites_are_served(self):
+        sprites = (
+            "siedler.png", "bauarbeiter.png", "wache.png", "bote.png",
+            "Perser-Siedler.jpeg", "Perser-Bauarbeiter.jpeg", "Perser-Wache.jpeg", "Perser-Bote.jpeg",
+            "China-Siedler.jpeg", "China-Bauarbeiter.jpeg", "China-Wache.jpeg", "China-Bote.jpeg",
+        )
+        with TestClient(app.app) as client:
+            for sprite in sprites:
+                with self.subTest(sprite=sprite):
+                    response = client.get("/assets/images/" + quote(sprite, safe=""))
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn(response.headers["content-type"], ("image/png", "image/jpeg"))
+                    self.assertTrue(response.content)
+
+    def test_start_menu_is_connected_to_the_live_ui(self):
+        with TestClient(app.app) as client:
+            response = client.get("/")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('id="start-screen"', response.text)
+            self.assertIn('id="menu"', response.text)
+            self.assertIn("style.css?v=economy1", response.text)
+            self.assertIn("meridian_screens.js?v=sprites1", response.text)
+            self.assertIn("meridian_screens.css?v=garrison1", response.text)
+            self.assertIn('type="module" src="game.js?v=flight"', response.text)
+            self.assertIn('id="finance-menu"', response.text)
+            self.assertIn('id="city-menu"', response.text)
+            self.assertIn('id="diplomacy-modal"', response.text)
+            self.assertNotIn('world-toggle', response.text)
+            self.assertNotIn('atlas.js', response.text)
+            self.assertNotIn('pieces.js', response.text)
+            for name in ('world','world-birds','world-software'):
+                self.assertEqual(client.get('/'+name+'.js').status_code, 200)
+            self.assertEqual(client.get("/meridian_screens.js").status_code, 200)
+
+    def test_city_menu_module_is_served(self):
+        with TestClient(app.app) as client:
+            response = client.get("/city-menus.mjs")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("completedCityProductions", response.text)
+
+    def test_unit_route_module_is_served(self):
+        with TestClient(app.app) as client:
+            response = client.get("/unit-routes.mjs")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("adjacentCells", response.text)
+            self.assertIn("selectPathMove", response.text)
+
     def test_hex_and_square_frames(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
             with TestClient(app.app, headers={"X-Meridian":"1"}) as client:
@@ -37,7 +100,7 @@ class HexAPI(unittest.TestCase):
 
     def test_high_cell_ids_and_per_realm_snapshots(self):
         w = new_hex(19)
-        for realm in "ABC":
+        for realm in "ABCD":
             w["active"] = realm
             view = StateSerializer.snapshot(w, realm)
             self.assertEqual(view["layout"], "odd-r")
@@ -55,7 +118,7 @@ class HexAPI(unittest.TestCase):
 
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark
-        for c, unit_round, signal_round in (("A",10,37), ("B",10,37), ("C",11,31)):
+        for c, unit_round, signal_round in (("A",10,34), ("B",10,40), ("C",11,33)):
             with self.subTest(realm=c):
                 self.assertEqual(expansion_benchmark(c), {
                     "tech":8, "building":9, "unit":unit_round,

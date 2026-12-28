@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "default_level": "knight",
+  "field_scopes": {
+    "happiness_offset": {
+      "applies_to": ["player"],
+      "status": "reserved"
+    },
+    "aggression_weight": {
+      "applies_to": ["ai"],
+      "status": "reserved"
+    },
+    "diplomacy_strictness": {
+      "applies_to": ["ai"],
+      "status": "reserved"
+    },
+    "trade_leniency": {
+      "applies_to": ["ai"],
+      "status": "reserved"
+    }
+  },
+  "levels": {
+    "serf": {
+      "rules": {
+        "upkeep_mult": 1.0,
+        "upkeep_enabled": true,
+        "happiness_offset": 0,
+        "heal_mult": 1.0,
+        "bonus_heal_enabled": false,
+        "barb_rate": 0.0,
+        "war_cooldown": 0
+      },
+      "player": {
+        "happiness_offset": 5
+      },
+      "ai": {
+        "aggression_weight": 0.25,
+        "diplomacy_strictness": 0.25,
+        "trade_leniency": 0.75
+      },
+      "pacing": {
+        "turn_limit": 60
+      }
+    },
+    "knight": {
+      "rules": {
+        "upkeep_mult": 1.0,
+        "upkeep_enabled": true,
+        "happiness_offset": 0,
+        "heal_mult": 1.0,
+        "bonus_heal_enabled": false,
+        "barb_rate": 0.0,
+        "war_cooldown": 0
+      },
+      "player": {
+        "happiness_offset": 0
+      },
+      "ai": {
+        "aggression_weight": 0.5,
+        "diplomacy_strictness": 0.5,
+        "trade_leniency": 0.5
+      },
+      "pacing": {
+        "turn_limit": 60
+      }
+    },
+    "duke": {
+      "rules": {
+        "upkeep_mult": 1.0,
+        "upkeep_enabled": true,
+        "happiness_offset": 0,
+        "heal_mult": 1.0,
+        "bonus_heal_enabled": false,
+        "barb_rate": 0.0,
+        "war_cooldown": 0
+      },
+      "player": {
+        "happiness_offset": 0
+      },
+      "ai": {
+        "aggression_weight": 0.55,
+        "diplomacy_strictness": 0.55,
+        "trade_leniency": 0.45
+      },
+      "pacing": {
+        "turn_limit": 60
+      }
+    },
+    "king": {
+      "rules": {
+        "upkeep_mult": 1.0,
+        "upkeep_enabled": true,
+        "happiness_offset": 0,
+        "heal_mult": 1.0,
+        "bonus_heal_enabled": false,
+        "barb_rate": 0.0,
+        "war_cooldown": 0
+      },
+      "player": {
+        "happiness_offset": 0
+      },
+      "ai": {
+        "aggression_weight": 0.65,
+        "diplomacy_strictness": 0.65,
+        "trade_leniency": 0.35
+      },
+      "pacing": {
+        "turn_limit": 60
+      }
+    },
+    "emperor": {
+      "rules": {
+        "upkeep_mult": 1.0,
+        "upkeep_enabled": true,
+        "happiness_offset": 0,
+        "heal_mult": 1.0,
+        "bonus_heal_enabled": false,
+        "barb_rate": 0.0,
+        "war_cooldown": 0
+      },
+      "player": {
+        "happiness_offset": 0
+      },
+      "ai": {
+        "aggression_weight": 0.75,
+        "diplomacy_strictness": 0.75,
+        "trade_leniency": 0.25
+      },
+      "pacing": {
+        "turn_limit": 60
+      }
+    }
+  }
+}

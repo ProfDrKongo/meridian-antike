@@ -4,24 +4,84 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian · Antike</title>
-  <link rel="stylesheet" href="style.css?v=antike04">
+  <link rel="stylesheet" href="style.css?v=economy1">
+  <link rel="stylesheet" href="meridian_screens.css?v=garrison1">
+  <link rel="stylesheet" href="imperium.css?v=flight">
 </head>
 <body>
+  <section id="start-screen" class="start-screen" role="dialog" aria-modal="true"
+           aria-labelledby="start-title">
+    <div class="start-bg" aria-hidden="true"></div>
+    <div class="start-vignette" aria-hidden="true"></div>
+    <div class="start-panel">
+      <svg class="sun" viewBox="0 0 240 52" aria-hidden="true" fill="none" stroke="currentColor">
+        <defs><g id="wing"><path d="M101 23Q82 3 6 8Q34 34 100 35L107 41M9 10Q57 15 101 29M26 20L30 13M37 24L41 15M49 27L53 17M61 29L65 19M73 32L77 22M85 34L89 25"/></g></defs>
+        <use href="#wing"/><use href="#wing" transform="translate(240 0) scale(-1 1)"/>
+        <circle cx="120" cy="24" r="18"/><circle cx="120" cy="24" r="13" fill="currentColor"/>
+        <path d="M120 0V6M120 42V51M97 24H102M138 24H143"/>
+      </svg>
+      <h1 id="start-title" class="start-title">MERIDIAN</h1>
+      <p class="start-subtitle">Antike</p>
+      <div class="start-setup">
+        <label for="start-realm">Dein Reich
+          <select id="start-realm">
+            <option value="A">Ägypten · Memphis</option>
+            <option value="B">Persien · Susa</option>
+            <option value="C">China · Chang’an</option>
+            <option value="D">Israel · Jerusalem</option>
+          </select>
+        </label>
+        <label for="start-seed">Karten-Seed
+          <input type="number" id="start-seed" value="19">
+        </label>
+        <label class="start-difficulty-field" for="start-difficulty">Schwierigkeitsgrad
+          <select id="start-difficulty">
+            <option value="serf">Leibeigener (Leicht)</option>
+            <option value="knight">Ritter (Mittel)</option>
+            <option value="duke">Herzog (Gehoben)</option>
+            <option value="king">König (Schwer)</option>
+            <option value="emperor" selected>Kaiser (Sehr schwer)</option>
+          </select>
+          <span id="start-difficulty-hint" class="start-difficulty-hint"></span>
+        </label>
+      </div>
+      <div class="start-actions">
+        <button id="start-human" type="button">Neues Spiel</button>
+        <button id="start-arena" type="button">KI-Arena</button>
+      </div>
+      <button id="continue-game" type="button" hidden>Partie fortsetzen</button>
+      <p id="start-message" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <div id="game-shell" hidden>
   <header class="masthead">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">✦</span>
       <h1>Meridian <span>Antike</span></h1>
     </div>
+    <button id="treasury-button" class="treasury-button" type="button"
+            aria-haspopup="dialog" aria-controls="finance-menu">
+      <span>Schatzkammer</span><strong id="treasury-balance">–</strong>
+      <small id="treasury-delta"></small>
+    </button>
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
       <select id="realm" aria-label="Dein Reich">
         <option value="A">Ägypten</option>
         <option value="B">Persien</option>
         <option value="C">China</option>
+        <option value="D">Israel</option>
+      </select>
+      <select id="difficulty" aria-label="Schwierigkeitsgrad">
+        <option value="serf">Leibeigener</option>
+        <option value="knight">Ritter</option>
+        <option value="duke">Herzog</option>
+        <option value="king">König</option>
+        <option value="emperor" selected>Kaiser</option>
       </select>
       <button id="human">Selbst spielen</button>
       <button id="arena">KI-Arena</button>
-      <a href="seuchen.html" target="_blank" rel="noopener" style="color:#e8c88e">Seuchen · Vorschau ↗</a>
+      <button id="menu">Startmenü</button>
     </div>
   </header>
   <main>
@@ -29,7 +89,7 @@
       <div class="map-heading row">
         <h2>Weltkarte</h2>
         <strong id="status"></strong>
-        <button id="debug">Debug</button>
+          <button id="debug">Debug</button>
       </div>
       <div id="map" aria-label="Spielfeld"></div>
       <div class="map-footer">
@@ -51,9 +111,37 @@
         <div id="stats"></div>
         <div class="row turn-actions">
           <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+          <label id="autoki-wrap" class="inline-toggle" title="KI-Züge im Menschenmodus automatisch ausführen">
+            <input type="checkbox" id="autoki" checked> Auto-KI
+          </label>
         </div>
         <p id="msg" role="status"></p>
       </div>
+      <details class="music-panel">
+        <summary>Hintergrundmusik</summary>
+        <label for="music-track">Stück auswählen</label>
+        <select id="music-track">
+          <optgroup label="Antike-Themen">
+            <option value="echoes">Ancient Echoes · Atmosphäre · 2:09</option>
+            <option value="peace">Peaceful Horizons · Frieden · 4:49</option>
+            <option value="diplomacy">Ancient Diplomacy · Diplomatie · 1:51</option>
+            <option value="war">Archaic War · Krieg · 2:09</option>
+          </optgroup>
+          <optgroup label="Weitere Klangbilder">
+            <option value="spiritual">Spiritual Cinematic · 1:52</option>
+            <option value="china">China · Hintergrundmusik · 1:00</option>
+            <option value="fantasy">Fantasy Medieval Ambient · 3:39</option>
+            <option value="medieval">Medieval Background · 3:50</option>
+            <option value="tavern">Medieval City/Tavern Ambient · 2:43</option>
+            <option value="sword">Honor and Sword · 4:01</option>
+          </optgroup>
+        </select>
+        <audio id="music" controls loop preload="none" aria-label="Hintergrundmusik"></audio>
+        <label class="inline-toggle music-mood">
+          <input type="checkbox" id="music-auto" checked> Stimmung automatisch (Krieg / Diplomatie / Frieden)
+        </label>
+        <p id="music-status" role="status" aria-live="polite">Wiedergabe startet erst nach Klick auf Play.</p>
+      </details>
       <section id="cities" aria-label="Städte"></section>
       <section id="choices" aria-label="Weitere Befehle"></section>
       <details>
@@ -75,8 +163,95 @@
     </section>
   </main>
   <dialog id="modal"><form method="dialog"><button>Schließen</button></form><pre id="dump"></pre></dialog>
-  <script src="pieces.js?v=antike04"></script>
-  <script src="atlas.js?v=antike04"></script>
-  <script src="game.js?v=antike04"></script>
+  <dialog id="city-menu" class="city-menu" aria-labelledby="city-menu-title">
+    <div class="city-menu-shell">
+      <header class="city-menu-header">
+        <div>
+          <h2 id="city-menu-title"></h2>
+          <p id="city-menu-meta" class="muted"></p>
+        </div>
+        <button id="city-menu-close" type="button" aria-label="Stadtmenü schließen">×</button>
+      </header>
+      <div id="city-menu-yields" class="city-menu-yields" aria-label="Stadterträge"></div>
+      <div class="city-menu-columns">
+        <section class="city-menu-orders">
+          <h3>Aktive Produktion</h3>
+          <div id="city-menu-active" class="city-menu-active"></div>
+          <h3>Produktion wählen</h3>
+          <div id="city-menu-options" class="city-menu-options"></div>
+        </section>
+        <aside class="city-menu-details">
+          <section>
+            <h3>Gebäude</h3>
+            <ul id="city-menu-buildings"></ul>
+          </section>
+          <section>
+            <h3>Garnison</h3>
+            <div id="city-menu-garrison"></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="diplomacy-modal" class="diplomacy-modal" aria-labelledby="diplomacy-modal-title">
+    <div class="diplomacy-modal-shell">
+      <header class="diplomacy-modal-header">
+        <img id="diplomacy-portrait" class="portrait" alt="">
+        <div class="diplomacy-modal-heading">
+          <h2 id="diplomacy-modal-title"></h2>
+          <span id="diplomacy-modal-status" class="diplomacy-status"></span>
+          <div class="diplomacy-relation" aria-label="Beziehungswert">
+            <span id="diplomacy-relation-text"></span>
+            <div class="diplomacy-relation-track"><span id="diplomacy-relation-fill"></span></div>
+          </div>
+        </div>
+        <button id="diplomacy-close" type="button" aria-label="Diplomatiefenster schließen">×</button>
+      </header>
+      <p id="diplomacy-event-note" class="diplomacy-event-note" hidden></p>
+      <div id="diplomacy-chat-log" class="diplomacy-chat-log" role="log" aria-live="polite"></div>
+      <p id="diplomacy-chat-error" class="diplomacy-chat-error" role="status" aria-live="polite"></p>
+      <div id="diplomacy-suggestion" class="diplomacy-suggestion" hidden></div>
+      <form id="diplomacy-chat-form" class="diplomacy-chat-form">
+        <input id="diplomacy-chat-input" type="text" maxlength="800"
+               placeholder="Nachricht an den Herrscher..." aria-label="Nachricht an den Herrscher">
+        <button id="diplomacy-send" type="submit">Senden</button>
+      </form>
+      <section class="diplomacy-actions-section" aria-label="Diplomatieaktionen">
+        <h3>Diplomatische Aktionen</h3>
+        <div id="diplomacy-actions" class="diplomacy-actions"></div>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="finance-menu" class="finance-menu" aria-labelledby="finance-title">
+    <div class="finance-shell">
+      <header class="finance-header">
+        <div>
+          <h2 id="finance-title">Finanzministerium</h2>
+          <p class="muted">Schatzkammer, Einnahmen und laufende Verpflichtungen</p>
+        </div>
+        <button id="finance-close" type="button" aria-label="Finanzmenü schließen">×</button>
+      </header>
+      <section id="finance-kpis" class="finance-kpis" aria-label="Wirtschaftskennzahlen"></section>
+      <p id="finance-notice" class="finance-notice" role="status" aria-live="polite"></p>
+      <div class="finance-columns">
+        <section>
+          <h3>Einnahmen und Ausgaben pro Runde</h3>
+          <div id="finance-breakdown" class="finance-breakdown"></div>
+          <h3>Kostentreiber</h3>
+          <div id="finance-costs" class="finance-costs"></div>
+        </section>
+        <section>
+          <h3>Wirtschaftspolitik</h3>
+          <div id="finance-policies" class="finance-policies"></div>
+          <h3>Städte &amp; Bauaufträge</h3>
+          <div id="finance-cities" class="finance-cities"></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  </div>
+  <script src="meridian_screens.js?v=sprites1"></script>
+  <script src="sfx.js?v=imperium1"></script>
+  <script type="module" src="game.js?v=flight"></script>
 </body>
 </html>

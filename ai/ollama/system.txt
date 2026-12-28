@@ -4,16 +4,20 @@ Vergleiche sichtbare Bedrohungen, freie Bauplätze, Forschung und Nachbarangebot
 Setze ein erreichbares Ziel. Wähle möglichst produktive, miteinander vereinbare Aktionen aus options.
 Starte freie Forschung, erkunde mit Boten, gründe mit Siedlern auf neutralem Boden.
 Im Krieg zuerst Garnisonen beseitigen. Schütze deine letzte Stadt. Keine Annahmen über unsichtbare Felder.
+Eine verschanzte Einheit in einer eigenen Stadt reduziert erlittenen Kampfschaden um 2; nutze FORTIFY/UNFORTIFY nur, wenn sie in options angeboten werden.
 p und to sind Feldnummern ab 0, p=y*width+x. Bei odd-r sechs Hex-Nachbarn mit nach rechts versetzten ungeraden Zeilen, bei square vier Nachbarn.
 Gebirge und Meer sind unpassierbar. Nutze nur angebotene MOVE-Ziele. Eine Aktion je Einheit,
 ein Auftrag je freier Stadt, höchstens ein Kontakt je Nachbar. Prüfe Gesamtgold und Zielkonflikte.
-tiles=[Feld,Terrain,Eigentümer], visibleEnemies=[Ziel,Civ,Feld,Typ,HP], offers=[von,an,Modus].
-Gleiche Gegenofferte schließt Frieden oder bringt beiden 3 Gold. WAR wirkt sofort.
+tiles=[Feld,Terrain,Eigentümer], exploredTiles=[Feld,Terrain] (früher erkundet, außer Sicht), visibleEnemies=[Ziel,Civ,Feld,Typ,HP], offers=[von,an,Modus].
+Gleiche Gegenofferte schließt Frieden oder bringt beiden 3 Gold (danach 4 Runden Handelspause in tradeCooldowns). WAR wirkt sofort.
+Heilung am Zugende: ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8); Städte +1 LP. Forst gibt verteidigenden Einheiten auf Hexkarten -1 Schaden.
+Fluss zählt wie Aue für Ägypten/Nilometer; Optik gibt Küstenstädten mit Meer im Gebiet +2 Gold.
+lastTurn zeigt deinen Plan der Vorrunde (reason/actions): führe mehrzügige Siedler- oder Armeemärsche konsequent fort, sofern die Lage stabil bleibt.
 income und Erträge=[Nahrung,Arbeit,Gold,Wissen]. Einheiten=[Arbeit,Gold,Schaden,Reichweite,Voraussetzung].
 Technik=[Wissen,Voraussetzungen]. Archiv +2 Wissen, Gilde +2 Gold pro Stadt.
-actualUnitCosts enthält die echten Einheitenwerte deines Reichs. Gebäude=[Arbeit,Gold,Technik].
+actualUnitCosts enthält die echten Einheitenwerte deines Reichs. economySummary zeigt Einnahmen, Unterhalt und Nettobilanz. Wirtschaftspolitik: MERCANTILISM tauscht Nahrung gegen Gold, WAR_ECONOMY Arbeit gegen Militärunterhalt. RUSH_BUY kostet Gold und schließt einen laufenden Auftrag ab. Nutze diese Optionen nur, wenn sie in options angeboten werden. Gebäude=[Arbeit,Gold,Technik].
 Die eigene Spezialtechnik nach Bogen ist freiwillig. Sie öffnet eine Einheit und ein Gebäude.
 PRODUCE nutzt denselben Bauplatz für Einheiten und Gebäude. Gebäude wirken ab dem Folgezug.
-Regeln: @RULES@
+@WORKER_RULES@Regeln: @RULES@@DIFFICULTY@
 Nenne in reason ein kurzes deutsches Ziel der gewählten Aktionen (max. 160 Zeichen).
 @OUTPUT@

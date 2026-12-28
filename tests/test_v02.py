@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import app
 from ai.ollama.client import check
 from ai.state import StateSerializer
-from engine.game import ActionValidator, city, finish, income, legal, new, spawn
+from engine.game import ActionValidator, city, economy_summary, finish, income, legal, new, spawn
 from rules.antike import BUILDINGS, SPECIAL, catalog, costs
 from rules.catalog import END, TECH, UNITS
 
@@ -128,13 +128,17 @@ class EmpireFeatures(unittest.TestCase):
                 work_cost, gold_cost = BUILDINGS[building][:2]
                 target["work"] = max(0, work_cost - base[1])
                 result = ActionValidator.run(world, empire, [production(city_id, building), END])
-                self.assertEqual(result["civs"][empire]["gold"], 100 - gold_cost + base[2])
+                upkeep = economy_summary(world, empire)["upkeep"]["total"]
+                self.assertEqual(
+                    result["civs"][empire]["gold"],
+                    100 - gold_cost + base[2] - upkeep,
+                )
                 self.assertEqual(result["civs"][empire]["science"], base[3])
                 finished = result["cities"][city_id]
                 baseline = deepcopy(finished)
                 baseline["buildings"] = []
                 without = income(result, baseline)
-                bonuses = {"A": [0, 2, 0, 0], "B": [0, 0, 2, 0], "C": [0, 0, 0, 1]}
+                bonuses = {"A": [0, 2, 0, 1], "B": [0, 0, 2, 0], "C": [0, 0, 0, 1]}
                 self.assertEqual(income(result, finished), [
                     base_yield + bonus for base_yield, bonus in zip(without, bonuses[empire])
                 ])
@@ -162,6 +166,8 @@ class EmpireFeatures(unittest.TestCase):
                 world["active"] = empire
                 world["wars"] = ["".join(sorted((empire, enemy)))]
                 damage, reach = UNITS[unit][2:4]
+                if unit == "Armbrustschütze":
+                    damage += 1
                 position = 40
                 spawn(world, empire, position, unit)
                 attacker = f"{empire}3"

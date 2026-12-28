@@ -1,4 +1,5 @@
 """Reproducible, isolated economy benchmarks. No runtime opponent policy."""
+from copy import deepcopy
 from engine.game import new, new_hex, finish, owned, income
 from itertools import permutations
 from rules.antike import costs
@@ -34,13 +35,18 @@ def measure(w,c):
             return start,times,pop,r
     raise AssertionError("Signal fehlt")
 
-def expansion_benchmark(c, seed=19, starts=None):
+def expansion_benchmark(c, seed=19, starts=None, world=None):
     """Isolate a fixed research/build sequence. No live opponent decisions."""
     from engine.game import ActionValidator
     from rules.antike import SPECIAL
     from rules.catalog import END
 
-    w = new_hex(seed) if starts is None else new(seed, starts)
+    if world is not None:
+        if starts is not None:
+            raise ValueError("Pass either a world or legacy starts, not both")
+        w = deepcopy(world)
+    else:
+        w = new_hex(seed) if starts is None else new(seed, starts)
     key = next(iter(owned(w, c, "cities")))
     perk = SPECIAL[c]
     goals = iter(["Bogen", perk["tech"], "Archiv", "Gilde", "Optik", "Signal"])

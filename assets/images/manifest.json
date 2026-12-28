@@ -1,0 +1,59 @@
+{
+  "description": "Aktiviere einzelne externe KI-3D-Modelle (.glb), sobald du sie in public/models/ abgelegt hast. Nicht aktivierte Slots nutzen automatisch die eingebauten 3D-Modelle.",
+  "models": {
+    "monolith": {
+      "enabled": false,
+      "file": "monolith.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "library": {
+      "enabled": false,
+      "file": "library.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "bell_tower": {
+      "enabled": false,
+      "file": "bell_tower.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "house": {
+      "enabled": false,
+      "file": "house.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "tree": {
+      "enabled": false,
+      "file": "tree.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "mushroom": {
+      "enabled": false,
+      "file": "mushroom.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "pillory": {
+      "enabled": false,
+      "file": "pillory.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "bridge": {
+      "enabled": false,
+      "file": "bridge.glb",
+      "scale": 1,
+      "rotationY": 0
+    },
+    "conrad": {
+      "enabled": false,
+      "file": "conrad.glb",
+      "scale": 1,
+      "rotationY": 0
+    }
+  }
+}

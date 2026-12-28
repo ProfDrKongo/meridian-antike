@@ -1,0 +1,228 @@
+"""Translate an Ollama strategy into reproducible, legal engine actions."""
+from copy import deepcopy
+
+from engine.game import (
+    ActionValidator, apply, borders, contacts, distance_on, legal, nearby_on,
+    owned, pair, sight, passable,
+)
+from rules.antike import SPECIAL
+from rules.catalog import END
+
+MODES = ("EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE")
+
+
+def _active(plan, turn):
+    return (isinstance(plan, dict)
+            and set(plan) == {"mode", "target", "expires_turn"}
+            and plan["mode"] in MODES
+            and (plan["target"] is None or isinstance(plan["target"], str))
+            and type(plan["expires_turn"]) is int and plan["expires_turn"] > turn)
+
+
+def _incoming(w, c):
+    return sorted([sender, mode] for sender, recipient, mode in w["offers"] if recipient == c)
+
+
+def needs_strategy(w, c):
+    if not _active(w.get("plans", {}).get(c), w["round"]):
+        return True
+    if any(c in war for war in w["wars"]):
+        return True
+    previous = w.get("strategy_observations", {}).get(c, {})
+    return bool(
+        set(previous.get("cities", ())) - owned(w, c, "cities").keys()
+        or set(contacts(w, c)) - set(previous.get("contacts", w["civs"][c]["known"]))
+        or any(offer not in previous.get("offers", ()) for offer in _incoming(w, c))
+    )
+
+
+def apply_plan(w, c, plan, actions):
+    """Common commit path for live decisions and replay, without model calls."""
+    if not _active(plan, w["round"]):
+        raise ValueError("Invalid or expired strategy")
+    result = ActionValidator.run(w, c, actions)
+    result.setdefault("plans", {})[c] = dict(plan)
+    # A contact discovered by moving has not yet been seen by the strategist.
+    # A newly founded city, however, must count if it falls before our next turn.
+    result.setdefault("strategy_observations", {})[c] = dict(
+        contacts=contacts(w, c), cities=sorted(owned(result, c, "cities")),
+        offers=_incoming(result, c),
+    )
+    return result
+
+
+def _diplomacy(w, c, mode, target, options):
+    if mode == "ATTACK":
+        # Do not open an unrelated front or declare war without an explicit target.
+        return next((a for a in options if a["other"] == target and a["mode"] == "WAR"), None)
+    if mode == "DIPLOMACY":
+        incoming = _incoming(w, c)
+        return min((a for a in options if a["mode"] in ("PEACE", "TRADE")),
+                   key=lambda a: ([a["other"], a["mode"]] not in incoming,
+                                  a["other"] != target, a["mode"] != "PEACE", a["other"]),
+                   default=None)
+
+
+def _production(w, c, mode, options):
+    special = SPECIAL[c]
+    units = owned(w, c, "units").values()
+    towns = owned(w, c, "cities").values()
+    items = []
+    if mode == "EXPAND" and not (any(u["k"] == "Siedler" for u in units)
+                                 or any(t["build"] == "Siedler" for t in towns)):
+        items.append("Siedler")
+    if mode in ("ATTACK", "DEFEND") and len(units) < 3 * len(towns) + 2:
+        items.extend([special["unit"], "Schütze", "Wache"])
+    items.append(special["building"])
+    return min((a for a in options if a["item"] in items),
+               key=lambda a: (items.index(a["item"]), a["city"]), default=None)
+
+
+def _move(w, c, mode, target, moves):
+    """Choose one step with stable tie-breaking, using only the civ's own view."""
+    visible = sight(w, c)
+    explored = set(w["civs"][c].get("explored", ())) | visible
+    towns = [t["p"] for t in owned(w, c, "cities").values()]
+    enemies = [o for key in ("units", "cities") for o in w[key].values()
+               if o["p"] in visible and pair(c, o["c"]) in w["wars"]]
+    goals = [o["p"] for o in enemies if o["c"] == target] or [o["p"] for o in enemies]
+    land = borders(w)
+
+    def distance(p, points):
+        return min((distance_on(w, p, q) for q in points), default=0)
+
+    ranked = []
+    for move in moves:
+        unit = w["units"][move["unit"]]
+        start, dest = unit["p"], move["to"]
+        scout = unit["k"] == "Bote"
+
+        if unit["k"] == "Bauarbeiter":
+            continue  # Only an explicit infrastructure order may move an engineer.
+        if unit["k"] == "Siedler":
+            if mode != "EXPAND":
+                continue
+            score = 100 * (dest not in land) + distance(dest, towns)
+        elif mode in ("ATTACK", "DEFEND") and goals and not scout:
+            gain = distance(start, goals) - distance(dest, goals)
+            if gain <= 0 or (mode == "DEFEND" and distance(dest, towns) > 2):
+                continue
+            score = 50 + gain
+        elif mode == "DEFEND" and not scout:
+            if distance(dest, towns) >= distance(start, towns):
+                continue
+            score = 40
+        elif scout or mode == "ATTACK":
+            # Score newly visible cells, not the already visible immediate neighbors.
+            radius = (4 if c == 'B' else 3) if scout else 2
+            frontier = sum(q not in explored for q in nearby_on(w, dest, radius))
+            score = 3 * frontier + distance(dest, towns) + (10 if scout else 0)
+        else:
+            continue
+        ranked.append((-score, move["unit"], dest, move))
+    return min(ranked)[-1] if ranked else None
+
+
+def worker_sites(w, c):
+    """Report only owned sites. The model chooses both the site and the improvement."""
+    if "Maurer" not in w["civs"][c]["tech"]:
+        return {}
+    blocked = {u["p"] for u in w["units"].values() if u["c"] != c or u["k"] != "Bauarbeiter"}
+    return {p: w.get("improvements", {}).get(p, {}).get("kind")
+            for p, (_, owner) in borders(w).items()
+            if owner == c and p not in blocked and passable(w, p)}
+
+
+def worker_order(w, c, target):
+    if not isinstance(target, str):
+        return None
+    kind, _, number = target.partition(":")
+    if kind not in ("FARM", "MINE", "ROAD"):
+        return None
+    sites = worker_sites(w, c)
+    for p, existing in sites.items():
+        if str(p) == number and existing != kind:
+            return kind, p
+    return None
+
+
+def _construction(w, c, order, options):
+    kind, site = order
+    workers = {i: u for i,u in owned(w,c,"units").items() if u["k"] == "Bauarbeiter"}
+    if not workers:
+        if any(t["build"] == "Bauarbeiter" for t in owned(w,c,"cities").values()):
+            return []
+        queues = [a for a in options if a["type"]=="PRODUCE" and a["item"]=="Bauarbeiter"]
+        return sorted(queues, key=lambda a: (distance_on(w,int(a["city"]),site),a["city"]))[:1]
+
+    # Only route to the exact tile specified by the model. Never substitute a site.
+    worker = next((i for i,u in workers.items() if u["p"] == site), None)
+    actions = []
+    if worker is None:
+        steps = [a for a in options if a["type"]=="MOVE" and a["unit"] in workers
+                 and distance_on(w,a["to"],site) < distance_on(w,workers[a["unit"]]["p"],site)]
+        if not steps:
+            return []
+        move = min(steps, key=lambda a: (distance_on(w,a["to"],site),a["unit"],a["to"]))
+        actions.append(move)
+        if move["to"] != site:
+            return actions
+        worker = move["unit"]
+        options = legal(ActionValidator.run(w,c,actions,False),c)
+    build = dict(type="BUILD", unit=worker, improvement=kind)
+    if build in options:
+        actions.append(build)
+    return actions
+
+
+def expand(w, c, plan):
+    if not _active(plan, w["round"]):
+        raise ValueError("Invalid or expired strategy")
+    mode, target = plan["mode"], plan["target"]
+    if mode == "IDLE":
+        return [END.copy()]
+
+    # Recompute after each choice: a declaration may enable attacks and a
+    # settlement may open production. Only the private scratch world is changed.
+    scratch = deepcopy(w)
+    actions = []
+    options = legal(scratch, c)
+    order = worker_order(w,c,target) if mode == "EXPAND" else None
+    if order:
+        actions = _construction(w,c,order,options)
+        if actions:
+            scratch = ActionValidator.run(w,c,actions,False)
+            options = legal(scratch,c)
+    for kind in ("DIPLOMACY", "ATTACK", "FOUND_CITY", "RESEARCH", "PRODUCE", "MOVE"):
+        choices = [a for a in options if a["type"] == kind]
+        if not choices:
+            continue
+        action = None
+        if kind == "DIPLOMACY":
+            action = _diplomacy(scratch, c, mode, target, choices)
+        elif kind == "ATTACK" and mode in ("ATTACK", "DEFEND"):
+            def priority(a):
+                key, uid = a["target"].split(":")
+                enemy = scratch[key][uid]
+                return (enemy["c"] != target, enemy["hp"], a["target"], a["unit"])
+            action = min(choices, key=priority)
+        elif kind == "FOUND_CITY" and mode == "EXPAND":
+            action = min(choices, key=lambda a: a["unit"])
+        elif kind == "RESEARCH":
+            preferred = target if mode == "RESEARCH" else None
+            order = [
+                preferred, "Signal", "Archiv", "Bogen", "Gilde", "Optik",
+                SPECIAL[c]["tech"], "Maurer", "Wagenbau", "Reichsstraße",
+                "Mechanik", "Reiterei", "Belagerung",
+            ]
+            action = min(choices, key=lambda a: order.index(a["tech"]))
+        elif kind == "PRODUCE" and not order:
+            action = _production(scratch, c, mode, choices)
+        elif kind == "MOVE":
+            action = _move(scratch, c, mode, target, choices)
+        if action:
+            actions.append(action)
+            if kind != "MOVE":
+                apply(scratch, c, action)
+                options = legal(scratch, c)
+    return actions + [END.copy()]

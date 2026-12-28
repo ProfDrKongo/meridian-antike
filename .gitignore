@@ -2,3 +2,4 @@
 __pycache__/
 saves/*.db*
 .env
+sound effects/

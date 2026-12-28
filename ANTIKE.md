@@ -1,12 +1,12 @@
-# Meridian · Antike v0.3
+# Meridian · Antike v0.4
 
-Die drei Reiche werden intern als `A`, `B`, `C` geführt und in `rules/personas.json` als Ägypten (Memphis), Persien (Susa) und China (Chang’an) beschrieben. Die Karte bleibt fiktiv. Namen und Profile sind Thema, keine historische Simulation. v0.3 startet standardmäßig mit einer 17×13-Hexkarte im odd-r-Layout; das frühere 9×9-Quadrat bleibt als Legacy-Format erhalten.
+Die drei Reiche werden intern als `A`, `B`, `C` geführt und in `rules/personas.json` als Ägypten (Memphis), Persien (Susa) und China (Chang’an) beschrieben. Die Karte bleibt fiktiv. Namen und Profile sind Thema, keine historische Simulation. Neue Partien starten standardmäßig mit einer 17×13-Hexkarte im odd-r-Layout; das frühere 9×9-Quadrat bleibt als Legacy-Format erhalten.
 
 ## Karte, Gelände und Sicht
 
-Die Standardkarte hat 221 Felder, bis zu sechs Nachbarn je Feld und die Feldnummer `17 × y + x`. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Salz und Glas werden aus dem Seed erzeugt. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
+Die Standardkarte hat 221 Felder, bis zu sechs Nachbarn je Feld und die Feldnummer `17 × y + x`. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Salzpfanne und Ruinen werden aus dem Seed erzeugt. Salzpfannen entstehen bevorzugt in trockenen Becken nahe der Wüste; jede Startregion erhält genau eine, damit der frühe Goldzugang fair bleibt. Der Ertrag bleibt `1 Nahrung / 1 Arbeit / 2 Gold / 0 Wissen`. Ruinen ersetzen das frühere Glasfeld und liefern weiterhin `1 Nahrung / 1 Arbeit / 0 Gold / 2 Wissen`. Alte Spielstände mit `Salz`- und `Glas`-Feldern bleiben replayfähig und werden in UI und KI-Sicht als Salzpfanne beziehungsweise Ruinen dargestellt. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
 
-Im Menschenmodus zeigt der Nebel nur aktuell sichtbares Gelände und sichtbare Einheiten; nicht sichtbare gegnerische Städte, Gebäude und Ereignisdetails werden herausgefiltert. Kontakte und bekannte Diplomatie bleiben erhalten. Die UI bietet `+`/`−`, Mausrad und Kartenknöpfe zum Zoomen, Ziehen zum Schwenken sowie Zwei-Finger-Zoom/-Schwenk; `⊞` passt die Karte ein und `Pos1` stellt die Übersicht her.
+Im Menschenmodus zeigt der Nebel aktuell sichtbares Gelände in voller Farbe, bereits früher erkundetes Gelände (`exploredTiles`) als abgedunkeltes Relief ohne verdeckte Feind- oder Grenzinformationen und unentdeckte Felder als Nebel; nicht sichtbare gegnerische Städte, Gebäude und Ereignisdetails werden herausgefiltert. Kontakte und bekannte Diplomatie bleiben erhalten. Ein Klick auf eine eigene Einheit markiert auf dem Hex-Canvas erreichbare Nachbarfelder grün und angreifbare Ziele rot zur Direktsteuerung. Mit aktiviertem **Auto-KI**-Schalter ziehen die KI-Gegner im Menschenmodus automatisch, bis du wieder am Zug bist. Die UI bietet `+`/`−`, Mausrad und Kartenknöpfe zum Zoomen, Ziehen zum Schwenken sowie Zwei-Finger-Zoom/-Schwenk; `⊞` passt die Karte ein und `Pos1` stellt die Übersicht her.
 
 ## Reichsspezifische Regeln
 
@@ -16,7 +16,7 @@ Im Menschenmodus zeigt der Nebel nur aktuell sichtbares Gelände und sichtbare E
 | Persien (`B`) | Reichsstraße (12, benötigt Bogen) | Unsterbliche: 12 Arbeit, 4 Gold, 5 Schaden, Reichweite 1 | Satrapenpalast: 12 Arbeit, 4 Gold | Bote sieht 4 Felder weit statt 3. Siedler 8 statt 14 Arbeit und 6 statt 5 Gold. Neue Stadt 10 HP. Palast +2 Gold |
 | China (`C`) | Mechanik (12, benötigt Bogen) | Armbrustschütze: 15 Arbeit, 5 Gold, 4 Schaden, Reichweite 2 | Akademie: 12 Arbeit, 4 Gold | Schütze 9 statt 12 Arbeit. Siedler 17 statt 14 Arbeit. Jede vierte Runde +1 Wissen. Akademie +1 Wissen |
 
-Die Engine lässt jedes Reich nur seine eigenen Spezialtechnologien, -einheiten und -gebäude produzieren. Jede Stadt hat einen gemeinsamen Bauplatz für Aufträge. Jedes Gebäude lässt sich einmal pro Stadt errichten. Sein Bonus gilt ab dem nächsten eigenen Zug nach Fertigstellung. Bei einer Eroberung werden Gebäude und laufender Auftrag der Stadt gelöscht. Die neue Stadt beginnt mit 6 HP. Die übrigen Einheiten-, Terrain-, Diplomatie- und Siegregeln stehen in `rules/catalog.py` und `engine/game.py`.
+Die Engine lässt jedes Reich nur seine eigenen Spezialtechnologien, -einheiten und -gebäude produzieren. Städte erhalten historische Namen (*Memphis, Theben … · Susa, Persepolis … · Chang’an, Luoyang …*), die auch bei einer Eroberung bestehen bleiben. Jede Stadt hat einen gemeinsamen Bauplatz für Aufträge. Jedes Gebäude lässt sich einmal pro Stadt errichten. Sein Bonus gilt ab dem nächsten eigenen Zug nach Fertigstellung. Bei einer Eroberung werden Gebäude und laufender Auftrag der Stadt gelöscht; die eroberte Stadt beginnt mit 6 HP. Eigene Einheiten dürfen unbesetzte eigene Stadtfelder betreten. Eine unverschanzt stehende Einheit kann dort mit `FORTIFY` verschanzt werden; sie verbraucht ihre Aktion und erleidet bei Angriffen `2` weniger Schaden (mindestens `1`). `UNFORTIFY` hebt den Schutz wieder auf; jede andere Einheitaktion hebt ihn ebenfalls auf. Ruhende Einheiten regenerieren am Zugende `+2 LP` im eigenen Gebiet (`+1 LP` außerhalb, max. 8 LP), Städte `+1 LP` bis zu ihrem Reichsmaximum (`14 / 10 / 12`, nicht in der Eroberungsrunde). Auf der Hexkarte erhalten verteidigende Einheiten auf `Forst` `−1` erlittenen Kampfschaden (mindestens 1). `Fluss` liefert `2 Nahrung / 1 Arbeit / 1 Gold` und zählt wie `Aue` für Ägyptens Nilauen- und `Nilometer`-Bonus; `Optik` gibt Küstenstädten mit `Meer` im Stadtgebiet `+2 Gold`. Nach einem Handelsabschluss (`TRADE`, `+3 Gold` für beide Seiten) gilt für dieses Nachbarpaar eine Handelspause von 4 Runden. Die übrigen Einheiten-, Terrain-, Diplomatie- und Siegregeln stehen in `rules/catalog.py` und `engine/game.py`.
 
 ## Eröffnungsvergleich
 
@@ -35,6 +35,25 @@ Der frühere Sieg Chinas in diesem Szenario ergibt sich aus der Akademie und dem
 ## Diplomatie
 
 Pro Nachbar ist je Zug ein Kontakt möglich. `WAR` wirkt sofort und löscht offene Angebote des Paars; gegenseitiges `PEACE` beendet den Krieg. Gegenseitiges `TRADE` im Frieden gibt beiden drei Gold. Angebote bleiben bis Annahme oder Zustandswechsel bestehen. In der UI zeigt das Diplomatie-Panel Kontakte, Krieg, Frieden und Handelsangebote; im Nebel bleiben bereits bekannte Kontakte sichtbar, ohne gegnerische Kartendetails preiszugeben.
+
+## Globale Basismechaniken
+
+Neue Welten enthalten `w["rules"]`, ein gemeinsames Regel-Dict für alle Civs. `DEFAULT_RULES` wird aus dem Knight-Profil in `rules/difficulty.json` abgeleitet. Die Multiplikatoren stehen auf `1.0`; `upkeep_enabled=false` und `bonus_heal_enabled=false` halten Unterhalt und Zusatzheilung wie zuvor ausgeschaltet. Zufriedenheit, Barbaren und Kriegs-Cooldown bleiben neutral. Die Regeln sind JSON-serialisierbar und werden mit dem Weltzustand gespeichert.
+
+- Bei `upkeep_enabled=true` multipliziert `upkeep_mult` den Einheitenunterhalt pro eigenem Zug: Wache 1, Bote 0, Siedler 2, unbekannte Typen 0. Abgerechnet wird einmal auf Basis der Einheiten zu Zugbeginn; frisch fertiggestellte Einheiten zahlen ab dem nächsten Zug. Gold kann negativ werden.
+- `happiness_offset` skaliert nur Arbeit, Gold und Wissen: unter −3 mit `0,5`, unter 0 mit `0,75`, ab 5 mit `1,25`, sonst mit `1,0`. Nahrung bleibt unverändert; Ergebnisse werden auf ganze Zahlen abgeschnitten.
+- Bei `bonus_heal_enabled=true` fügt `heal_mult` HP für beschädigte Einheiten hinzu, zusätzlich zur v0.4-Regeneration ruhender Einheiten und Städte. Die Gesamt-HP bleiben auf 8 begrenzt.
+- `barb_rate` ist die Spawn-Wahrscheinlichkeit je vollständiger Runde. Seed und Rundenzahl bestimmen den Zufall reproduzierbar. Ein Barbar erscheint auf einem freien, passierbaren, nicht beanspruchten Feld, zieht nicht selbst, zahlt keinen Unterhalt und steht mit allen Civs im Krieg. Sein Besiegen bringt 3 Gold.
+- `war_cooldown` verhindert nach angenommenem `PEACE` einen neuen `WAR` bis einschließlich der Sperrzeit; `TRADE` bleibt möglich, sofern keine bestehende Handelspause greift.
+- `REJECT` entfernt ausschließlich ein offenes eingehendes `TRADE`-Angebot. Friedensangebote können nicht mit `REJECT` abgelehnt werden und bleiben wie bisher bis zur Annahme oder einem Zustandswechsel bestehen.
+
+Die Werte gelten in diesem Ticket global; eine Trennung zwischen menschlicher Civ und KI ist Teil des späteren Schwierigkeitssystems.
+
+## Schwierigkeit: Konfigurationsfundament
+
+`rules/difficulty.json` definiert `serf`, `knight`, `duke`, `king` und `emperor`. Der Loader `difficulty.py` validiert die Datei beim Import und leitet `DEFAULT_RULES` aus `knight` ab. Neue Welten speichern die Civ-Profile und einen tief kopierten `difficulty_snapshot` mit Profil, Pacing und SHA-256 der Konfiguration. `audit.py` prüft, dass Snapshot und Spielzustand während des Replays unverändert bleiben. Der API-Start akzeptiert optional den Parameter `difficulty`; ohne ihn gilt `knight`.
+
+Dies ist zunächst das Replay- und Konfigurationsfundament: Die rollenbezogenen Spielerwerte und KI-Gewichte in `civ_rules` werden noch nicht auf Einkommen oder KI-Entscheidungen angewandt. Die KI-Felder sind in der Konfiguration ausdrücklich als reserviert markiert. Daher ändern die Level aktuell noch nicht die Spielstärke.
 
 ## Prüfung
 
@@ -63,4 +82,18 @@ Die API speichert Frames in `saves/antike.db`. Der Browser verwendet `localStora
 
 ## Ollama-Abnahme
 
-Ollama läuft separat auf `127.0.0.1:11434`. Mit `ollama pull qwen2.5:7b` und `python3 smoke_ollama.py` werden drei aufeinanderfolgende KI-Züge getestet. Der Client übergibt Profil, erlaubte Forschung, Terrain, die eigene Spezialität und das eigene Gebäude. Die KI erhält nur die gefilterte Sicht aus `ai/state.py`. Das JSON-Schema und die Legalität werden lokal geprüft. Nach zwei fehlerhaften Versuchen setzt der Fallback nur `END_TURN`. Konfiguration: `MODEL`, `TIMEOUT` (1–180 s, Standard 45), `KEEP_ALIVE` (Standard `10m`), `CONCURRENCY` (1–3, Standard 1) und `LOG_PROMPTS`.
+Ollama läuft separat auf `127.0.0.1:11434`. Nach `ollama pull qwen2.5:7b` prüft `python smoke_ollama.py --prewarm` zwei vollständige Partien mit Replay. Ollama erhält einen kompakten Lagebericht und bestimmt den Modus. Die Engine setzt den Plan bis zu acht Runden um. Eigene Kriege, neue Kontakte, eingehende Angebote und Stadtverluste lösen eine erneute Anfrage aus. Details und Umgebungsvariablen stehen in [README.md](README.md#ollama-betreiben).
+
+## KI-Schwierigkeit und Modellvergleich
+
+Für Nicht-Knight-KI übersetzt `ai/ollama/client.py` die drei reservierten Difficulty-Gewichte in kurze Militär-, Diplomatie- und Handelsanweisungen. Werte bis `0,33`, bis `0,66` und darüber bilden die drei verbalen Stufen. Knight erhält einen leeren Block, sodass der zusammengefügte System-Prompt byteidentisch bleibt. Numerische Werte erscheinen nicht im Prompt, sondern nur in den JSON-Aktionslogs.
+
+Normale Modelle erhalten `num_predict=96` beim ersten Versuch und `64` beim Retry. Modelle, deren Name einen Eintrag aus `THINKING_MODEL_MARKERS` enthält (Standard: `deepseek-r1,qwq,qwen3,reasoning,thinking`), erhalten standardmäßig kein Limit. `THINKING_NUM_PREDICT` kann für solche Modelle optional ein festes positives Fallback setzen.
+
+Der separate Runner rotiert bei jedem Sechserzyklus alle Sitzzuordnungen:
+
+```bash
+python3 ai_benchmark.py --models A=qwen2.5:7b,B=llama3.1:8b,C=gemma3:4b --games 6 --parallelism 3
+```
+
+Jede Welt speichert ihre Zuordnung in `w["civ_models"]`; der Modellname wird als Aufrufparameter durch `play_game` bis zum Ollama-Client gereicht. Der Report weist `retry_rate` als Anteil der Züge mit Retry und `retry_success_rate` als Erfolgsanteil unter diesen Retry-Zügen aus. Timeout- und Schemafehler werden getrennt gezählt. `wall_clock_seconds` ist die tatsächliche Laufzeit der Serie; `game_time_seconds_total` ist die Summe der einzelnen Partiedauern.

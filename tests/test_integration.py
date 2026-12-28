@@ -8,7 +8,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import app
-from ai.ollama.client import decide, snapshots
+from ai.ollama.client import decide_actions, snapshots
 from audit import verify
 from engine.game import new, spawn
 from rules.antike import SPECIAL
@@ -38,7 +38,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=dict(done=True, message=dict(content=json.dumps(plan))))
 
             async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
-                after, event = await decide(w, client)
+                after, event = await decide_actions(w, client)
             self.assertEqual(event["source"], "Ollama")
             self.assertEqual(event["actions"][-1], END)
             key = event["actions"][0]["city"]

@@ -2,20 +2,103 @@
 from rules.catalog import TECH, UNITS
 
 SPECIAL = {
-    "A": dict(tech="Wagenbau", unit="Streitwagen", building="Nilometer",
-              effect="+2 Arbeit mit Aue im Stadtgebiet"),
-    "B": dict(tech="Reichsstraße", unit="Unsterbliche", building="Satrapenpalast",
+    "A": dict(tech="Wagenbau", unit="Streitwagen", units=["Streitwagen", "Nil-Bote"],
+              building="Nilometer",
+              effect="+2 Arbeit & +1 Wissen mit Aue oder Fluss im Stadtgebiet"),
+    "B": dict(tech="Reichsstraße", unit="Unsterbliche", units=["Unsterbliche", "Königsbote"],
+              building="Satrapenpalast",
               effect="+2 Gold pro Runde"),
-    "C": dict(tech="Mechanik", unit="Armbrustschütze", building="Akademie",
+    "C": dict(tech="Mechanik", unit="Armbrustschütze", units=["Armbrustschütze", "Han-Pionier"],
+              building="Akademie",
               effect="+1 Wissen pro Runde"),
+    "D": dict(tech="Schriftrollen", unit="Schleuderer", units=["Schleuderer", "Makkabäer"],
+              building="Lehrhaus",
+              effect="+1 Wissen & +1 Gold (+1 Arbeit mit Hügel im Stadtgebiet)"),
 }
 
 # work, gold, required tech
-BUILDINGS = {
-    "Nilometer": [12,4,"Wagenbau"],
-    "Satrapenpalast": [12,4,"Reichsstraße"],
-    "Akademie": [12,4,"Mechanik"],
+BASIC_BUILDINGS = {
+    "Kornspeicher": [10, 3, None],
+    "Bibliothek": [14, 4, "Archiv"],
+    "Markt": [14, 4, "Gilde"],
+    "Kaserne": [12, 3, None],
+    "Stadtmauer": [14, 4, "Maurer"],
+    "Aquädukt": [16, 5, "Maurer"],
 }
+
+UNIQUE_BUILDINGS = {
+    "Nilometer": [12, 4, "Wagenbau"],
+    "Satrapenpalast": [12, 4, "Reichsstraße"],
+    "Akademie": [12, 4, "Mechanik"],
+    "Lehrhaus": [12, 4, "Schriftrollen"],
+}
+
+BUILDINGS = {**BASIC_BUILDINGS, **UNIQUE_BUILDINGS}
+
+BUILDING_EFFECTS = {
+    "Kornspeicher": "+2 Nahrung pro Runde",
+    "Bibliothek": "+2 Wissen pro Runde",
+    "Markt": "+2 Gold pro Runde",
+    "Kaserne": "Neue Einheiten starten mit +2 max LP",
+    "Stadtmauer": "+6 max Stadt-LP & +2 Verteidigung",
+    "Aquädukt": "+3 Nahrung pro Runde",
+    "Nilometer": "+2 Arbeit & +1 Wissen mit Aue/Fluss im Stadtgebiet",
+    "Satrapenpalast": "+2 Gold pro Runde",
+    "Akademie": "+1 Wissen pro Runde",
+    "Lehrhaus": "+1 Wissen & +1 Gold (+1 Arbeit mit Hügel im Stadtgebiet)",
+}
+
+UNIT_EFFECTS = {
+    "Wache": "Robuste Infanterie für Angriff und Stadtverteidigung",
+    "Bote": "Schneller Aufklärer mit großer Sichtweite",
+    "Siedler": "Gründet eine neue Stadt außerhalb fremder Grenzen",
+    "Bauarbeiter": "Errichtet Bauernhöfe, Bergwerke und Straßen",
+    "Schütze": "Fernkampfeinheit mit Reichweite 2",
+    "Reiter": "Schnelle Kavallerie (2 Felder Bewegung)",
+    "Katapult": "Belagerungsgerät (+2 Schaden gegen Städte, RW 2)",
+    "Streitwagen": "Ägyptens Elite-Streitwagen (2 Felder auf Aue/Wüste)",
+    "Nil-Bote": "Ägyptens Späher (Sichtweite 4, schnell an Fluss/Aue)",
+    "Unsterbliche": "Persiens Garde (+1 LP Regeneration pro Runde)",
+    "Königsbote": "Persiens Kurier (2 Felder Bewegung, 3 auf Straßen)",
+    "Armbrustschütze": "Chinas Repetierarmbrust (+1 Angriffsschaden, RW 2)",
+    "Han-Pionier": "Chinas Baumeister (2 Felder Bewegung, Bau+Zug bis Radius 2 um eigene Städte)",
+    "Schleuderer": "Israels Steinschleuderer (RW 2, schnell auf Hügel/Wüste, +1 Schaden von Hügeln)",
+    "Makkabäer": "Israels Hochlandkrieger (9 LP, +1 Kampfschaden im eigenen Gebiet oder auf Hügeln)",
+}
+
+# work, gold, required tech (globally unique per game)
+WONDERS = {
+    "Große Pyramiden": [42, 10, "Maurer"],
+    "Große Bibliothek": [40, 10, "Archiv"],
+    "Hängende Gärten": [38, 10, "Maurer"],
+    "Apadana von Persepolis": [40, 12, "Gilde"],
+    "Terrakotta-Armee": [44, 12, "Bogen"],
+    "Große Mauer": [42, 10, "Maurer"],
+    "Großer Leuchtturm": [38, 10, "Optik"],
+    "Seidenstraßen-Tor": [40, 10, "Gilde"],
+}
+
+WONDER_EFFECTS = {
+    "Große Pyramiden": "+2 Nahrung & +1 Arbeit in allen eigenen Städten",
+    "Große Bibliothek": "+3 Wissen pro Runde im gesamten Reich",
+    "Hängende Gärten": "+2 Nahrung in allen Städten & +1 Heilung je Runde",
+    "Apadana von Persepolis": "+4 Gold/R & +1 Beziehung zu bekannten Reichen",
+    "Terrakotta-Armee": "+1 Kampfschaden für alle eigenen Einheiten",
+    "Große Mauer": "+4 max Stadt-LP & +2 Verteidigung in allen Städten",
+    "Großer Leuchtturm": "+1 Gold global, +2 Gold in Küstenstädten & +1 Bewegung für Boten/Reiter",
+    "Seidenstraßen-Tor": "+2 Gold pro eigener Stadt",
+}
+
+def unique_units_for(c):
+    return list(SPECIAL.get(c, {}).get("units", ()))
+
+def foreign_unique_units(c):
+    return {
+        unit
+        for side, special in SPECIAL.items()
+        if side != c
+        for unit in special.get("units", (special["unit"],))
+    }
 
 def costs(c,k):
     work,gold,*rest = UNITS[k]
@@ -26,15 +109,38 @@ def costs(c,k):
         gold+=1
     if c=="C":
         work+={"Schütze":-3,"Siedler":3}.get(k,0)
+    if c=="D":
+        if k=="Wache":
+            work-=1
+        elif k=="Siedler":
+            work+=2
+            gold+=1
+        elif k=="Reiter":
+            gold+=1
     return [work,gold,*rest]
 
 def catalog(c):
-    foreign_units = {special["unit"] for side,special in SPECIAL.items() if side!=c}
-    return {k:costs(c,k) for k in UNITS if k not in foreign_units}
+    foreign = foreign_unique_units(c)
+    return {k:costs(c,k) for k in UNITS if k not in foreign}
 
 def tech_catalog(c):
     foreign_tech = {special["tech"] for side,special in SPECIAL.items() if side!=c}
     return {k:tech for k,tech in TECH.items() if k not in foreign_tech}
 
+TRADE_COOLDOWN = 4
+
+CITY_NAMES = {
+    "A": ["Memphis", "Theben", "Alexandria", "Heliopolis", "Abydos", "Syene", "Bubastis"],
+    "B": ["Susa", "Persepolis", "Ekbatana", "Pasargadae", "Baktra", "Sardes", "Tarsos"],
+    "C": ["Chang’an", "Luoyang", "Linzi", "Handan", "Chengdu", "Nanyang", "Panyu"],
+    "D": ["Jerusalem", "Samaria", "Hebron", "Sichem", "Beerscheba", "Jericho", "Megiddo", "Lachisch", "Hazor", "Silo"],
+}
+
 def city_hp(c):
-    return {"A":14,"B":10,"C":12}[c]
+    return {"A":14,"B":10,"C":12,"D":13}[c]
+
+def next_city_name(c, existing):
+    for name in CITY_NAMES[c]:
+        if name not in existing:
+            return name
+    return f"{CITY_NAMES[c][0]} {len(existing)+1}"

@@ -1,29 +1,471 @@
+import {adjacentCells, extendPath, findPath, selectPathMove} from './unit-routes.mjs?v=routes1'
+import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
+
+import {createWorld} from './world.js?v=flight'
+
+let world, latestMap
+function drawWorld(host, data){
+  latestMap=data
+  function restore(error){
+    console.warn('3D-Karte wechselt auf CPU',error)
+    world?.dispose()
+    world=createWorld(host,err=>{throw err},true)
+    world.draw(latestMap)
+  }
+  if(!world){
+    try {world=createWorld(host,restore)}
+    catch(error){restore(error);return}
+  }
+  world.draw(data)
+}
+
 const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
-const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff'}
-const terrainColors = {Aue: '#8c9a60', Forst: '#526f55', Salz: '#d3b382', Glas: '#9eb5b6', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3'}
-const diplomacy = {WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten'}
-const cityRegions = [
-  {capital: 'Memphis', hex: 37, square: 10, names: ['Theben', 'Abydos', 'Elephantine', 'Sais', 'Bubastis', 'Hermopolis']},
-  {capital: 'Susa', hex: 47, square: 16, names: ['Pasargadae', 'Persepolis', 'Ekbatana', 'Anschan', 'Gabae', 'Bactra']},
-  {capital: 'Chang’an', hex: 178, square: 67, names: ['Xianyang', 'Luoyang', 'Handan', 'Linzi', 'Jinyang', 'Chengdu']}
-]
-const leaders = {
-  A: {name: 'Ramses II.', court: 'Pharao am Nil'},
-  B: {name: 'Kyros der Große', court: 'König der Achämeniden'},
-  C: {name: 'Qin Shi Huang', court: 'Erster Kaiser der Qin'}
+const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', X: '#c8a878'}
+const terrainColors = {Hügel:'#bd8241', Aue: '#8c9a60', Forst: '#526f55', Salzpfanne: '#d3d0bb', Ruinen: '#9b896d', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3'}
+const leaderPortraits = {
+  A: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
+  B: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
+  C: '/assets/images/' + encodeURIComponent("Han-Kaiser (Chang'an).jpeg"),
+  D: '/assets/images/' + encodeURIComponent('König Salomo (Jerusalem).jpeg'),
 }
-let state, head = 0, plan = [], busy = false, auto = false, selected = null
+const diplomacy = {
+  WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten', REJECT: 'Angebot ablehnen',
+  GREET: 'Begrüßen', GIFT: 'Geschenk überreichen (3 Gold)', OPEN_BORDERS: 'Offene Grenzen',
+  TRADE_PACT: 'Handelsabkommen (+3 Gold)', MAKE_PEACE: 'Frieden schließen',
+  DECLARE_WAR: 'Krieg erklären', FLATTER: 'Schmeicheln', INSULT: 'Beleidigen',
+  DEMAND_TRIBUTE: 'Tribut fordern',
+}
+const unitMaxHp = kind => (kind === 'Bauarbeiter' || kind === 'Han-Pionier') ? 6 : kind === 'Makkabäer' ? 9 : kind === 'Unsterbliche' ? 10 : 8
+const improvements = {
+  FARM: {name:'Bauernhof', bonus:'+1 Nahrung, +1 Arbeit', icon:'🌾', key:'H'},
+  MINE: {name:'Bergwerk', bonus:'+1 Arbeit, +1 Gold', icon:'⛏', key:'M'},
+  ROAD: {name:'Straße', bonus:'+1 Gold (+1 im Netz), 2 Felder Bewegung', icon:'▤', key:'R'},
+  IRRIGATION: {name:'Bewässerung', bonus:'+2 Nahrung (an Süßwasser)', icon:'💧', key:'I'},
+  QUARRY: {name:'Steinbruch', bonus:'+1 Arbeit, +1 Gold', icon:'🪨', key:'Q'},
+  LUMBER_CAMP: {name:'Holzfäller-Lager', bonus:'+2 Arbeit (Forst)', icon:'🪵', key:'L'},
+  TRADING_POST: {name:'Handelsposten', bonus:'+2 Gold', icon:'🏪', key:'P'},
+  DRAIN_MARSH: {name:'Trockenlegung', bonus:'Wandelt Salzpfanne in Aue um', icon:'🌿', key:'T'},
+  CLEAR_FOREST: {name:'Rodung', bonus:'+6 Arbeit an nächste Stadt, wird Aue', icon:'🪓', key:'C'},
+  REPAIR: {name:'Reparatur', bonus:'Stellt geplünderte Anlage/Straße wieder her', icon:'🔧', key:'X'},
+}
+const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
+let state, head = 0, plan = [], busy = false, auto = false, autoBlocked = false, selected = null
+let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
+let cityMenuTrackingGame = null, previousCityBuilds = {}, observedCityTurn = null
+let pendingCityMenus = [], cityMenuScheduled = false, cityMenuId = null
+let cityMenuWasQueued = false, cityMenuClosingId = null
+let diplomacyTrackingGame = null, seenDiplomacyEvents = new Set()
+let diplomacyChats = new Map(), diplomacySuggestions = new Map()
+let activeDiplomacyCiv = null, activeDiplomacyEvent = null
+let closingDiplomacyEventId = null, diplomacyChatBusy = false, diplomacyEventScheduled = false
+let skippedUnits = new Set(), autoSelectTurnKey = null
+let selectedUnitId = null, pendingAutoAdvanceFrom = null
+let pendingAutoSelect = false, pendingSoftFocus = false
+const ROUTE_STORAGE_KEY = 'antike.unit-routes'
+const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
+const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
 
-const human = () => state.mode === 'human' && state.active === state.player
+const human = () => Boolean(state && state.mode === 'human' && state.active === state.player)
+const shouldAutoKi = () => Boolean(
+  state && !busy && !autoBlocked && state.mode === 'human' && $('autoki')?.checked &&
+  state.active !== state.player && !state.winner && state.n === head
+)
 const viewer = () => state.mode === 'arena' ? state.active : state.player
 const economy = () => state.v.economy || state.v.civs?.[viewer()]
 const atLiveTurn = () => human() && head === state.n && !state.winner
 const options = () => atLiveTurn() ? state.v.options || [] : []
-const profileName = realm => state.profiles[realm]?.name || realm
+const profileName = realm => realm === 'X' ? 'Barbaren' : state.profiles[realm]?.name || realm
+
+function hasOpenModal() {
+  return Boolean(
+    $('modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
+    $('finance-menu')?.open || ($('start-screen') && !$('start-screen').hidden)
+  )
+}
+
+function hasActiveUnitRoute(unitId) {
+  const route = unitRoutes[unitId]
+  return Boolean(route && !route.paused)
+}
+
+function isFreeManualUnit(unitId, unit = state?.v?.units?.[unitId]) {
+  if (!state || !atLiveTurn() || !unit) return false
+  if (unit.c !== state.player) return false
+  if (unit.used) return false
+  if (unit.fortified === true) return false
+  if (skippedUnits.has(unitId)) return false
+  if (hasActiveUnitRoute(unitId)) return false
+  return options().some(action =>
+    action.unit === unitId && action.type !== 'UNFORTIFY'
+  )
+}
+
+function freeManualUnits() {
+  if (!state || !atLiveTurn()) return []
+  return Object.entries(state.v.units || {})
+    .filter(([unitId, unit]) => isFreeManualUnit(unitId, unit))
+    .sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true}))
+}
+
+function pickNextFreeManualUnit(afterUnitId = null) {
+  const free = freeManualUnits()
+  if (!free.length) return null
+  if (!afterUnitId) return free[0]
+  const next = free.find(([id]) => id.localeCompare(afterUnitId, undefined, {numeric: true}) > 0)
+  return next || free[0]
+}
+
+function selectUnitById(unitId, softFocus = true) {
+  const unit = state?.v?.units?.[unitId]
+  if (!unit) return false
+  selected = unit.p
+  selectedUnitId = unitId
+  if (softFocus) pendingSoftFocus = true
+  return true
+}
+
+function skipUnit(unitId) {
+  if (!unitId || !state?.v?.units?.[unitId]) return
+  skippedUnits.add(unitId)
+  pendingAutoAdvanceFrom = unitId
+  write('msg', unitId + ' für diese Runde übersprungen.')
+  render()
+}
+
+function syncAutoUnitSelection() {
+  if (!state) return
+  const turnKey = [state.game, state.round, state.active, head].join(':')
+  const turnChanged = autoSelectTurnKey !== turnKey
+  if (turnChanged) {
+    autoSelectTurnKey = turnKey
+    skippedUnits.clear()
+    selectedUnitId = null
+    pendingAutoAdvanceFrom = null
+    pendingAutoSelect = atLiveTurn()
+  }
+
+  if (!atLiveTurn() || busy) return
+
+  // If a modal is open, keep auto-selection/advance pending until it closes.
+  if (hasOpenModal()) {
+    if (pendingAutoAdvanceFrom) pendingAutoSelect = true
+    return
+  }
+
+  // Case 1: New turn / deferred auto-selection after closing a modal.
+  if (pendingAutoSelect) {
+    pendingAutoSelect = false
+    const afterId = pendingAutoAdvanceFrom
+    pendingAutoAdvanceFrom = null
+    const next = pickNextFreeManualUnit(afterId)
+    if (next) {
+      selectUnitById(next[0], true)
+    } else {
+      selected = null
+      selectedUnitId = null
+    }
+    return
+  }
+
+  // Case 2: Auto-Advance after a unit action, skip, fortify, or route assignment.
+  if (pendingAutoAdvanceFrom) {
+    const finishedId = pendingAutoAdvanceFrom
+    pendingAutoAdvanceFrom = null
+    if (isFreeManualUnit(finishedId)) {
+      // e.g. Bauarbeiter still has its complementary Workshop action this turn
+      selectUnitById(finishedId, true)
+      return
+    }
+    const next = pickNextFreeManualUnit(finishedId)
+    if (next) {
+      selectUnitById(next[0], true)
+    } else {
+      selected = null
+      selectedUnitId = null
+    }
+    return
+  }
+
+  // Keep selectedUnitId synchronized with the currently selected cell.
+  if (selected !== null) {
+    const unitEntry = Object.entries(state.v.units || {}).find(([, u]) =>
+      u.p === selected && u.c === state.player
+    )
+    selectedUnitId = unitEntry ? unitEntry[0] : null
+  } else {
+    selectedUnitId = null
+  }
+}
+
+function flushPendingAutoSelection() {
+  if (!state || !atLiveTurn() || busy || hasOpenModal()) return
+  if (!pendingAutoSelect && !pendingAutoAdvanceFrom) return
+  render()
+}
+
+function routeGrid() {
+  return state.grid || {width: state.v.width || 9, height: state.v.height || state.v.width || 9, layout: 'square'}
+}
+
+function routeCanEnter(unitId, cell) {
+  const unit = state.v.units?.[unitId]
+  if (!unit) return false
+  if (cell === unit.p) return true
+  const terrain = new Map([
+    ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
+    ...(state.v.tiles || []).map(([index, kind]) => [index, kind]),
+  ]).get(cell)
+  if (terrain === 'Meer' || terrain === 'Gebirge') return false
+  for (const [id, other] of Object.entries(state.v.units || {})) {
+    if (id !== unitId && other.p === cell) return false
+  }
+  for (const [id, realm, position] of state.v.visibleEnemies || []) {
+    if (position === cell && !id.startsWith('cities:')) return false
+    if (position === cell && id.startsWith('cities:') && realm !== unit.c) return false
+  }
+  const city = Object.values(state.v.cities || {}).find(item => item.p === cell)
+  return !city || city.c === unit.c
+}
+
+function saveUnitRoutes() {
+  try {
+    localStorage.setItem(ROUTE_STORAGE_KEY, JSON.stringify({game: state?.game, routes: unitRoutes}))
+  } catch (error) {
+    write('msg', 'Einheitenrouten konnten nicht gespeichert werden: ' + error.message)
+  }
+}
+
+function loadUnitRoutes(game, reset = false) {
+  unitRoutes = {}
+  if (!reset) {
+    try {
+      const raw = localStorage.getItem(ROUTE_STORAGE_KEY)
+      const saved = raw ? JSON.parse(raw) : null
+      if (saved?.game === game && saved.routes && typeof saved.routes === 'object') {
+        unitRoutes = Object.fromEntries(Object.entries(saved.routes).filter(([, route]) =>
+          Array.isArray(route.path) && route.path.every(Number.isInteger) &&
+          Number.isInteger(route.target) && route.path.at(-1) === route.target
+        ))
+      }
+    } catch (error) {
+      write('msg', 'Gespeicherte Einheitenrouten konnten nicht gelesen werden: ' + error.message)
+    }
+  }
+  saveUnitRoutes()
+}
+
+function routePathValid(unitId, path) {
+  if (!Array.isArray(path) || path.length < 2) return false
+  const grid = routeGrid()
+  return path[0] === state.v.units?.[unitId]?.p && path.every((cell, index) =>
+    index === 0 || (adjacentCells(grid, path[index - 1]).includes(cell) && routeCanEnter(unitId, cell))
+  )
+}
+
+function reconcileUnitRoutes() {
+  if (!state || !Object.keys(unitRoutes).length) return
+  if (plan.length) {
+    for (const [unitId, route] of Object.entries(unitRoutes)) {
+      const unit = state.v.units?.[unitId]
+      if (unit && Number.isInteger(route.lastPosition) && selected === route.lastPosition) {
+        selected = unit.p
+      }
+      if (unit) route.lastPosition = unit.p
+    }
+    return
+  }
+  let changed = false
+  for (const unitId of Object.keys(unitRoutes).sort()) {
+    const route = unitRoutes[unitId]
+    const unit = state.v.units?.[unitId]
+    if (!unit || unit.c !== state.player) {
+      delete unitRoutes[unitId]
+      changed = true
+      continue
+    }
+    if (unit.p === route.target) {
+      delete unitRoutes[unitId]
+      changed = true
+      continue
+    }
+    if (Number.isInteger(route.lastPosition) && selected === route.lastPosition) selected = unit.p
+    if (route.lastPosition !== unit.p) changed = true
+    route.lastPosition = unit.p
+    const offset = route.path.indexOf(unit.p)
+    const remaining = offset >= 0 ? route.path.slice(offset) : null
+    if (!routePathValid(unitId, remaining)) {
+      const replacement = findPath(routeGrid(), unit.p, route.target, cell => routeCanEnter(unitId, cell))
+      if (!replacement) {
+        delete unitRoutes[unitId]
+        changed = true
+        write('msg', 'Route von ' + unitId + ' abgebrochen: Der Weg ist blockiert.')
+        continue
+      }
+      route.path = replacement
+      changed = true
+    } else if (remaining.length !== route.path.length) {
+      route.path = remaining
+      changed = true
+    }
+  }
+  if (changed) saveUnitRoutes()
+}
+
+function routeOverlays() {
+  return Object.entries(unitRoutes).filter(([unitId]) => state.v.units?.[unitId]).map(([unitId, route]) => ({
+    unitId,
+    cells: route.path.includes(state.v.units?.[unitId]?.p)
+      ? route.path.slice(route.path.indexOf(state.v.units[unitId].p))
+      : route.path,
+    color: colors[state.v.units?.[unitId]?.c || state.player],
+    paused: Boolean(route.paused),
+  }))
+}
+
+function cancelUnitRoute(unitId) {
+  if (!unitRoutes[unitId]) return
+  delete unitRoutes[unitId]
+  saveUnitRoutes()
+  write('msg', 'Route für ' + unitId + ' abgebrochen.')
+  showMap()
+  showOrders()
+  controls()
+}
+
+function resumeUnitRoute(unitId) {
+  const route = unitRoutes[unitId]
+  if (!route) return
+  route.paused = false
+  delete route.pauseReason
+  routeBatchBlocked = false
+  saveUnitRoutes()
+  write('msg', 'Route für ' + unitId + ' wird fortgesetzt.')
+  scheduleUnitRoutes()
+  showMap()
+  showOrders()
+  controls()
+}
+
+function setUnitRoute(unitId, path, invalid = false) {
+  const unit = state.v.units?.[unitId]
+  if (!human() || !atLiveTurn() || !unit || path.length < 2) return false
+  if (invalid) {
+    write('msg', 'Route abgebrochen: Das gezogene Zielfeld ist nicht erreichbar.')
+    return true
+  }
+  const destination = path[path.length - 1]
+  const direct = options().find(action =>
+    action.unit === unitId && (action.type === 'MOVE' || action.type === 'ATTACK') &&
+    resolveTargetCell(action) === destination
+  )
+  if (path.length === 2 && direct) return false
+  const route = routePathValid(unitId, path)
+    ? path
+    : findPath(routeGrid(), unit.p, destination, cell => routeCanEnter(unitId, cell))
+  if (!route) {
+    write('msg', 'Für diese Einheit gibt es keinen freien Weg zum Zielfeld.')
+    return true
+  }
+  unitRoutes[unitId] = {path: route, target: destination, lastPosition: unit.p, paused: false}
+  routeBatchBlocked = false
+  pendingAutoAdvanceFrom = unitId
+  selected = unit.p
+  saveUnitRoutes()
+  write('msg', 'Route nach Feld ' + destination + ' geplant.')
+  render()
+  scheduleUnitRoutes()
+  return true
+}
+
+function extendUnitRoute(unitId, path, destination) {
+  return extendPath(routeGrid(), path, destination, cell => routeCanEnter(unitId, cell))
+}
+
+function routeHasEnemyContact(unitId) {
+  const unit = state.v.units?.[unitId]
+  if (!unit) return false
+  const neighbors = new Set(adjacentCells(routeGrid(), unit.p))
+  return (state.v.visibleEnemies || []).some(([, realm, position]) =>
+    realm !== unit.c && neighbors.has(position) &&
+    (realm === 'X' || (state.v.wars || []).some(pair => pair.includes(unit.c) && pair.includes(realm)))
+  )
+}
+
+function scheduleUnitRoutes() {
+  if (routeDispatchQueued || routeBatchBlocked || busy || !human() || !atLiveTurn() || plan.length >= 8) return
+  routeDispatchQueued = true
+  queueMicrotask(() => {
+    routeDispatchQueued = false
+    dispatchUnitRoutes()
+  })
+}
+
+function dispatchUnitRoutes() {
+  if (routeBatchBlocked || busy || !human() || !atLiveTurn() || plan.length >= 8) return
+  const actions = []
+  const reservedTargets = new Set(plan.filter(action => action.type === 'MOVE').map(action => action.to))
+  let changed = false
+  for (const unitId of Object.keys(unitRoutes).sort()) {
+    if (plan.length + actions.length >= 8) break
+    const route = unitRoutes[unitId]
+    const unit = state.v.units?.[unitId]
+    if (!unit || route.paused) continue
+    if (routeHasEnemyContact(unitId)) {
+      route.paused = true
+      route.pauseReason = 'contact'
+      route.lastPosition = unit.p
+      selected = unit.p
+      write('msg', 'Route pausiert: Feindkontakt bei ' + unitId + '. Einheit manuell steuern oder Route fortsetzen.')
+      changed = true
+      continue
+    }
+    if (unit.used) continue
+    const legalMoves = options().filter(action => action.type === 'MOVE' && action.unit === unitId)
+    if (!legalMoves.length) {
+      delete unitRoutes[unitId]
+      write('msg', 'Route für ' + unitId + ' abgebrochen: Kein legaler nächster Zug.')
+      changed = true
+      continue
+    }
+    const selectedMove = selectPathMove(
+      unitId,
+      route.path,
+      legalMoves,
+      start => findPath(routeGrid(), start, route.target, cell => routeCanEnter(unitId, cell))
+    )
+    if (!selectedMove) {
+      delete unitRoutes[unitId]
+      write('msg', 'Route für ' + unitId + ' abgebrochen: Der Weg ist blockiert.')
+      changed = true
+      continue
+    }
+    if (reservedTargets.has(selectedMove.action.to)) continue
+    route.path = selectedMove.path
+    route.lastPosition = unit.p
+    reservedTargets.add(selectedMove.action.to)
+    actions.push(selectedMove.action)
+    changed = true
+  }
+  if (changed) saveUnitRoutes()
+  if (actions.length) preview([...plan, ...actions], true)
+  else if (changed) render()
+}
 const cost = ([work, gold]) => work + ' Arbeit · ' + gold + ' Gold'
 const yields = values => values.map((value, i) => value + ' ' + ['Nahrung', 'Arbeit', 'Gold', 'Wissen'][i]).join(' · ')
 const prereq = names => names.length ? ' · Voraussetzung ' + names.join(', ') : ''
+const musicTracks = {
+  echoes: 'Ancient Echoes.mp3',
+  peace: 'Peaceful Horizons.mp3',
+  diplomacy: 'Ancient Diplomacy.mp3',
+  war: 'Archaic War.mp3',
+  spiritual: 'spiritual-cinematic-297896.mp3',
+  china: 'Chinese I need background music for antiquity for my civ lik.wav',
+  fantasy: 'fantasy-medieval-ambient-237371.mp3',
+  medieval: 'medieval-background-196571.mp3',
+  tavern: 'medieval-citytavern-ambient-235876.mp3',
+  sword: 'honor-and-sword-main-11222.mp3'
+}
 
 function add(parent, tag, content, className) {
   const element = document.createElement(tag)
@@ -31,6 +473,73 @@ function add(parent, tag, content, className) {
   if (className) element.className = className
   parent.append(element)
   return element
+}
+
+function addBar(parent, value, max, kind = '') {
+  const bar = add(parent, 'div', undefined, ('progress-bar ' + kind).trim())
+  const fill = add(bar, 'span')
+  const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0
+  fill.style.width = pct + '%'
+  return bar
+}
+
+function chooseMusic(trackId, resume = false) {
+  const filename = musicTracks[trackId]
+  if (!filename) return
+  const player = $('music')
+  player.src = '/music/' + encodeURIComponent(filename)
+  player.load()
+  $('music-track').value = trackId
+  localStorage.setItem('antike.music.track', trackId)
+  if (resume) {
+    player.play().catch(() => write('music-status', 'Wiedergabe nicht möglich. Bitte erneut Play drücken.'))
+  } else {
+    write('music-status', 'Ausgewählt. Wiedergabe startet erst nach Klick auf Play.')
+  }
+}
+
+function syncMoodMusic() {
+  const player = $('music')
+  if (!player || player.paused || !$('music-auto')?.checked || !state) return
+  const me = viewer()
+  const atWar = (state.v.wars || []).some(pair => pair.includes(me))
+  const hasOffer = (state.v.offers || []).some(([from, to]) => from === me || to === me)
+  const desired = atWar ? 'war' : hasOffer ? 'diplomacy' : (me === 'C' ? 'china' : 'peace')
+  if ($('music-track').value !== desired) chooseMusic(desired, true)
+}
+
+function setupMusic() {
+  const player = $('music')
+  const selector = $('music-track')
+  const savedTrack = localStorage.getItem('antike.music.track')
+  const trackId = Object.prototype.hasOwnProperty.call(musicTracks, savedTrack) ? savedTrack : 'echoes'
+  const savedVolume = localStorage.getItem('antike.music.volume')
+  if (savedVolume !== null) {
+    const volume = Number(savedVolume)
+    if (Number.isFinite(volume) && volume >= 0 && volume <= 1) player.volume = volume
+  }
+  selector.addEventListener('change', () => {
+    if ($('music-auto')) {
+      $('music-auto').checked = false
+      localStorage.setItem('antike.music.auto', '0')
+    }
+    chooseMusic(selector.value, !player.paused)
+  })
+  if ($('music-auto')) {
+    const savedAuto = localStorage.getItem('antike.music.auto')
+    if (savedAuto !== null) $('music-auto').checked = savedAuto === '1'
+    $('music-auto').addEventListener('change', () => {
+      localStorage.setItem('antike.music.auto', $('music-auto').checked ? '1' : '0')
+      syncMoodMusic()
+    })
+  }
+  player.addEventListener('volumechange', () => {
+    localStorage.setItem('antike.music.volume', String(player.volume))
+  })
+  player.addEventListener('play', () => write('music-status', 'Musik läuft.'))
+  player.addEventListener('pause', () => write('music-status', 'Musik pausiert.'))
+  player.addEventListener('error', () => write('music-status', 'Die ausgewählte Audiodatei konnte nicht geladen werden.'))
+  chooseMusic(trackId)
 }
 
 async function api(url, body) {
@@ -48,30 +557,40 @@ async function api(url, body) {
   return data
 }
 
-async function run(fn) {
+async function run(fn, routeBatch = false) {
   if (busy) return
   busy = true
+  window.MeridianScreens.setBusy(true)
   controls()
   write('msg', 'Zug wird verarbeitet …')
+  if (!$('start-screen').hidden) window.MeridianScreens.setMessage('Partie wird geladen …')
   try {
     await fn()
     write('msg', '')
   } catch (error) {
     auto = false
+    autoBlocked = true
+    if (routeBatch) routeBatchBlocked = true
+    window.sfx?.play('deny')
     write('msg', error.message)
+    if (!$('start-screen').hidden) window.MeridianScreens.setMessage(error.message)
   } finally {
     busy = false
+    window.MeridianScreens.setBusy(false)
     if (state) render()
     else controls()
   }
-  if (auto && !state.winner) setTimeout(() => { if (auto && !busy) step() }, 500)
+  if (auto && state && !state.winner) setTimeout(() => { if (auto && !busy) step() }, 500)
+  else if (shouldAutoKi()) setTimeout(() => { if (shouldAutoKi()) step() }, 350)
 }
 
 function controls() {
-  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto']) {
-    $(id).disabled = busy || auto || !state
+  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu']) {
+    if ($(id)) $(id).disabled = busy || auto || !state
   }
-  $('human').disabled = $('arena').disabled = busy || auto
+  $('human').disabled = $('arena').disabled = $('realm').disabled = busy || auto
+  $('treasury-button').disabled = busy || !state
+  if ($('difficulty')) $('difficulty').disabled = busy || auto
   for (const button of document.querySelectorAll('button[data-action]')) {
     button.disabled = busy || plan.length >= 8 || button.dataset.conflict === 'true'
   }
@@ -84,72 +603,135 @@ function controls() {
   $('undo').disabled ||= !plan.length
   $('undo').hidden = !human()
   $('auto').hidden = state.mode !== 'arena'
+  if ($('autoki-wrap')) $('autoki-wrap').hidden = state.mode !== 'human'
+  const allManualDone = atLiveTurn() && !busy && !auto && freeManualUnits().length === 0
+  $('go').classList.toggle('is-turn-ready', allManualDone)
   write('auto', auto ? 'Pause' : 'Automatik')
   write('go', human() ? 'Zug beenden' : 'KI-Zug')
 }
 
 async function newGame(mode) {
-  state = await api('new?mode=' + mode + '&player=' + $('realm').value + '&seed=' + encodeURIComponent($('seed').value), {})
+  autoBlocked = false
+  const prev = state
+  const difficulty = $('difficulty')?.value || 'emperor'
+  state = await api(
+    'new?mode=' + mode + '&player=' + $('realm').value +
+    '&seed=' + encodeURIComponent($('seed').value) +
+    '&difficulty=' + encodeURIComponent(difficulty),
+    {}
+  )
   localStorage.antike = state.game
+  if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty
+  loadUnitRoutes(state.game, true)
   head = 0
   plan = []
   selected = null
+  window.sfx?.notifyTransition(prev, state)
 }
 
 function start(mode) {
-  run(() => newGame(mode))
+  autoBlocked = false
+  run(async () => {
+    await newGame(mode)
+    window.MeridianScreens.showGame()
+  })
 }
 
 function seek(n) {
+  const target = Math.min(head, Math.max(0, n))
+  if (target < head) autoBlocked = true
   run(async () => {
-    state = await api('frame?game=' + state.game + '&n=' + Math.min(head, Math.max(0, n)))
+    state = await api('frame?game=' + state.game + '&n=' + target)
     plan = []
     selected = null
   })
 }
 
 function step() {
+  autoBlocked = false
+  const wasHuman = human()
+  const prev = state
   run(async () => {
+    if (wasHuman) window.sfx?.play('endTurn')
     state = await api('step?game=' + state.game + '&n=' + head, plan)
     head = state.n
     plan = []
     selected = null
     if (state.winner) auto = false
+    window.sfx?.notifyTransition(prev, state)
   })
 }
 
-function preview(actions) {
+function preview(actions, routeBatch = false) {
+  if (!routeBatch) routeBatchBlocked = false
+  const added = actions.length > plan.length ? actions[actions.length - 1] : null
+  const preView = state?.v
   run(async () => {
     state = await api('step?game=' + state.game + '&n=' + head + '&preview=true', actions)
     plan = actions
-  })
+    if (added) window.sfx?.playForAction(added, preView)
+  }, routeBatch)
 }
 
 function actionButton(parent, action, label) {
   const button = add(parent, 'button', label)
   button.dataset.action = ''
   button.dataset.conflict = String(!!action.other && plan.some(item => item.other === action.other))
-  button.onclick = () => preview([...plan, action])
+  button.onclick = () => {
+    if (action.unit) pendingAutoAdvanceFrom = action.unit
+    preview([...plan, action])
+  }
+}
+
+function undoLastAction() {
+  const action = plan[plan.length - 1]
+  if (action?.type === 'MOVE' && unitRoutes[action.unit]) {
+    unitRoutes[action.unit].paused = true
+    unitRoutes[action.unit].pauseReason = 'undo'
+    saveUnitRoutes()
+    write('msg', 'Route für ' + action.unit + ' nach dem Zurücknehmen pausiert.')
+  }
+  preview(plan.slice(0, -1))
+}
+
+function resolveTargetCell(action, v = state.v) {
+  if (action.type === 'MOVE') return action.to
+  if (action.type === 'FOUND_CITY') return v.units?.[action.unit]?.p
+  if (action.type === 'ATTACK') {
+    const [kind, id] = action.target.split(':')
+    return v[kind]?.[id]?.p ?? v.visibleEnemies?.find(enemy => enemy[0] === action.target)?.[2]
+  }
+  return undefined
 }
 
 function describeAction(action) {
   const unit = state.v.units?.[action.unit]
   const actor = unit ? unit.k + ' ' + action.unit : action.unit
   switch (action.type) {
+    case 'BUILD': return actor + ' errichtet ' + improvements[action.improvement].name
     case 'MOVE': return actor + ' → Feld ' + action.to
     case 'ATTACK': {
       const [kind, id] = action.target.split(':')
-      const position = state.v.cities?.[id]?.p ??
-        state.v.visibleEnemies?.find(enemy => enemy[0] === action.target)?.[2]
-      const target = kind === 'cities' && position != null ? cityName(position) :
-        action.target.replace('cities:', 'Stadt ').replace('units:', 'Einheit ')
-      return actor + ' greift ' + target + ' an'
+      const enemy = state.v.visibleEnemies?.find(entry => entry[0] === action.target)
+      const cityObj = kind === 'cities' ? state.v.cities?.[id] : null
+      const label = kind === 'cities'
+        ? 'Stadt ' + (cityObj?.name || enemy?.[3] || id)
+        : (state.v.units?.[id]?.k || enemy?.[3] || 'Einheit') + ' ' + id
+      return '⚔ ' + actor + ' greift ' + (enemy?.[1] === 'X' ? 'Barbaren · ' : '') + label + ' an'
     }
-    case 'FOUND_CITY': return actor + ' gründet eine Stadt'
+    case 'FOUND_CITY': return '✦ ' + actor + ' gründet eine Stadt'
+    case 'FORTIFY': return actor + ' verschanzt sich in der Stadt'
+    case 'UNFORTIFY': return actor + ' hebt die Verschanzung auf'
     case 'RESEARCH': return action.tech + ' erforschen'
     case 'PRODUCE': {
-      const city = state.v.cities?.[action.city]
-      return action.item + ' in ' + (city ? cityName(city.p) : 'Stadt ' + action.city) + ' beginnen'
+      const town = state.v.cities?.[action.city]
+      return action.item + ' in ' + (town?.name ? town.name + ' (#' + action.city + ')' : 'Stadt ' + action.city) + ' beginnen'
+    }
+    case 'ECONOMY_POLICY':
+      return 'Wirtschaftspolitik: ' + (economyPolicyDetails[action.policy]?.[0] || action.policy)
+    case 'RUSH_BUY': {
+      const town = state.v.cities?.[action.city]
+      return 'Bauauftrag in ' + (town?.name || 'Stadt ' + action.city) + ' beschleunigen'
     }
     case 'DIPLOMACY': return diplomacy[action.mode] + ' · ' + profileName(action.other)
     case 'END_TURN': return 'Zug beenden'
@@ -157,56 +739,437 @@ function describeAction(action) {
   }
 }
 
-function cityName(position) {
-  const width = state.grid?.width || state.v.width || 9
-  const layout = state.grid?.layout === 'odd-r' ? 'hex' : 'square'
-  const capital = cityRegions.find(region => region[layout] === position)
-  if (capital) return capital.capital
-
-  // The town name depends on its founding site, so ownership and visibility never change it.
-  const distance = region => {
-    const anchor = region[layout]
-    return Math.hypot(position % width - anchor % width, Math.floor(position / width) - Math.floor(anchor / width))
-  }
-  const region = cityRegions.reduce((nearest, candidate) => distance(candidate) < distance(nearest) ? candidate : nearest)
-  return region.names[position % region.names.length] + ' · ' + position
+function cityName(city) {
+  const title = city.name ? city.name + ' (Feld ' + city.p + ')' : 'Stadt ' + city.p
+  return profileName(city.c) + ' · ' + title
 }
 
-function cityGrowth(population) {
-  if (population == null) return undefined
-  if (population >= 6) return 3
-  return population >= 3 ? 2 : 1
-}
-
-function cityGrowthLabel(population) {
-  const growth = cityGrowth(population)
-  return ['Siedlung', 'Stadt', 'Metropole'][growth - 1]
+function productionRequirement(city) {
+  if (!city.build) return 0
+  if (city.buildCost) return city.buildCost
+  const requirement = state.wonders?.[city.build] ||
+    state.buildings?.[city.build] ||
+    state.catalogs?.[city.c]?.units[city.build] ||
+    (city.c === viewer() ? state.units?.[city.build] : undefined)
+  return requirement ? requirement[0] : 0
 }
 
 function productionText(city) {
   if (!city.build) return 'Produktion frei'
-  const requirement = state.buildings?.[city.build] ||
-    state.catalogs?.[city.c]?.units[city.build] ||
-    (city.c === viewer() ? state.units?.[city.build] : undefined)
-  const target = requirement ? ' / ' + requirement[0] : ''
-  return city.build + ' · ' + city.work + target + ' Arbeit'
+  const target = productionRequirement(city)
+  return city.build + ' · ' + city.work + (target ? ' / ' + target : '') + ' Arbeit'
+}
+
+function cityBuildSnapshot() {
+  return Object.fromEntries(Object.entries(state.v.cities || {}).map(([id, city]) => [id, city.build || null]))
+}
+
+function saveCityMenuTracking() {
+  if (!cityMenuTrackingGame) return
+  try {
+    localStorage.setItem(CITY_MENU_STORAGE_KEY, JSON.stringify({
+      game: cityMenuTrackingGame,
+      turn: observedCityTurn,
+      builds: previousCityBuilds,
+      pending: pendingCityMenus,
+    }))
+  } catch (error) {
+    write('msg', 'Stadtmenü-Warteschlange konnte nicht gespeichert werden: ' + error.message)
+  }
+}
+
+function initializeCityMenuTracking(currentBuilds) {
+  cityMenuTrackingGame = state.game
+  let saved = null
+  try {
+    const raw = localStorage.getItem(CITY_MENU_STORAGE_KEY)
+    saved = raw ? JSON.parse(raw) : null
+  } catch (error) {
+    write('msg', 'Gespeicherte Stadtmenüs konnten nicht gelesen werden: ' + error.message)
+  }
+  if (saved?.game === state.game && Number.isInteger(saved.turn) &&
+      saved.builds && typeof saved.builds === 'object' && Array.isArray(saved.pending)) {
+    pendingCityMenus = saved.pending.filter(id =>
+      typeof id === 'string' && Object.prototype.hasOwnProperty.call(state.v.cities || {}, id)
+    )
+    previousCityBuilds = saved.builds
+    observedCityTurn = saved.turn
+    if (state.n > observedCityTurn) {
+      pendingCityMenus = enqueuePendingCityMenus(
+        pendingCityMenus,
+        completedCityProductions(previousCityBuilds, currentBuilds)
+      )
+    }
+  } else {
+    pendingCityMenus = []
+    observedCityTurn = state.n
+  }
+  previousCityBuilds = currentBuilds
+  observedCityTurn = state.n
+  saveCityMenuTracking()
+}
+
+function observeCityProduction() {
+  if (!state || state.n < head) return
+  const currentBuilds = cityBuildSnapshot()
+  if (cityMenuTrackingGame !== state.game) {
+    initializeCityMenuTracking(currentBuilds)
+    return
+  }
+  if (state.n > observedCityTurn) {
+    pendingCityMenus = enqueuePendingCityMenus(
+      pendingCityMenus,
+      completedCityProductions(previousCityBuilds, currentBuilds)
+    )
+  }
+  previousCityBuilds = currentBuilds
+  observedCityTurn = state.n
+  saveCityMenuTracking()
+}
+
+function anotherDialogIsOpen() {
+  return [...document.querySelectorAll('dialog[open]')].some(dialog => dialog.id !== 'city-menu')
+}
+
+function renderCityProductionOptions(cityId, city) {
+  const list = $('city-menu-options')
+  list.replaceChildren()
+  const faction = state.v.civs?.[city.c] ||
+    (city.c === state.player ? state.v.economy : undefined)
+  const techs = faction?.tech || []
+  const gold = faction?.gold || 0
+  const wondersBuilt = state.v.wondersBuilt || state.wondersBuilt || {}
+  const unitCatalog = state.catalogs?.[city.c]?.units || {}
+  const specialBuilding = state.special?.[city.c]?.building
+  const specialUnits = new Set(state.special?.[city.c]?.units || [state.special?.[city.c]?.unit].filter(Boolean))
+  const unitEntries = Object.entries(unitCatalog).map(([item, definition]) => ({
+    item,
+    definition,
+    requiredTech: definition[4],
+    kind: specialUnits.has(item) ? 'Sondereinheit' : 'Einheit',
+    icon: window.MeridianScreens?.unitIcon(item) || '⚔',
+    effect: state.unitEffects?.[item] || (definition[2] + ' Schaden · Reichweite ' + definition[3]),
+  }))
+  const basicBuildings = Object.entries(state.basicBuildings || {})
+  const buildingEntries = [
+    ...basicBuildings.map(([item, definition]) => ({
+      item, definition, requiredTech: definition[2], kind: 'Gebäude',
+      icon: window.MeridianScreens?.buildingIcon(item) || '🏛',
+      effect: state.buildingEffects?.[item] || '',
+    })),
+    ...(specialBuilding && state.buildings?.[specialBuilding] ? [{
+      item: specialBuilding, definition: state.buildings[specialBuilding],
+      requiredTech: state.buildings[specialBuilding][2], kind: 'Sondergebäude',
+      icon: window.MeridianScreens?.buildingIcon(specialBuilding) || '🏛',
+      effect: state.buildingEffects?.[specialBuilding] || state.special?.[city.c]?.effect || '',
+    }] : []),
+  ]
+  const wonderEntries = Object.entries(state.wonders || {}).map(([item, definition]) => ({
+    item, definition, requiredTech: definition[2], kind: 'Weltwunder',
+    icon: window.MeridianScreens?.wonderIcon(item) || '✦',
+    effect: state.wonderEffects?.[item] || '',
+  }))
+
+  const groups = [
+    ['Einheiten', unitEntries],
+    ['Gebäude', buildingEntries],
+    ['Weltwunder', wonderEntries],
+  ]
+
+  for (const [groupTitle, entries] of groups) {
+    if (!entries.length) continue
+    add(list, 'h4', groupTitle, 'city-menu-group-title')
+    for (const entry of entries) {
+      const row = add(list, 'article', undefined, 'city-menu-build')
+      const detail = add(row, 'div', undefined, 'city-menu-build-detail')
+      add(detail, 'strong', entry.icon + ' ' + entry.item)
+      add(detail, 'span', entry.kind + ' · ' + entry.definition[0] + ' Arbeit · ' +
+        entry.definition[1] + ' Gold' + (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
+      if (entry.effect) add(detail, 'small', entry.effect, 'city-menu-build-effect')
+      const reasons = []
+      if ((entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude') && city.buildings?.includes(entry.item)) {
+        reasons.push('Bereits errichtet')
+      }
+      if (entry.kind === 'Weltwunder' && wondersBuilt[entry.item]) {
+        const owner = wondersBuilt[entry.item].civ
+        reasons.push('Bereits errichtet von ' + profileName(owner))
+      }
+      if (city.build) reasons.push('Aktiver Auftrag: ' + city.build)
+      if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
+        reasons.push('Benötigt ' + entry.requiredTech)
+      }
+      if (entry.definition[1] > gold) reasons.push('Zu wenig Gold (' + gold + '/' + entry.definition[1] + ')')
+      if (!atLiveTurn()) reasons.push('Nicht dein aktiver Zug')
+      if (plan.length >= 8) reasons.push('Zugplan voll')
+      const action = options().find(item =>
+        item.type === 'PRODUCE' && item.city === cityId && item.item === entry.item
+      )
+      if (!reasons.length && !action) reasons.push('Derzeit nicht verfügbar')
+
+      if (action && !reasons.length) {
+        const button = add(row, 'button', 'Bauen')
+        button.dataset.action = ''
+        button.onclick = () => {
+          const currentAction = options().find(item =>
+            item.type === 'PRODUCE' && item.city === cityId && item.item === entry.item
+          )
+          if (!currentAction || busy || !atLiveTurn()) {
+            write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
+            renderCityMenu(cityId)
+            return
+          }
+          preview([...plan, currentAction])
+          dismissCityMenu()
+        }
+      } else {
+        add(row, 'span', reasons.join(' · '), 'city-menu-build-status')
+      }
+    }
+  }
+}
+
+function renderCityMenu(cityId) {
+  const city = state.v.cities?.[cityId]
+  if (!city || city.c !== viewer()) return false
+  const maxHp = city.maxHp || cityMaxHp(city.c)
+  const income = city.income || [0, 0, 0, 0]
+  const foodTarget = city.pop * 12
+  const growthTurns = income[0] > 0
+    ? Math.ceil(Math.max(0, foodTarget - city.food) / income[0])
+    : null
+  const productionCostValue = productionRequirement(city)
+  const workPerTurn = Math.max(0, income[1] || 0)
+  const remainingWork = Math.max(0, productionCostValue - (city.work || 0))
+  const productionTurns = workPerTurn > 0 ? Math.ceil(remainingWork / workPerTurn) : null
+
+  $('city-menu-title').textContent = cityName(city)
+  $('city-menu-meta').textContent =
+    'Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP'
+
+  const yields = $('city-menu-yields')
+  yields.replaceChildren()
+  const foodStat = add(yields, 'div', undefined, 'city-menu-stat')
+  add(foodStat, 'span', 'Nahrung', 'city-menu-stat-label')
+  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · +' + (income[0] || 0) + '/R')
+  add(foodStat, 'small', growthTurns === null ? 'Wachstum wartet auf Nahrung' :
+    'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
+  for (const [label, value] of [['Arbeit', income[1]], ['Gold', income[2]], ['Wissen', income[3]]]) {
+    const stat = add(yields, 'div', undefined, 'city-menu-stat')
+    add(stat, 'span', label, 'city-menu-stat-label')
+    add(stat, 'strong', '+' + (value || 0) + '/R')
+  }
+
+  const active = $('city-menu-active')
+  active.replaceChildren()
+  if (city.build) {
+    add(active, 'strong', city.build + ' · ' + (city.work || 0) + ' / ' +
+      productionCostValue + ' Arbeit')
+    addBar(active, city.work || 0, productionCostValue, 'progress-work')
+    add(active, 'span',
+      productionTurns === null ? '∞ – keine Produktion pro Runde' :
+        productionTurns === 0 ? 'Diese Runde fertig' :
+          productionTurns + (productionTurns === 1 ? ' Runde verbleibend' : ' Runden verbleibend'),
+      'city-menu-production-turns')
+  } else {
+    add(active, 'strong', 'Produktion frei')
+    if (cityMenuWasQueued && cityMenuId === cityId) {
+      add(active, 'span', 'Der letzte Auftrag wurde fertiggestellt.', 'city-menu-production-turns')
+    }
+  }
+  renderCityProductionOptions(cityId, city)
+
+  const buildings = $('city-menu-buildings')
+  buildings.replaceChildren()
+  if (city.buildings?.length) {
+    for (const building of city.buildings) {
+      const icon = window.MeridianScreens?.buildingIcon(building) || '🏛'
+      add(buildings, 'li', icon + ' ' + building)
+    }
+  } else {
+    add(buildings, 'li', 'Keine Gebäude')
+  }
+  if (city.wonders?.length) {
+    for (const wonder of city.wonders) {
+      const icon = window.MeridianScreens?.wonderIcon(wonder) || '✦'
+      add(buildings, 'li', icon + ' ' + wonder + ' (Weltwunder)')
+    }
+  }
+
+  const garrison = $('city-menu-garrison')
+  garrison.replaceChildren()
+  const units = Object.entries(state.v.units || {}).filter(([, unit]) =>
+    unit.p === city.p && unit.c === city.c
+  )
+  if (!units.length) {
+    add(garrison, 'p', 'Keine eigene Einheit in der Stadt.', 'muted')
+  } else {
+    for (const [unitId, unit] of units) {
+      add(garrison, 'p', unit.k + ' ' + unitId + ' · ' + unit.hp + '/' +
+        (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · verschanzt' : ''))
+    }
+  }
+  return true
+}
+
+function openCityMenu(cityId, fromQueue = false) {
+  const city = state?.v.cities?.[cityId]
+  const dialog = $('city-menu')
+  if (!city || city.c !== viewer() || anotherDialogIsOpen()) return false
+  if (dialog.open) return cityMenuId === cityId
+  const wasPending = pendingCityMenus.includes(cityId)
+  if (!fromQueue && wasPending) {
+    pendingCityMenus = pendingCityMenus.filter(id => id !== cityId)
+  }
+  cityMenuId = cityId
+  cityMenuWasQueued = fromQueue || wasPending
+  selected = city.p
+  showMap(true)
+  showOrders()
+  controls()
+  if (!renderCityMenu(cityId)) return false
+  dialog.showModal()
+  $('city-menu-close').focus()
+  saveCityMenuTracking()
+  return true
+}
+
+function dismissCityMenu() {
+  if (!cityMenuId) return
+  const closingId = cityMenuId
+  if (cityMenuWasQueued) {
+    pendingCityMenus = pendingCityMenus.filter(id => id !== closingId)
+  }
+  cityMenuClosingId = closingId
+  cityMenuId = null
+  cityMenuWasQueued = false
+  saveCityMenuTracking()
+  if ($('city-menu').open) $('city-menu').close()
+  else scheduleNextCityMenu()
+}
+
+function openNextCityMenu() {
+  if (!pendingCityMenus.length || busy || !atLiveTurn() ||
+      $('city-menu').open || anotherDialogIsOpen()) return
+  while (pendingCityMenus.length) {
+    const cityId = pendingCityMenus[0]
+    if (!state.v.cities?.[cityId]) {
+      pendingCityMenus = pendingCityMenus.slice(1)
+      saveCityMenuTracking()
+      continue
+    }
+    openCityMenu(cityId, true)
+    return
+  }
+}
+
+function scheduleNextCityMenu() {
+  if (cityMenuScheduled) return
+  cityMenuScheduled = true
+  queueMicrotask(() => {
+    cityMenuScheduled = false
+    openNextCityMenu()
+  })
 }
 
 function showMap(focus = false) {
   const {v} = state
   const grid = state.grid || {width: v.width || 9, height: v.width || 9, layout: 'square'}
   const tiles = v.tiles || []
+  const exploredTiles = v.exploredTiles || []
+  const canCommand = atLiveTurn() && plan.length < 8
+  const validOpts = canCommand
+    ? options().filter(a => a.type !== 'END_TURN' && !(a.other && plan.some(item => item.other === a.other)))
+    : []
+  const readyCells = []
+  const focusCells = []
+  const draggableCells = new Set()
+  const draggableUnits = new Map()
+  for (const action of validOpts) {
+    const unit = action.unit && v.units?.[action.unit]
+    if (unit) {
+      readyCells.push(unit.p)
+      if (!unit.fortified && action.type !== 'UNFORTIFY') focusCells.push(unit.p)
+    }
+    if (action.unit && ['MOVE', 'ATTACK', 'FOUND_CITY'].includes(action.type) && v.units?.[action.unit]) {
+      draggableCells.add(v.units[action.unit].p)
+      draggableUnits.set(v.units[action.unit].p, {
+        cell: v.units[action.unit].p,
+        id: action.unit,
+        c: v.units[action.unit].c,
+      })
+    } else if (action.type === 'PRODUCE') {
+      readyCells.push(Number(action.city))
+      focusCells.push(Number(action.city))
+    }
+  }
+  const directTargets = new Map()
+  const atlasTargets = []
+  if (canCommand && selected !== null) {
+    for (const action of validOpts) {
+      if (!action.unit || v.units?.[action.unit]?.p !== selected) continue
+      const targetCell = resolveTargetCell(action, v)
+      if (targetCell === undefined) continue
+      if (action.type === 'MOVE' || action.type === 'ATTACK') {
+        const entry = {
+          cell: targetCell,
+          kind: action.type === 'MOVE' ? 'move' : 'attack',
+          action,
+          label: describeAction(action)
+        }
+        directTargets.set(targetCell, entry)
+        atlasTargets.push(entry)
+      } else if (action.type === 'FOUND_CITY') {
+        atlasTargets.push({cell: selected, kind: 'found', action, label: describeAction(action)})
+      }
+    }
+  }
   const pieces = [
-    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id})),
+    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unitMaxHp(unit.k)})),
     ...Object.entries(v.cities || {}).map(([id, city]) => ({
-      ...city, id: 'cities:' + id, k: 'Stadt', name: cityName(city.p), growth: cityGrowth(city.pop)
+      ...city, buildCost: productionRequirement(city), id: 'cities:' + id, k: 'Stadt', maxHp: city.maxHp || cityMaxHp(city.c)
     })),
-    ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => ({id, c, p, k: k || 'Stadt', hp, name: k ? undefined : cityName(p)}))
+    ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => {
+      const isCity = id.startsWith('cities:')
+      return {
+        id, c, p,
+        k: isCity ? 'Stadt' : (k || 'Einheit'),
+        name: isCity ? k : undefined,
+        hp,
+        maxHp: isCity ? cityMaxHp(c) : unitMaxHp(k)
+      }
+    })
   ]
-  window.atlas.draw($('map'), {
-    grid, tiles, pieces, selected, colors, game: state.game, focus,
-    onSelect(index) {
-      selected = index
+  drawWorld($('map'), {
+    grid, tiles, exploredTiles, pieces, selected, colors, game: state.game, focus,
+    turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
+    improvements: v.improvements || {}, improvementTypes: improvements,
+    wars: v.wars || [], tradeCooldowns: v.tradeCooldowns || {},
+    targets: atlasTargets, readyCells, focusCells, draggableCells: [...draggableCells],
+    draggableUnits: [...draggableUnits.values()],
+    routes: routeOverlays(),
+    extendRoute: (unitId, path, destination) => extendUnitRoute(unitId, path, destination),
+    onRouteComplete: (unitId, path) => setUnitRoute(unitId, path),
+    onSelect(index, activate = false, forceSelect = false) {
+      const direct = directTargets.get(index)
+      if (activate && direct && !busy && plan.length < 8) {
+        pendingAutoAdvanceFrom = direct.action.unit
+        selected = direct.action.type === 'MOVE' && v.units[direct.action.unit].k === 'Bauarbeiter' ? index : null
+        preview([...plan, direct.action])
+        return
+      }
+      const ownCity = Object.entries(v.cities || {}).find(([, city]) =>
+        city.p === index && city.c === viewer()
+      )
+      if (activate && ownCity) {
+        selected = index
+        openCityMenu(ownCity[0])
+        return
+      }
+      selected = forceSelect ? index : (selected === index ? null : index)
+      const chosen = selected !== null
+        ? Object.entries(v.units || {}).find(([, u]) => u.p === selected && u.c === state.player)
+        : null
+      selectedUnitId = chosen ? chosen[0] : null
       showMap()
       showOrders()
       controls()
@@ -215,21 +1178,103 @@ function showMap(focus = false) {
   const info = $('info')
   info.replaceChildren()
   if (selected === null) {
-    add(info, 'p', 'Wähle ein Feld für Erträge und Besatzung. Die Reichsfarben markieren die Grenzen.')
+    add(info, 'p', canCommand
+      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Leertaste wählt, F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, Enter Zug beenden.'
+      : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
   const tile = tiles.find(entry => entry[0] === selected)
-  add(info, 'strong', 'Feld ' + selected + ' · ' + (tile?.[1] || 'Unbekannt'))
-  const tileYields = state.yields[tile?.[1]]
+  const remembered = !tile ? exploredTiles.find(entry => entry[0] === selected) : null
+  const terrain = tile?.[1] || remembered?.[1]
+  add(info, 'strong', 'Feld ' + selected + ' · ' + (tile ? terrain : remembered ? terrain + ' (erkundet, außer Sicht)' : 'Unbekannt'))
+  const current = tile && v.improvements?.[selected]
+  if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
+  const tileYields = v.tileYields?.[selected] || state.yields[terrain]
   if (tileYields) add(info, 'p', yields(tileYields))
+  if (terrain === 'Hügel') add(info,'p','Erzreiches Hügelland · Bergbau bringt Gold, der Boden liefert keine Nahrung.')
   for (const piece of pieces.filter(item => item.p === selected)) {
-    const description = (piece.name || piece.k) + ' · ' + profileName(piece.c)
-    add(info, 'p', description + ' · ' + piece.hp + ' LP')
+    const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
+    const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP' +
+      (piece.fortified ? ' · verschanzt' : '')
+    const sprite = window.MeridianScreens?.unitSprite(piece.k, piece.c)
+    if (sprite) {
+      const token = add(info, 'div', undefined, 'unit-token')
+      token.classList.toggle('is-selected', piece.c === viewer())
+      token.classList.toggle('is-used', Boolean(piece.used))
+      token.classList.toggle('is-fortified', Boolean(piece.fortified))
+      token.setAttribute('aria-label', unitDescription)
+      const image = add(token, 'img', undefined, 'unit-sprite')
+      image.src = sprite
+      image.alt = piece.k
+      const badge = add(token, 'span', piece.c, 'civ-badge')
+      badge.setAttribute('aria-label', profileName(piece.c))
+      badge.style.setProperty('--civ-color', colors[piece.c] || '#aaa')
+      add(token, 'span', unitDescription, 'unit-label')
+      if (piece.fortified) {
+        const marker = add(token, 'span', 'V', 'fortified-mark')
+        marker.title = 'Verschanzte Garnison'
+      }
+    } else {
+      add(info, 'p', unitDescription)
+    }
+    if (piece.id?.startsWith('units:')) {
+      const unitId = piece.id.slice('units:'.length)
+      const fortification = validOpts.find(action =>
+        action.unit === unitId && ['FORTIFY', 'UNFORTIFY'].includes(action.type)
+      )
+      const canSkip = isFreeManualUnit(unitId)
+      if (fortification || canSkip) {
+        const row = add(info, 'div', undefined, 'action-row')
+        if (fortification) {
+          actionButton(row, fortification,
+            fortification.type === 'FORTIFY' ? 'Verschanzen' : 'Verschanzung aufheben')
+        }
+        if (canSkip) {
+          const skipBtn = add(row, 'button', 'Überspringen')
+          skipBtn.type = 'button'
+          skipBtn.onclick = () => skipUnit(unitId)
+        }
+      }
+    }
     if (piece.k === 'Stadt' && 'build' in piece) {
-      if (piece.growth) add(info, 'p', cityGrowthLabel(piece.pop) + ' · ' + piece.pop + ' Bevölkerung')
       add(info, 'p', productionText(piece))
       add(info, 'p', 'Gebäude · ' + (piece.buildings?.join(', ') || 'Keine'))
     }
+    if (piece.id?.startsWith('units:')) {
+      const unitId = piece.id.slice('units:'.length)
+      const route = unitRoutes[unitId]
+      if (route) {
+        const pathOffset = route.path.indexOf(piece.p)
+        const remaining = Math.max(0, route.path.length - Math.max(0, pathOffset) - 1)
+        const destinationPending = piece.p === route.target && plan.length > 0
+        const pauseLabel = route.pauseReason === 'contact' ? 'pausiert bei Feindkontakt' :
+          route.paused ? 'pausiert' : ''
+        const status = add(info, 'div', undefined, 'unit-route')
+        add(status, 'span', 'Route nach Feld ' + route.target + ' · ' + remaining + ' Felder verbleibend' +
+          (destinationPending ? ' · Ziel im Zugentwurf' : route.paused ? '' : ' · nächster Schritt wird automatisch vorgemerkt') +
+          (pauseLabel ? ' · ' + pauseLabel : ''))
+        const controlsRow = add(status, 'div', undefined, 'action-row')
+        if (route.paused) {
+          const resume = add(controlsRow, 'button', 'Route fortsetzen')
+          resume.onclick = () => resumeUnitRoute(unitId)
+        }
+        const cancel = add(controlsRow, 'button', 'Route abbrechen')
+        cancel.onclick = () => cancelUnitRoute(unitId)
+      }
+    }
+  }
+  const builds = validOpts.filter(a => a.type === 'BUILD' && v.units[a.unit]?.p === selected)
+  if (builds.length) {
+    const row = add(info, 'div', undefined, 'action-row')
+    add(row, 'strong', current ? improvements[current.kind].name + ' ersetzen' : 'Gelände ausbauen')
+    for (const action of builds) {
+      const imp = improvements[action.improvement]
+      const keyBadge = imp.key ? ' [' + imp.key + ']' : ''
+      actionButton(row, action, imp.icon + ' ' + imp.name + keyBadge + ' · ' + imp.bonus)
+    }
+  }
+  if (directTargets.size) {
+    add(info, 'p', 'Grün = Bewegen, Rot = Angriff. Ziel anklicken oder über Felder ziehen, um eine Route zu planen; Escape bricht ab.')
   }
 }
 
@@ -265,6 +1310,7 @@ function showSpecial() {
   add(researchCard, 'p', 'Schaltet ' + unit + ' und ' + building + ' frei.', 'muted')
   if (researched || researching) {
     add(researchCard, 'p', researched ? 'Erforscht' : 'In Forschung · ' + economy().science + ' / ' + knowledge + ' Wissen')
+    if (researching) addBar(researchCard, economy().science, knowledge, 'progress-sci')
   }
   const action = options().find(item => item.type === 'RESEARCH' && item.tech === tech)
   if (action) actionButton(add(researchCard, 'div', undefined, 'action-row'), action, tech + ' erforschen')
@@ -295,9 +1341,10 @@ function showCities() {
   for (const [id, city] of cities) {
     const card = add(section, 'article', undefined, 'city')
     const heading = add(card, 'div', undefined, 'row')
-    add(heading, 'strong', cityName(city.p))
+    const cityButton = add(heading, 'button', cityName(city), 'city-menu-trigger')
+    cityButton.onclick = () => openCityMenu(id)
     const location = add(heading, 'button', 'Auf Karte', 'location')
-    location.setAttribute('aria-label', cityName(city.p) + ' auf Karte')
+    location.setAttribute('aria-label', cityName(city) + ' auf Karte')
     location.onclick = () => {
       selected = city.p
       showMap(true)
@@ -305,18 +1352,25 @@ function showCities() {
       showOrders()
       controls()
     }
-    const details = add(card, 'p', undefined, 'muted')
-    add(details, 'span', cityGrowthLabel(city.pop), 'city-growth')
-    details.append(' · ' + city.pop + ' Bevölkerung · ' + city.hp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''))
-    add(card, 'p', productionText(city))
+    const maxHp = city.maxHp || cityMaxHp(city.c)
+    add(card, 'p', city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''), 'muted')
+    if (city.hp < maxHp) addBar(card, city.hp, maxHp, 'progress-hp')
+    const foodTarget = 12 * city.pop
+    add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' + (city.income ? ' (+' + city.income[0] + '/R)' : ''), 'muted')
+    addBar(card, city.food, foodTarget, 'progress-food')
+    add(card, 'p', productionText(city) + (city.income ? ' (+' + city.income[1] + '/R)' : ''))
+    if (city.build) addBar(card, city.work, productionRequirement(city), 'progress-work')
     add(card, 'p', 'Gebäude: ' + (city.buildings?.join(', ') || 'Keine'))
+    if (city.wonders?.length) {
+      add(card, 'p', 'Weltwunder: ' + city.wonders.join(', '), 'muted')
+    }
     if (!atLiveTurn() || city.build) continue
     const actions = production.filter(action => action.city === id)
     if (actions.length) {
       const row = add(card, 'div', undefined, 'action-row')
       for (const action of actions) {
         const name = action.item
-        const catalog = state.units[name] || state.buildings?.[name]
+        const catalog = state.units[name] || state.buildings?.[name] || state.wonders?.[name]
         actionButton(row, action, (name === building ? 'Bauen: ' : '') + name + ' · ' + cost(catalog))
       }
     }
@@ -331,12 +1385,10 @@ function showOrders() {
   section.replaceChildren()
   const special = state.special?.[viewer()]
   const research = options().filter(action => action.type === 'RESEARCH' && action.tech !== special?.tech)
-  const allOrders = options().filter(action => ['MOVE', 'ATTACK', 'FOUND_CITY'].includes(action.type))
+  const allOrders = options().filter(action => ['MOVE', 'ATTACK', 'FOUND_CITY', 'BUILD'].includes(action.type))
   const orders = selected === null ? allOrders : allOrders.filter(action => {
     const unit = state.v.units?.[action.unit]
-    const target = action.target && action.target.split(':')
-    const defender = target && (state.v[target[0]]?.[target[1]]?.p ??
-      state.v.visibleEnemies?.find(enemy => enemy[0] === action.target)?.[2])
+    const defender = action.target ? resolveTargetCell(action) : undefined
     return unit?.p === selected || action.to === selected || defender === selected
   })
   if (research.length) {
@@ -360,6 +1412,446 @@ function showOrders() {
   }
 }
 
+function diplomacyKey(left, right) {
+  return [left, right].sort().join('|')
+}
+
+function diplomacyRecord(other) {
+  return state.v.diplomacy?.[diplomacyKey(viewer(), other)]
+}
+
+function diplomacyStatus(other) {
+  if (state.v.wars?.some(pair => pair.includes(viewer()) && pair.includes(other))) return 'WAR'
+  if (!diplomacyRecord(other)?.met && !state.v.neighbors?.includes(other)) return 'UNKNOWN'
+  return diplomacyRecord(other)?.status || (state.v.neighbors?.includes(other) ? 'PEACE' : 'UNKNOWN')
+}
+
+function diplomacyStatusLabel(status) {
+  return ({PEACE: 'Frieden', WAR: 'Krieg', TRUCE: 'Waffenstillstand', UNKNOWN: 'Kein Kontakt'})[status] || status
+}
+
+function loadDiplomacySession(game) {
+  if (diplomacyTrackingGame === game) return
+  diplomacyTrackingGame = game
+  diplomacyChats = new Map()
+  diplomacySuggestions = new Map()
+  seenDiplomacyEvents = new Set()
+  try {
+    const saved = JSON.parse(localStorage.getItem(DIPLOMACY_SEEN_STORAGE_KEY) || 'null')
+    if (saved?.game === game && Array.isArray(saved.seen)) {
+      seenDiplomacyEvents = new Set(saved.seen.map(String))
+    }
+  } catch (error) {
+    write('msg', 'Gelesene Diplomatieereignisse konnten nicht geladen werden: ' + error.message)
+  }
+}
+
+function saveSeenDiplomacyEvents() {
+  try {
+    localStorage.setItem(DIPLOMACY_SEEN_STORAGE_KEY, JSON.stringify({
+      game: diplomacyTrackingGame,
+      seen: [...seenDiplomacyEvents],
+    }))
+  } catch (error) {
+    write('msg', 'Diplomatieereignisse konnten nicht gespeichert werden: ' + error.message)
+  }
+}
+
+function diplomacyGreeting(other) {
+  if (!diplomacyRecord(other)?.met && !state.v.neighbors?.includes(other)) {
+    return 'Noch kein diplomatischer Kontakt. Das Gespräch beginnt nach dem Erstkontakt.'
+  }
+  const status = diplomacyStatusLabel(diplomacyStatus(other))
+  return 'Gesandte aus ' + profileName(viewer()) + ' sind empfangen. Unser Verhältnis: ' + status + '.'
+}
+
+function diplomacyMessages(other) {
+  if (!diplomacyChats.has(other)) diplomacyChats.set(other, [
+    {role: 'assistant', content: diplomacyGreeting(other)},
+  ])
+  return diplomacyChats.get(other)
+}
+
+function diplomacyEventLabel(event) {
+  if (event.type === 'FIRST_CONTACT') return 'Erstkontakt mit ' + profileName(event.other_civ) + '.'
+  const request = event.request
+  const label = request === 'PEACE' ? 'Friedensangebot' :
+    request === 'TRADE' ? 'Handelsangebot' :
+      request === 'DECLARE_WAR' ? 'Kriegserklärung' : 'Diplomatieanfrage'
+  return profileName(event.other_civ) + ': ' + label + '.'
+}
+
+function renderDiplomacyChat(other) {
+  const log = $('diplomacy-chat-log')
+  log.replaceChildren()
+  for (const message of diplomacyMessages(other)) {
+    const bubble = add(log, 'div', undefined, 'diplomacy-message ' + message.role)
+    add(bubble, 'p', message.content)
+    if (message.proposal) {
+      const box = add(bubble, 'div', undefined, 'diplomacy-proposal')
+      if (message.proposal.text) add(box, 'span', message.proposal.text, 'diplomacy-proposal-text')
+      if (message.proposal.status === 'pending') {
+        const actions = add(box, 'div', undefined, 'diplomacy-proposal-actions')
+        const acceptBtn = add(actions, 'button', 'Annehmen', 'diplomacy-accept')
+        acceptBtn.type = 'button'
+        acceptBtn.disabled = diplomacyChatBusy || busy || state.mode !== 'human'
+        acceptBtn.onclick = () => respondToDiplomacyProposal(other, message, true)
+        const declineBtn = add(actions, 'button', 'Ablehnen', 'diplomacy-decline')
+        declineBtn.type = 'button'
+        declineBtn.disabled = diplomacyChatBusy || busy || state.mode !== 'human'
+        declineBtn.onclick = () => respondToDiplomacyProposal(other, message, false)
+      } else {
+        add(box, 'span', message.proposal.status === 'accepted' ? 'Angenommen' : 'Abgelehnt', 'muted')
+      }
+    }
+  }
+  log.scrollTop = log.scrollHeight
+}
+
+const DIPLOMACY_SPEECH_LINES = {
+  FLATTER: other => 'Ruhm und Ehre für ' + profileName(other) + '! Euer Glanz und Eure Weisheit überstrahlen die Antike.',
+  INSULT: other => 'Euer Hof ist schwach und lächerlich, ' + profileName(other) + '! Eure Truppen sind bloße Feiglinge.',
+  GREET: other => 'Offizielle Grüße unseres Hofes an ' + profileName(other) + '.',
+  GIFT: () => 'Wir überreichen Euch ein Staatsgeschenk von 3 Gold als Zeichen unserer Wertschätzung.',
+  OPEN_BORDERS: () => 'Lasst uns offene Grenzen zum Wohle beider Reiche vereinbaren.',
+  TRADE_PACT: () => 'Schließen wir ein Handelsabkommen — Karawanen und +3 Gold für beide Seiten!',
+  DEMAND_TRIBUTE: () => 'Beugt Euch unserer Stärke und zahlt sofort 3 Gold Tribut!',
+  MAKE_PEACE: () => 'Genug Blut ist geflossen — schließen wir sofort Frieden und Waffenstillstand.',
+  DECLARE_WAR: () => 'Die Zeit der Worte ist vorbei: Es herrscht Krieg zwischen unseren Reichen!',
+  REJECT: () => 'Wir lehnen Euer Angebot ab.',
+}
+
+function applyDiplomacyStateUpdate(nextState) {
+  if (!nextState) return
+  const draft = plan.filter(item => !item.other)
+  state = nextState
+  head = state.n
+  plan = []
+  render()
+  if (draft.length && atLiveTurn()) {
+    preview(draft)
+  }
+}
+
+async function executeDiplomacyAction(other, actionType) {
+  if (!other || !actionType || diplomacyChatBusy || busy || state.mode !== 'human') return
+  diplomacyChatBusy = true
+  $('diplomacy-chat-error').textContent = ''
+  $('diplomacy-chat-error').classList.remove('is-fallback')
+  const chat = diplomacyMessages(other)
+  const line = DIPLOMACY_SPEECH_LINES[actionType]?.(other) || (diplomacy[actionType] || actionType)
+  chat.push({role: 'user', content: line})
+  renderDiplomacyModal(other)
+  try {
+    const response = await api('api/diplomacy/action', {
+      game: state.game,
+      other_civ: other,
+      action: actionType,
+    })
+    const proposalActions = ['DEMAND_TRIBUTE', 'OFFER_TRADE', 'MAKE_PEACE']
+    const proposal = proposalActions.includes(response.triggered_action)
+      ? {action: response.triggered_action, text: response.demand_text || '', status: 'pending'}
+      : null
+    chat.push({role: 'assistant', content: response.reply, proposal})
+    if (response.state) {
+      applyDiplomacyStateUpdate(response.state)
+    }
+    if (response.outcome === 'DECLARE_WAR' || response.triggered_action === 'DECLARE_WAR') {
+      window.sfx?.play('war')
+      $('diplomacy-chat-error').textContent = 'Krieg! Das Gespräch ist militärisch eskaliert.'
+    } else if (response.outcome === 'REFUSED' || response.outcome === 'REBUFFED' || (response.relation_delta || 0) < 0) {
+      window.sfx?.play('deny')
+      if (response.relation_delta) {
+        $('diplomacy-chat-error').textContent = 'Beziehung ' + response.relation_delta + '.'
+      }
+    } else {
+      window.sfx?.play('confirm')
+      if (response.relation_delta) {
+        $('diplomacy-chat-error').textContent = 'Beziehung +' + response.relation_delta + '.'
+      }
+    }
+  } catch (error) {
+    $('diplomacy-chat-error').textContent = 'Aktion nicht möglich: ' + error.message
+  } finally {
+    diplomacyChatBusy = false
+    if ($('diplomacy-modal').open && activeDiplomacyCiv === other) {
+      renderDiplomacyModal(other)
+    }
+  }
+}
+
+function renderDiplomacyActions(other) {
+  const section = $('diplomacy-actions')
+  section.replaceChildren()
+  if (state.mode !== 'human' || state.winner || head !== state.n) {
+    add(section, 'p', 'Aktionen sind nur am aktuellen Spielstand im Spielermodus verfügbar.', 'muted')
+    return
+  }
+  const record = diplomacyRecord(other) || {}
+  const status = diplomacyStatus(other)
+  const atWar = status === 'WAR'
+  const gold = economy()?.gold ?? 0
+  const link = [viewer(), other].sort().join('')
+  const tradeCooldown = state.v.tradeCooldowns?.[link] ||
+    Math.max(0, (record.trade_until || 0) - (state.round || 1))
+  const incomingTrade = (state.v.offers || []).some(([from, to, mode]) =>
+    from === other && to === viewer() && mode === 'TRADE'
+  )
+  const incomingPeace = (state.v.offers || []).some(([from, to, mode]) =>
+    from === other && to === viewer() && mode === 'PEACE'
+  )
+
+  const items = [
+    {
+      type: 'FLATTER',
+      label: '✨ Schmeicheln',
+      hint: 'Erhöht Beziehung (+6..+8, 1×/Runde wirksam)',
+      disabled: false,
+      className: 'diplo-btn-positive',
+    },
+    {
+      type: 'INSULT',
+      label: '😠 Beleidigen',
+      hint: 'Senkt Beziehung (−15), schließt Grenzen & kann Krieg auslösen',
+      disabled: false,
+      className: 'diplo-btn-hostile',
+    },
+    {
+      type: 'GIFT',
+      label: '🎁 Geschenk (3 Gold)',
+      hint: gold >= 3 ? 'Sofort −3 Gold → +8 Beziehung' : 'Benötigt 3 Gold',
+      disabled: gold < 3,
+      className: 'diplo-btn-positive',
+    },
+  ]
+
+  if (!atWar) {
+    items.push(
+      {
+        type: 'TRADE_PACT',
+        label: incomingTrade ? '🤝 Handelsangebot annehmen (+3 Gold)' : '🤝 Handelsabkommen (+3 Gold)',
+        hint: tradeCooldown > 0
+          ? 'Handelspause noch ' + tradeCooldown + ' R'
+          : 'Sofort +3 Gold für beide Reiche (ab Beziehung −10)',
+        disabled: tradeCooldown > 0,
+      },
+      {
+        type: 'OPEN_BORDERS',
+        label: record.open_borders ? '🚪 Offene Grenzen (Aktiv)' : '🚪 Offene Grenzen',
+        hint: record.open_borders ? 'Grenzen sind bereits geöffnet' : 'Durchmarschrecht (ab Beziehung −5)',
+        disabled: Boolean(record.open_borders),
+      },
+      {
+        type: 'DEMAND_TRIBUTE',
+        label: '⚖ Tribut fordern (3 Gold)',
+        hint: 'Erpresst 3 Gold bei militärischer Übermacht (senkt Beziehung stark)',
+        disabled: false,
+        className: 'diplo-btn-hostile',
+      },
+      {
+        type: 'DECLARE_WAR',
+        label: '⚔ Krieg erklären',
+        hint: 'Sofortiger Kriegszustand & Grenzschließung',
+        disabled: false,
+        className: 'diplo-btn-war',
+      }
+    )
+    if (incomingTrade) {
+      items.push({
+        type: 'REJECT',
+        label: '✖ Handelsangebot ablehnen',
+        hint: 'Lehnt das offene Angebot ab (−2 Beziehung)',
+        disabled: false,
+      })
+    }
+  } else {
+    items.push({
+      type: 'MAKE_PEACE',
+      label: incomingPeace ? '🕊 Friedensangebot annehmen' : '🕊 Frieden schließen',
+      hint: 'Beendet den Krieg sofort, sofern der Herrscher einwilligt',
+      disabled: false,
+      className: 'diplo-btn-positive',
+    })
+  }
+
+  for (const item of items) {
+    const btn = add(section, 'button', item.label, ('diplo-action-btn ' + (item.className || '')).trim())
+    btn.type = 'button'
+    btn.title = item.hint
+    btn.disabled = item.disabled || diplomacyChatBusy || busy
+    btn.onclick = () => executeDiplomacyAction(other, item.type)
+  }
+}
+
+function renderDiplomacySuggestion(other) {
+  const container = $('diplomacy-suggestion')
+  container.replaceChildren()
+  const suggestion = diplomacySuggestions.get(other)
+  container.hidden = !suggestion
+  if (!suggestion) return
+  add(container, 'span', 'Vorschlag des Herrschers: ' + suggestion.label)
+  const button = add(container, 'button', 'Sofort ausführen')
+  button.type = 'button'
+  button.disabled = diplomacyChatBusy || busy || state.mode !== 'human'
+  button.onclick = () => {
+    diplomacySuggestions.delete(other)
+    executeDiplomacyAction(other, suggestion.type)
+  }
+}
+
+function renderDiplomacyModal(other = activeDiplomacyCiv) {
+  if (!other || !state.profiles[other]) return false
+  const record = diplomacyRecord(other)
+  const status = diplomacyStatus(other)
+  const relation = Math.max(-100, Math.min(100, Number(record?.relation) || 0))
+  const met = Boolean(record?.met || state.v.neighbors?.includes(other))
+  const portrait = $('diplomacy-portrait')
+  portrait.src = leaderPortraits[other]
+  portrait.alt = 'Porträt · ' + profileName(other)
+  $('diplomacy-modal-title').textContent = profileName(other)
+  const badge = $('diplomacy-modal-status')
+  badge.textContent = diplomacyStatusLabel(status)
+  badge.className = 'diplomacy-status ' + ({
+    PEACE: 'is-peace', WAR: 'is-war', TRUCE: 'is-truce', UNKNOWN: 'is-unknown',
+  }[status] || 'is-unknown')
+  $('diplomacy-relation-text').textContent = met ? 'Beziehung ' + relation : 'Noch unbekannt'
+  $('diplomacy-relation-fill').style.width = met ? ((relation + 100) / 2) + '%' : '50%'
+  const eventNote = $('diplomacy-event-note')
+  eventNote.textContent = activeDiplomacyEvent ? diplomacyEventLabel(activeDiplomacyEvent) : ''
+  eventNote.hidden = !activeDiplomacyEvent
+  $('diplomacy-send').disabled = state.mode !== 'human' || diplomacyChatBusy
+  $('diplomacy-chat-input').disabled = state.mode !== 'human' || diplomacyChatBusy
+  $('diplomacy-send').textContent = diplomacyChatBusy ? 'Sende…' : 'Senden'
+  renderDiplomacyChat(other)
+  renderDiplomacyActions(other)
+  renderDiplomacySuggestion(other)
+  return true
+}
+
+function openDiplomacyModal(other, event = null) {
+  if (!state?.profiles[other] || other === viewer()) return false
+  const dialog = $('diplomacy-modal')
+  if (dialog.open) return activeDiplomacyCiv === other
+  if ([...document.querySelectorAll('dialog[open]')].length) return false
+  activeDiplomacyCiv = other
+  activeDiplomacyEvent = event
+  renderDiplomacyModal(other)
+  dialog.showModal()
+  $('diplomacy-chat-input').focus()
+  controls()
+  return true
+}
+
+function scheduleNextDiplomacyEvent() {
+  if (diplomacyEventScheduled) return
+  diplomacyEventScheduled = true
+  queueMicrotask(() => {
+    diplomacyEventScheduled = false
+    if (!state || !atLiveTurn() || busy || $('diplomacy-modal').open ||
+        [...document.querySelectorAll('dialog[open]')].length) return
+    loadDiplomacySession(state.game)
+    const event = (state.v.diplomacyQueue || []).find(item =>
+      item.recipient === state.player && !seenDiplomacyEvents.has(String(item.id))
+    )
+    if (event) openDiplomacyModal(event.other_civ, event)
+  })
+}
+
+function dismissDiplomacyModal() {
+  if (!$('diplomacy-modal').open) return
+  const eventId = activeDiplomacyEvent?.id
+  if (eventId !== undefined) {
+    seenDiplomacyEvents.add(String(eventId))
+    saveSeenDiplomacyEvents()
+  }
+  closingDiplomacyEventId = eventId === undefined ? '' : String(eventId)
+  activeDiplomacyEvent = null
+  activeDiplomacyCiv = null
+  $('diplomacy-modal').close()
+}
+
+async function respondToDiplomacyProposal(other, message, accept) {
+  if (!other || !message?.proposal || message.proposal.status !== 'pending' || diplomacyChatBusy) return
+  diplomacyChatBusy = true
+  $('diplomacy-chat-error').textContent = ''
+  $('diplomacy-chat-error').classList.remove('is-fallback')
+  renderDiplomacyModal(other)
+  try {
+    const response = await api('api/diplomacy/respond', {
+      game: state.game,
+      other_civ: other,
+      action: message.proposal.action,
+      accept,
+    })
+    message.proposal.status = accept ? 'accepted' : 'declined'
+    diplomacyMessages(other).push({role: 'assistant', content: response.reply})
+    if (response.state) {
+      applyDiplomacyStateUpdate(response.state)
+    }
+    if (response.triggered_action === 'DECLARE_WAR') {
+      window.sfx?.play('war')
+      $('diplomacy-chat-error').textContent = 'Krieg erklärt! Die Ablehnung hat einen Krieg ausgelöst.'
+    } else if (accept) {
+      window.sfx?.play('confirm')
+    }
+  } catch (error) {
+    $('diplomacy-chat-error').textContent = 'Aktion fehlgeschlagen: ' + error.message
+  } finally {
+    diplomacyChatBusy = false
+    if ($('diplomacy-modal').open && activeDiplomacyCiv === other) {
+      renderDiplomacyModal(other)
+    }
+  }
+}
+
+async function sendDiplomacyMessage() {
+  const other = activeDiplomacyCiv
+  const input = $('diplomacy-chat-input')
+  const message = input.value.trim()
+  if (!other || !message || diplomacyChatBusy) return
+  const chat = diplomacyMessages(other)
+  const history = chat.slice(-10).map(item => ({role: item.role, content: item.content}))
+  chat.push({role: 'user', content: message})
+  input.value = ''
+  $('diplomacy-chat-error').textContent = ''
+  $('diplomacy-chat-error').classList.remove('is-fallback')
+  diplomacyChatBusy = true
+  renderDiplomacyModal(other)
+  try {
+    const response = await api('api/diplomacy/chat', {
+      game: state.game, other_civ: other, message, history,
+    })
+    const proposalActions = ['DEMAND_TRIBUTE', 'OFFER_TRADE', 'MAKE_PEACE']
+    const proposal = proposalActions.includes(response.triggered_action)
+      ? {action: response.triggered_action, text: response.demand_text || '', status: 'pending'}
+      : null
+    chat.push({role: 'assistant', content: response.reply, proposal})
+    if (response.suggested_action) diplomacySuggestions.set(other, response.suggested_action)
+    if (response.state) {
+      applyDiplomacyStateUpdate(response.state)
+    }
+    let notice = ''
+    if (response.applied_action === 'DECLARE_WAR') {
+      window.sfx?.play('war')
+      notice = 'Krieg erklärt! ' + profileName(other) + ' hat den Krieg ausgerufen.'
+    } else if (response.relation_delta) {
+      notice = 'Beziehung ' + (response.relation_delta > 0 ? '+' : '') + response.relation_delta +
+        (response.fallback ? ' (Hofprotokoll-Fallback)' : '') + '.'
+    } else if (response.fallback) {
+      notice = 'Ollama ist nicht erreichbar; eine Hofprotokoll-Antwort wurde verwendet.'
+    }
+    $('diplomacy-chat-error').textContent = notice
+    $('diplomacy-chat-error').classList.toggle('is-fallback', Boolean(response.fallback) && response.applied_action !== 'DECLARE_WAR')
+  } catch (error) {
+    $('diplomacy-chat-error').textContent = 'Nachricht konnte nicht gesendet werden: ' + error.message
+  } finally {
+    diplomacyChatBusy = false
+    if ($('diplomacy-modal').open && activeDiplomacyCiv === other) {
+      renderDiplomacyModal(other)
+    }
+  }
+}
+
 function showDiplomacy() {
   const {v, profiles, mode} = state
   const observer = viewer()
@@ -370,30 +1862,36 @@ function showDiplomacy() {
   for (const realm of Object.keys(profiles).filter(realm => realm !== observer)) {
     const contact = mode === 'arena' ? !!v.civs?.[realm] : v.neighbors?.includes(realm)
     const war = v.wars?.some(pair => pair.includes(observer) && pair.includes(realm))
-    const offers = (v.offers || []).filter(([from, to]) => (from === observer && to === realm) || (from === realm && to === observer))
+    const record = v.diplomacy?.[diplomacyKey(observer, realm)]
     const card = add(cards, 'article', undefined, 'envoy')
     card.style.setProperty('--realm', colors[realm])
-    const leader = leaders[realm]
-    const portrait = add(card, 'canvas', undefined, 'portrait')
-    portrait.setAttribute('role', 'img')
-    portrait.setAttribute('aria-label', 'Porträt · ' + (leader?.name || profileName(realm)))
-    if (window.drawPortrait) window.drawPortrait(portrait, realm)
-    const body = add(card, 'div', undefined, 'envoy-details')
-    add(body, 'h3', leader?.name || profileName(realm))
-    if (leader) add(body, 'p', profileName(realm) + ' · ' + leader.court, 'envoy-court')
-    add(body, 'p', war ? 'Im Krieg' : contact ? 'In Frieden' : mode === 'arena' ? 'Ausgeschieden' : 'Kein Kontakt', war ? 'war' : 'muted')
-    for (const [from, , kind] of offers) {
-      const offer = kind === 'PEACE' ? 'Friedensangebot' : 'Handelsangebot'
-      add(body, 'p', offer + (from === observer ? ' gesendet' : ' erhalten'), 'offer')
+    const open = add(card, 'button', undefined, 'envoy-open')
+    open.type = 'button'
+    open.onclick = () => {
+      loadDiplomacySession(state.game)
+      const event = (v.diplomacyQueue || []).find(item =>
+        item.other_civ === realm && item.recipient === state.player &&
+        !seenDiplomacyEvents.has(String(item.id))
+      )
+      openDiplomacyModal(realm, event || null)
     }
-    const actions = options().filter(action => action.type === 'DIPLOMACY' && action.other === realm)
-    if (actions.length) {
-      const row = add(body, 'div', undefined, 'action-row')
-      for (const action of actions) {
-        const incoming = offers.some(([from, , kind]) => from === realm && kind === action.mode)
-        const label = incoming ? (action.mode === 'PEACE' ? 'Frieden' : 'Handel') + ' annehmen' : diplomacy[action.mode]
-        actionButton(row, action, label)
-      }
+    const portrait = add(open, 'img', undefined, 'portrait')
+    portrait.src = leaderPortraits[realm]
+    portrait.alt = 'Porträt · ' + profileName(realm)
+    portrait.loading = 'lazy'
+    portrait.decoding = 'async'
+    const body = add(open, 'span', undefined, 'envoy-details')
+    add(body, 'strong', profileName(realm))
+    const status = war ? 'WAR' : record?.status || (contact ? 'PEACE' : 'UNKNOWN')
+    add(body, 'span', diplomacyStatusLabel(status), 'muted')
+    if (record?.met) add(body, 'span', 'Beziehung ' + record.relation, 'muted')
+    const offers = (v.offers || []).filter(([from, to]) =>
+      (from === observer && to === realm) || (from === realm && to === observer)
+    )
+    for (const [from, , kind] of offers) {
+      const offerName = kind === 'PEACE' ? 'Friedensangebot' :
+        kind === 'TRADE' ? 'Handelsangebot' : 'Grenzabkommen'
+      add(card, 'p', offerName + (from === observer ? ' gesendet' : ' erhalten'), 'offer')
     }
   }
 }
@@ -402,7 +1900,13 @@ function showRules() {
   const rules = $('rules')
   rules.replaceChildren()
   add(rules, 'p', 'Signal erforschen oder als letztes Reich übrig bleiben. Remis nach Runde 60.')
+  add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
+  add(rules, 'p', 'Wirtschaft: Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
+  add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
+  add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
+  add(rules, 'p', 'Maurer schaltet Bauarbeiter frei. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
   const stock = [
+    ['Geländeausbau', Object.values(improvements).map(({name,bonus}) => [name, bonus])],
     ['Gelände', Object.entries(state.yields).map(([name, values]) => [name, yields(values)])],
     ['Einheiten · ' + profileName(viewer()), Object.entries(state.units).map(([name, values]) => {
       const [,, damage, range, need] = values
@@ -422,8 +1926,192 @@ function showRules() {
   }
 }
 
+function showStats() {
+  const {v} = state
+  const box = $('stats')
+  box.replaceChildren()
+  const entries = v.civs ? Object.entries(v.civs) : (v.economy ? [[state.player, v.economy]] : [])
+  for (const [realm, faction] of entries) {
+    const card = add(box, 'div', undefined, 'stat-card')
+    card.style.borderLeftColor = colors[realm]
+    const civCities = Object.values(v.cities || {}).filter(city => city.c === realm)
+    const goldInc = civCities.reduce((sum, city) => sum + (city.income?.[2] || 0), 0)
+    const sciInc = civCities.reduce((sum, city) => sum + (city.income?.[3] || 0), 0)
+    add(card, 'p', profileName(realm) + ' · ' + faction.gold + ' Gold (+' + goldInc + '/R) · ' + faction.science + ' Wissen (+' + sciInc + '/R)')
+    if (faction.goal) {
+      const techCatalog = state.catalogs?.[realm]?.tech || state.tech
+      const target = techCatalog?.[faction.goal]?.[0] || 1
+      add(card, 'p', 'Forschung: ' + faction.goal + ' · ' + faction.science + ' / ' + target + ' Wissen')
+      addBar(card, faction.science, target, 'progress-sci')
+    } else {
+      add(card, 'p', 'Forschung frei', 'muted')
+    }
+    if (faction.tech?.length) add(card, 'p', 'Erforscht: ' + faction.tech.join(', '), 'muted')
+  }
+}
+
+const economyPolicyDetails = {
+  BALANCED: ['Ausgewogen', 'Keine Boni oder Aufschläge.'],
+  MERCANTILISM: ['Merkantilismus', '+1 Gold und −1 Nahrung je Stadt und Runde.'],
+  WAR_ECONOMY: ['Kriegswirtschaft', '+1 Arbeit je Stadt; +1 Militärunterhalt je Einheit.'],
+}
+
+function renderFinance() {
+  if (!state) return
+  const summary = state.v.economySummary
+  const civ = viewer()
+  const faction = state.v.economy || state.v.civs?.[civ] || {}
+  const treasuryButton = $('treasury-button')
+  if (summary) {
+    const net = summary.net_per_turn
+    $('treasury-balance').textContent = summary.treasury + ' Gold'
+    $('treasury-delta').textContent = (net > 0 ? '+' : '') + net + '/R'
+    treasuryButton.classList.toggle('is-negative', net < 0 || summary.treasury < 0)
+    treasuryButton.classList.toggle('is-low', summary.treasury >= 0 && summary.treasury < 15)
+    treasuryButton.title = 'Einnahmen ' + summary.income.total + ' − Unterhalt ' +
+      summary.upkeep.total + ' = ' + (net > 0 ? '+' : '') + net + ' Gold/Runde. Finanzministerium öffnen.'
+  } else {
+    $('treasury-balance').textContent = (faction.gold ?? 0) + ' Gold'
+    $('treasury-delta').textContent = ''
+    treasuryButton.classList.remove('is-negative')
+    treasuryButton.title = 'Finanzministerium öffnen'
+  }
+  if (!$('finance-menu').open || !summary) return
+
+  const kpis = $('finance-kpis')
+  kpis.replaceChildren()
+  const net = summary.net_per_turn
+  const entries = [
+    ['Schatzkammer', summary.treasury + ' Gold'],
+    ['Einnahmen', '+' + summary.income.total + ' / R'],
+    ['Unterhalt', '−' + summary.upkeep.total + ' / R'],
+    ['Netto / Runde', (net > 0 ? '+' : '') + net + ' Gold'],
+    ['Defizit-Serie', summary.deficit_streak + (summary.deficit_streak === 1 ? ' Runde' : ' Runden')],
+  ]
+  for (const [label, value] of entries) {
+    const card = add(kpis, 'div', undefined, 'finance-kpi')
+    add(card, 'span', label)
+    add(card, 'strong', value)
+  }
+  $('finance-notice').textContent = summary.notice ||
+    (summary.treasury < 0 ? 'Defizit: Bei mindestens 2 Runden und −5 Gold greift die Versorgungskaskade.' : '')
+  $('finance-notice').classList.toggle('is-warning', summary.treasury < 0 || !!summary.notice)
+
+  const breakdown = $('finance-breakdown')
+  breakdown.replaceChildren()
+  const rows = [
+    ['Einnahmen', [
+      ['Gelände & Grundwerte', summary.income.tiles],
+      ['Gebäude', summary.income.buildings],
+      ['Handel & Politik', summary.income.trade],
+      ['  ↳ davon Straßen-Handelsrouten' + ((summary.road_routes?.length || 0) ? ' (' + summary.road_routes.length + ')' : ''), summary.road_trade_income || 0],
+      ['Weltwunder', summary.income.wonders],
+      ['Beute', summary.income.loot],
+    ]],
+    ['Unterhalt', [
+      ['Gebäude', -summary.upkeep.buildings],
+      ['Zivile Einheiten', -summary.upkeep.units_civil],
+      ['Militär', -summary.upkeep.units_military],
+      ['Auslandsversorgung', -summary.upkeep.units_overseas],
+      ['Diplomatie', -summary.upkeep.diplomacy],
+    ]],
+  ]
+  for (const [heading, items] of rows) {
+    add(breakdown, 'h4', heading)
+    for (const [label, amount] of items) {
+      const row = add(breakdown, 'div', undefined, 'finance-line')
+      add(row, 'span', label)
+      add(row, 'strong', (amount > 0 ? '+' : '') + amount)
+    }
+  }
+  const netRow = add(breakdown, 'div', undefined, 'finance-line finance-net')
+  add(netRow, 'span', 'Netto / Runde')
+  add(netRow, 'strong', (net > 0 ? '+' : '') + net + ' Gold')
+
+  const costs = $('finance-costs')
+  costs.replaceChildren()
+  const appendCostGroup = (heading, items, kind) => {
+    add(costs, 'h4', heading)
+    if (!items.length) {
+      add(costs, 'p', 'Keine laufenden Kosten.', 'muted')
+      return
+    }
+    for (const item of items) {
+      const row = add(costs, 'div', undefined, 'finance-cost-row')
+      add(row, 'span', item.name + ' · ' + item.upkeep + ' Gold/R')
+      const jump = add(row, 'button', 'Auf Karte')
+      jump.type = 'button'
+      jump.onclick = () => focusFinanceTarget(kind, item.id)
+    }
+  }
+  appendCostGroup('Städte', summary.top_cost_cities || [], 'city')
+  appendCostGroup('Einheiten', summary.top_cost_units || [], 'unit')
+
+  const policies = $('finance-policies')
+  policies.replaceChildren()
+  const activePolicy = faction.economy_policy || 'BALANCED'
+  for (const [policy, [label, tradeoff]] of Object.entries(economyPolicyDetails)) {
+    const card = add(policies, 'article', undefined, 'finance-policy')
+    const heading = add(card, 'div', undefined, 'finance-policy-heading')
+    add(heading, 'strong', label)
+    add(heading, 'span', activePolicy === policy ? 'Aktiv' : '', 'muted')
+    add(card, 'p', tradeoff)
+    const action = options().find(option =>
+      option.type === 'ECONOMY_POLICY' && option.policy === policy
+    )
+    const button = add(card, 'button', activePolicy === policy ? 'Aktuelle Politik' : 'Einführen')
+    button.type = 'button'
+    button.disabled = activePolicy === policy || !action || busy || plan.length >= 8
+    button.onclick = () => preview([...plan, action])
+  }
+
+  const cityList = $('finance-cities')
+  cityList.replaceChildren()
+  for (const [cityId, city] of Object.entries(state.v.cities || {})
+    .filter(([, town]) => town.c === civ)) {
+    const row = add(cityList, 'article', undefined, 'finance-city')
+    const detail = add(row, 'div')
+    add(detail, 'strong', cityName(city))
+    add(detail, 'span', city.build
+      ? city.build + ' · ' + Math.max(0, productionRequirement(city) - (city.work || 0)) + ' Arbeit offen'
+      : 'Kein aktiver Bauauftrag', 'muted')
+    if (!city.build) continue
+    const action = options().find(option => option.type === 'RUSH_BUY' && option.city === cityId)
+    const remaining = Math.max(0, productionRequirement(city) - (city.work || 0))
+    const price = Math.ceil(remaining / 2)
+    const button = add(row, 'button', 'Beschleunigen · ' + price + ' Gold')
+    button.type = 'button'
+    button.disabled = !action || busy || plan.length >= 8
+    button.title = action ? 'Bauauftrag sofort abschließen' : 'Nicht genug Gold oder nicht dein aktiver Zug'
+    button.onclick = () => preview([...plan, action])
+  }
+}
+
+function focusFinanceTarget(kind, id) {
+  const object = kind === 'city' ? state.v.cities?.[id] : state.v.units?.[id]
+  if (!object) return
+  selected = object.p
+  showMap(true)
+  $('map').scrollIntoView({block: 'nearest'})
+  showOrders()
+  controls()
+}
+
+function openFinanceMenu() {
+  if (!state || !state.v.economySummary) return
+  $('finance-menu').showModal()
+  renderFinance()
+  $('finance-close').focus()
+}
+
 function render() {
-  const {v, event, profiles, active, round, winner, mode, n} = state
+  observeCityProduction()
+  loadDiplomacySession(state.game)
+  reconcileUnitRoutes()
+  syncAutoUnitSelection()
+  const focusMode = pendingSoftFocus ? 'soft' : false
+  pendingSoftFocus = false
+  const {event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
   $('slider').value = n
   const phase = winner ? 'Ende · ' + profileName(winner) : 'Runde ' + round + ' · ' + profileName(active)
@@ -435,41 +2123,201 @@ function render() {
     const line = add($('traits'), 'p', profile.name + ' · ' + profile.capital + ' · ' + profile.trait)
     line.style.borderLeft = '3px solid ' + colors[realm]
   }
-  const stats = faction => faction.gold + ' Gold · ' + faction.science + ' Wissen · ' + (faction.goal ? 'Forschung: ' + faction.goal : 'Forschung frei') +
-    (faction.tech.length ? '\nErforscht: ' + faction.tech.join(', ') : '')
-  const budget = v.civs ? Object.entries(v.civs).map(([realm, faction]) => profileName(realm) + ' · ' + stats(faction)).join('\n')
-    : v.economy ? stats(v.economy) : ''
-  write('stats', budget)
-  showMap()
+  showStats()
+  renderFinance()
+  showMap(focusMode)
   showTerrainLegend()
   showDiplomacy()
   showSpecial()
   showCities()
   showOrders()
   showRules()
+  syncMoodMusic()
   write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? profileName(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · ') || 'Die Partie hat begonnen.')
   write('log', plan.length ? plan.map(describeAction).join('\n') : [
     ...(event.actions || []).map(describeAction),
     ...(event.attempts || []).map(attempt => attempt.ms + ' ms · Tokens ' + (attempt.tokensIn ?? '–') + '/' + (attempt.tokensOut ?? '–') + ' · ' + (attempt.error || 'OK'))
   ].join('\n'))
   write('dump', JSON.stringify(state, null, 2))
+  if ($('city-menu').open) renderCityMenu(cityMenuId)
+  if ($('diplomacy-modal').open) renderDiplomacyModal(activeDiplomacyCiv)
   controls()
+  scheduleUnitRoutes()
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
 }
 
 $('debug').onclick = () => $('modal').showModal()
+$('treasury-button').onclick = openFinanceMenu
+$('finance-close').onclick = () => $('finance-menu').close()
+$('city-menu-close').onclick = dismissCityMenu
+$('diplomacy-close').onclick = dismissDiplomacyModal
+$('diplomacy-modal').addEventListener('cancel', event => {
+  event.preventDefault()
+  dismissDiplomacyModal()
+})
+$('diplomacy-modal').addEventListener('close', () => {
+  if (closingDiplomacyEventId !== null) {
+    closingDiplomacyEventId = null
+  } else if (activeDiplomacyEvent?.id !== undefined) {
+    seenDiplomacyEvents.add(String(activeDiplomacyEvent.id))
+    saveSeenDiplomacyEvents()
+  }
+  activeDiplomacyEvent = null
+  activeDiplomacyCiv = null
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
+  flushPendingAutoSelection()
+})
+$('diplomacy-chat-form').addEventListener('submit', event => {
+  event.preventDefault()
+  sendDiplomacyMessage()
+})
+$('city-menu').addEventListener('cancel', event => {
+  event.preventDefault()
+  dismissCityMenu()
+})
+$('city-menu').addEventListener('close', () => {
+  if (cityMenuClosingId) {
+    cityMenuClosingId = null
+  } else if (cityMenuId) {
+    if (cityMenuWasQueued) {
+      pendingCityMenus = pendingCityMenus.filter(id => id !== cityMenuId)
+    }
+    cityMenuId = null
+    cityMenuWasQueued = false
+    saveCityMenuTracking()
+  }
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
+  flushPendingAutoSelection()
+})
+$('modal').addEventListener('close', () => {
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
+  flushPendingAutoSelection()
+})
+$('finance-menu').addEventListener('cancel', event => {
+  event.preventDefault()
+  $('finance-menu').close()
+})
+$('finance-menu').addEventListener('close', () => {
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
+  flushPendingAutoSelection()
+})
 $('human').onclick = () => start('human')
 $('arena').onclick = () => start('arena')
+$('start-human').onclick = () => {
+  const selection = window.MeridianScreens.selection()
+  $('realm').value = selection.realm
+  $('seed').value = selection.seed
+  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'emperor'
+  start('human')
+}
+$('start-arena').onclick = () => {
+  const selection = window.MeridianScreens.selection()
+  $('realm').value = selection.realm
+  $('seed').value = selection.seed
+  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'emperor'
+  start('arena')
+}
+$('continue-game').onclick = () => {
+  window.MeridianScreens.showGame()
+  flushPendingAutoSelection()
+}
+$('menu').onclick = () => window.MeridianScreens.showStart({
+  realm: $('realm').value,
+  seed: $('seed').value,
+  difficulty: $('difficulty')?.value || 'emperor',
+  canContinue: !!state,
+})
 $('go').onclick = step
-$('undo').onclick = () => preview(plan.slice(0, -1))
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.repeat || event.isComposing) return
+  const target = event.target
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], audio, video'
+  )) return
+  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open || !$('start-screen').hidden ||
+      $('game-shell').hidden || $('go').disabled) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  step()
+}, true)
+const WORKER_HOTKEYS = {
+  r: 'ROAD',
+  h: 'FARM',
+  m: 'MINE',
+  i: 'IRRIGATION',
+  q: 'QUARRY',
+  l: 'LUMBER_CAMP',
+  p: 'TRADING_POST',
+  t: 'DRAIN_MARSH',
+  c: 'CLEAR_FOREST',
+  x: 'REPAIR',
+}
+
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
+  const key = event.key.toLowerCase()
+  const isActionKey = key === 'f' || key === 'b' || Object.prototype.hasOwnProperty.call(WORKER_HOTKEYS, key)
+  if (!isActionKey) return
+  const target = event.target
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])'
+  )) return
+  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
+      !$('start-screen').hidden || $('game-shell').hidden ||
+      busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
+
+  let action = null
+  if (key === 'f') {
+    action = options().find(item =>
+      ['FORTIFY', 'UNFORTIFY'].includes(item.type) &&
+      state.v.units?.[item.unit]?.p === selected
+    )
+  } else if (key === 'b') {
+    action = options().find(item => {
+      if (item.type !== 'FOUND_CITY') return false
+      const unit = state.v.units?.[item.unit]
+      return unit && unit.p === selected && unit.c === state.player && unit.k === 'Siedler'
+    })
+  } else {
+    const imp = WORKER_HOTKEYS[key]
+    action = options().find(item => {
+      if (item.type !== 'BUILD' || item.improvement !== imp) return false
+      const unit = state.v.units?.[item.unit]
+      return unit && !unit.used && unit.p === selected && unit.c === state.player &&
+        (unit.k === 'Bauarbeiter' || unit.k === 'Han-Pionier')
+    })
+  }
+  if (!action) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  pendingAutoAdvanceFrom = action.unit
+  preview([...plan, action])
+}, true)
+$('undo').onclick = undoLastAction
 $('auto').onclick = () => {
   auto = !auto
   controls()
   if (auto) step()
 }
+if ($('autoki')) {
+  $('autoki').onchange = () => {
+    autoBlocked = false
+    controls()
+    if (shouldAutoKi()) step()
+  }
+}
 $('back').onclick = () => seek(state.n - 1)
 $('next').onclick = () => seek(state.n + 1)
 $('slider').onchange = event => seek(+event.target.value)
 $('live').onclick = () => seek(head)
+
+setupMusic()
 
 if (localStorage.antike) {
   run(async () => {
@@ -477,11 +2325,19 @@ if (localStorage.antike) {
       state = await api('frame?game=' + localStorage.antike)
       head = state.n
       $('realm').value = state.player
+      if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty
+      loadUnitRoutes(state.game)
+      window.MeridianScreens.showGame()
     } catch (error) {
       if (error.status !== 404) throw error
       await newGame('human')
+      window.MeridianScreens.showGame()
     }
   })
 } else {
-  start('human')
+  window.MeridianScreens.showStart({
+    realm: $('realm').value,
+    seed: $('seed').value,
+    canContinue: false,
+  })
 }

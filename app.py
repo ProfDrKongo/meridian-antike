@@ -1,4 +1,7 @@
-from rules.antike import catalog, tech_catalog, SPECIAL, BUILDINGS
+from rules.antike import (
+    catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
+    BUILDING_EFFECTS, UNIQUE_BUILDINGS, UNIT_EFFECTS, WONDERS, WONDER_EFFECTS,
+)
 from starlette.responses import Response
 import asyncio
 import json
@@ -6,14 +9,19 @@ import sqlite3
 import uuid
 from contextlib import closing
 from pathlib import Path
-import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from ai.ollama.client import decide, check, PROFILES, MODEL
+from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer
-from engine.game import new_hex, ActionValidator, borders, income
-from rules.catalog import END, YIELDS
+from engine.game import (
+    new_hex, ActionValidator, borders, income, production_cost, tile_yields,
+    ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
+    apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
+    economy_summary, execute_diplomacy_interaction,
+)
+from difficulty import DEFAULT_LEVEL, HARDEST_LEVEL, LEVELS
+from rules.catalog import END, YIELDS, canonical_terrain
 
 ROOT = Path(__file__).parent
 DB = ROOT/"saves/antike.db"
@@ -42,41 +50,261 @@ def load(game,n=-1):
             row = None
     if not row:
         raise HTTPException(404,"Partie oder Zug fehlt")
-    return row[0],row[1],json.loads(row[2]),json.loads(row[3])
+    world = json.loads(row[2])
+    ensure_diplomacy(world, legacy="diplomacy" not in world)
+    world.setdefault("economy_events", {})
+    for civ, faction in world.get("civs", {}).items():
+        world["economy_events"].setdefault(civ, dict(trade=0, loot=0))
+        faction.setdefault("economy_policy", "BALANCED")
+        faction.setdefault("economy_policy_changed_round", 0)
+        faction.setdefault("deficit_streak", 0)
+        faction.setdefault("economy_notice", "")
+    for unit in world.get("units", {}).values():
+        unit.setdefault("fortified", False)
+    # JSON object keys are strings. Tile indices inside the engine are integers.
+    world["improvements"] = {int(p): imp for p, imp in world.get("improvements", {}).items()}
+    return row[0],row[1],world,json.loads(row[3])
+
+def last_reason(game, c, upto=-1):
+    if not DB.exists():
+        return None
+    with closing(sqlite3.connect(DB)) as db:
+        try:
+            rows = db.execute(
+                "SELECT event FROM frames WHERE game=? AND (?=-1 OR n<=?) ORDER BY n DESC LIMIT 6",
+                (game, upto, upto),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return None
+    for (raw,) in rows:
+        ev = json.loads(raw)
+        if ev.get("actor") == c and ev.get("reason"):
+            return ev["reason"]
+    return None
 
 def view(game,n,mode,w,event):
     player = w.get("player","A")
     human = mode=="human"
+    viewer = player if human else w["active"]
     if human and event.get("actor")!=player:
         event = {k:event[k] for k in ("actor","source") if k in event}
     if human:
-        v = StateSerializer.snapshot(w,player) if player in w["civs"] else {}
+        v = StateSerializer.snapshot(w,player,last_reason=last_reason(game,player,n)) if player in w["civs"] else {}
     else:
         land = borders(w)
-        v = dict(tiles=[[p,t,land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
-                 cities={k:dict(t,income=income(w,t)) for k,t in w["cities"].items()},
-                 units=w["units"],civs=w["civs"],wars=w["wars"],offers=w["offers"])
-    viewer = player if human else w["active"]
+        cooldowns = {k: r - w["round"] for k, r in w.get("trades", {}).items() if r > w["round"]}
+        diplomacy, diplomacy_queue = diplomacy_view(w, viewer)
+        v = dict(tiles=[[p,canonical_terrain(t),land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
+                 cities={
+                     k:dict(
+                         t,
+                         income=income(w,t),
+                         maxHp=city_max_hp(w,t),
+                         buildCost=production_cost(t["c"],t["build"])[0] if t["build"] else 0,
+                     )
+                     for k,t in w["cities"].items()
+                 },
+                 improvements=w.get("improvements", {}),
+                 tileYields={p: tile_yields(w,p) for p in w.get("improvements", {})},
+                 units=w["units"],civs=w["civs"],wars=w["wars"],offers=w["offers"],
+                 tradeCooldowns=cooldowns,diplomacy=diplomacy,
+                 diplomacyQueue=diplomacy_queue,
+                 wondersBuilt=w.get("wonders_built", {}),
+                 economySummary=economy_summary(w, viewer))
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
+                difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
                 event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
-                catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS,units=catalog(viewer),yields=YIELDS)
+                catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS,
+                basicBuildings=BASIC_BUILDINGS,uniqueBuildings=UNIQUE_BUILDINGS,
+                buildingEffects=BUILDING_EFFECTS,unitEffects=UNIT_EFFECTS,
+                wonders=WONDERS,wonderEffects=WONDER_EFFECTS,
+                wondersBuilt=w.get("wonders_built", {}),
+                units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
-async def create(mode:str="human",seed:int=19,player:str="A"):
-    if player not in ("A","B","C") or mode not in ("human","arena"):
+async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL):
+    if (player not in ("A","B","C","D") or mode not in ("human","arena")
+            or difficulty not in LEVELS):
         raise HTTPException(400)
     game = uuid.uuid4().hex
-    w = new_hex(seed)
+    w = new_hex(seed,difficulty=difficulty,
+                human_player=player if mode=="human" else None)
     w["player"]=player
+    register_diplomacy_contacts(w, player)
     save(game,0,mode,w,{})
     return view(game,0,mode,w,{})
 
 @app.get("/frame")
 def frame(game:str,n:int=-1):
     return view(game,*load(game,n))
+
+@app.post("/api/diplomacy/chat")
+async def diplomacy_chat_endpoint(request:Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültiger JSON-Request") from error
+    if not isinstance(payload, dict):
+        raise HTTPException(422, "Request muss ein JSON-Objekt sein")
+    game = payload.get("game")
+    other = payload.get("other_civ")
+    message = payload.get("message")
+    history = payload.get("history", [])
+    if (not isinstance(game, str) or not game
+            or not isinstance(other, str) or not isinstance(message, str)
+            or not message.strip() or len(message) > 800):
+        raise HTTPException(422, "game, other_civ und eine Nachricht (maximal 800 Zeichen) sind erforderlich")
+    if not isinstance(history, list):
+        raise HTTPException(422, "history muss eine Nachrichtenliste sein")
+    safe_history = []
+    for entry in history[-10:]:
+        if (not isinstance(entry, dict) or entry.get("role") not in ("user", "assistant")
+                or not isinstance(entry.get("content"), str)):
+            raise HTTPException(422, "history enthält eine ungültige Nachricht")
+        safe_history.append({"role": entry["role"], "content": entry["content"][:600]})
+    idx, mode, world, _ = load(game)
+    player = world.get("player", "A")
+    if mode != "human" or player not in world.get("civs", {}):
+        raise HTTPException(403, "Diplomatiegespräche sind nur in einer aktiven Spielerpartie verfügbar")
+    if other == player or other not in world.get("civs", {}):
+        raise HTTPException(404, "Dieser Herrscher ist nicht verfügbar")
+    ensure_diplomacy(world)
+    result = await diplomacy_chat(
+        world, player, other, message.strip(), safe_history,
+        model_name=world.get("civ_models", {}).get(other, MODEL),
+    )
+    delta = result.get("relation_delta", 0)
+    triggered = result.get("triggered_action")
+    applied_action = None
+    state_view = None
+    if not world.get("winner") and (delta != 0 or triggered in ("DECLARE_WAR", "MAKE_PEACE", "OFFER_TRADE")):
+        async with lock:
+            idx, mode, latest, _ = load(game)
+            if not latest.get("winner") and player in latest.get("civs", {}) and other in latest.get("civs", {}):
+                summary = (
+                    f"Kriegserklärung im Gespräch durch {PROFILES[other]['name']}."
+                    if triggered == "DECLARE_WAR"
+                    else f"Gespräch mit {PROFILES[other]['name']} (Relation {delta:+d})."
+                )
+                next_world, applied_action = apply_diplomacy_chat_outcome(
+                    latest, player, other, delta, triggered, summary=summary
+                )
+                event = dict(
+                    source="Diplomatie-Chat",
+                    actor=other,
+                    round=latest["round"],
+                    reason=summary,
+                    actions=[],
+                    diplomacy_chat=dict(
+                        player=player,
+                        other=other,
+                        relation_delta=delta,
+                        triggered_action=triggered,
+                        summary=summary,
+                    ),
+                )
+                save(game, idx + 1, mode, next_world, event)
+                state_view = view(game, idx + 1, mode, next_world, event)
+    return {**result, "applied_action": applied_action, "state": state_view}
+
+
+@app.post("/api/diplomacy/action")
+async def diplomacy_action_endpoint(request:Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültiger JSON-Request") from error
+    if not isinstance(payload, dict):
+        raise HTTPException(422, "Request muss ein JSON-Objekt sein")
+    game = payload.get("game")
+    other = payload.get("other_civ")
+    action = payload.get("action")
+    if (not isinstance(game, str) or not game
+            or not isinstance(other, str)
+            or not isinstance(action, str)):
+        raise HTTPException(422, "game, other_civ und action sind erforderlich")
+    async with lock:
+        idx, mode, world, _ = load(game)
+        player = world.get("player", "A")
+        if mode != "human" or player not in world.get("civs", {}):
+            raise HTTPException(403, "Diplomatieaktionen sind nur in einer aktiven Spielerpartie verfügbar")
+        if other == player or other not in world.get("civs", {}):
+            raise HTTPException(404, "Dieser Herrscher ist nicht verfügbar")
+        if world.get("winner"):
+            raise HTTPException(409, "Partie ist bereits beendet")
+        try:
+            next_world, info = execute_diplomacy_interaction(
+                world, player, other, action
+            )
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        event = dict(
+            source="Diplomatie",
+            actor=player,
+            round=world["round"],
+            reason=info["reply"],
+            actions=[],
+            diplomacy_direct=dict(player=player, other=other, action=action),
+        )
+        save(game, idx + 1, mode, next_world, event)
+        return dict(
+            **info,
+            state=view(game, idx + 1, mode, next_world, event),
+        )
+
+
+@app.post("/api/diplomacy/respond")
+async def diplomacy_respond_endpoint(request:Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültiger JSON-Request") from error
+    if not isinstance(payload, dict):
+        raise HTTPException(422, "Request muss ein JSON-Objekt sein")
+    game = payload.get("game")
+    other = payload.get("other_civ")
+    action = payload.get("action")
+    accept = payload.get("accept")
+    if (not isinstance(game, str) or not game
+            or not isinstance(other, str)
+            or action not in ("DEMAND_TRIBUTE", "OFFER_TRADE", "MAKE_PEACE")
+            or not isinstance(accept, bool)):
+        raise HTTPException(422, "game, other_civ, action und accept (bool) sind erforderlich")
+    async with lock:
+        idx, mode, world, _ = load(game)
+        player = world.get("player", "A")
+        if mode != "human" or player not in world.get("civs", {}):
+            raise HTTPException(403, "Diplomatieaktionen sind nur in einer aktiven Spielerpartie verfügbar")
+        if other == player or other not in world.get("civs", {}):
+            raise HTTPException(404, "Dieser Herrscher ist nicht verfügbar")
+        if world.get("winner"):
+            raise HTTPException(409, "Partie ist bereits beendet")
+        try:
+            next_world, outcome, reply = resolve_diplomacy_proposal(
+                world, player, other, action, accept
+            )
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        event = dict(
+            source="Diplomatie-Chat",
+            actor=player if accept else other,
+            round=world["round"],
+            reason=reply,
+            actions=[],
+            diplomacy_proposal=dict(
+                player=player, other=other, action=action, accept=accept
+            ),
+        )
+        save(game, idx + 1, mode, next_world, event)
+        return dict(
+            reply=reply,
+            outcome=outcome,
+            triggered_action="DECLARE_WAR" if outcome == "DECLARE_WAR" else None,
+            state=view(game, idx + 1, mode, next_world, event),
+        )
 
 @app.post("/step")
 async def step(game:str,n:int,actions:list[dict],preview:bool=False):
@@ -101,10 +329,14 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
         else:
             if actions or preview:
                 raise HTTPException(400)
-            async with httpx.AsyncClient(timeout=None,trust_env=False) as client:
-                result,event = await decide(w,client)
+            result,event = await decide(w, model_name=w.get("civ_models",{}).get(c,MODEL))
         event.update(actor=c,round=w["round"])
+        notice = result.get("civs", {}).get(c, {}).get("economy_notice")
+        if notice:
+            event["economyNotice"] = notice
+            event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
         save(game,n+1,mode,result,event)
         return view(game,n+1,mode,result,event)
 
+app.mount("/assets",StaticFiles(directory=ROOT/"assets"),name="assets")
 app.mount("/",StaticFiles(directory=ROOT/"ui",html=True))

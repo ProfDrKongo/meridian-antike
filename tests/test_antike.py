@@ -1,5 +1,5 @@
 import unittest
-from engine.game import new, finish, income, legal, ActionValidator, city, sight
+from engine.game import new, finish, income, legal, ActionValidator, city, sight, economy_summary
 from rules.catalog import END
 from rules.antike import costs
 from balance import measure
@@ -26,7 +26,10 @@ class Antike(unittest.TestCase):
         self.assertNotIn(a,legal(w,"B"))
         w["civs"]["B"]["gold"]=6
         v=ActionValidator.run(w,"B",[a,END])
-        self.assertEqual(v["civs"]["B"]["gold"],2)
+        self.assertEqual(
+            v["civs"]["B"]["gold"],
+            2 - economy_summary(w, "B")["upkeep"]["total"],
+        )
         self.assertEqual(v["units"]["B3"]["k"],"Siedler")
 
     def test_science(self):
@@ -48,4 +51,4 @@ class Antike(unittest.TestCase):
         self.assertEqual(costs("A","Schütze")[1],5)
 
     def test_race(self):
-        self.assertEqual([measure(new(19),c)[-1] for c in "ABC"],[31,31,30])
+        self.assertEqual([measure(new(19),c)[-1] for c in "ABC"],[34,34,32])

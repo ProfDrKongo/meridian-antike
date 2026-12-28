@@ -1,0 +1,417 @@
+// One draw call per shape, including buildings and tiny details across all realms.
+export function models(T, group, data, cells, height) {
+  let unitId
+  const moving = []
+  const batches = new Map()
+  const transform = new T.Object3D()
+  const chimneys = []
+  const gold = '#ffbd43', wood = '#66391d', stone = '#e0b583', iron = '#263448'
+  const silk = {A:'#154ec0', B:'#ae1941', C:'#078882', D:'#4238b8', X:'#382e35'}
+  const pi = Math.PI
+  let ox, oy, oz, scale
+  function origin(x,z,s=1) {
+    ox=x; oz=z; oy=height(x,z)+.02; scale=s
+  }
+  function put(shape,color,x,y,z,w,h,d,yaw=0,roll=0,pitch=0) {
+    if (!batches.has(shape)) batches.set(shape, [])
+    transform.position.set(ox+x*scale, oy+y*scale, oz+z*scale)
+    transform.rotation.set(pitch,yaw,roll,'YXZ')
+    transform.scale.set(w*scale,h*scale,d*scale)
+    transform.updateMatrix()
+    batches.get(shape).push([transform.matrix.clone(),new T.Color(color),unitId])
+  }
+  const box = (...args) => put('box',...args)
+  const ball = (...args) => put('ball',...args)
+  function banner(x,y,z,cloth) {
+    put('pole',wood,x,y/2,z,.028,y,.028)
+    ball(gold,x,y+.015,z,.065,.09,.065)
+    put('flag',cloth,x,y-.16,z,.42,.27,.12)
+  }
+
+  function road(angle) {
+    const dx=Math.cos(angle), dz=Math.sin(angle)
+    let last=oy
+    for (let i=1;i<=8;i++) {
+      const r=i*.101
+      const next=height(ox+dx*r,oz+dz*r)+.022
+      const rise=next-last
+      box('#d7b481',dx*(r-.05),(next+last)/2-oy,dz*(r-.05),
+          Math.hypot(.101,rise)+.018,.012,.09,-angle,Math.atan2(rise,.101))
+      last=next
+    }
+  }
+
+  function city(piece,cell) {
+    origin(cell.x,cell.z)
+    const {c}=piece, cloth=silk[c] || iron
+    const plaster=c==='D'?'#f7f0df':c==='C'?'#f2dfc1':'#ffe1a0'
+    const roof=c==='D'?'#c9973e':c==='C'?'#193f50':c==='B'?'#1c6788':'#c88340'
+    for (const angle of [0,pi/2,pi,-pi/2]) road(angle)
+    // Raised central court and ascending steps.
+    for (let i=0;i<4;i++) box(i===3?plaster:stone,0,-.045+i*.039,0,.84-i*.06,.155,.75-i*.055)
+    for (let i=0;i<5;i++) box(plaster,0,.025+i*.028,.45-.035*i,.2,.04,.055)
+    if (c==='A') {
+      put('pyramid','#f2ca7b',-.075,.45,-.04,.62,.62,.62)
+      put('pyramid',gold,-.075,.716,-.04,.105,.105,.105)
+      for (const x of [-.235,.235]) {
+        box('#d4994d',x,.264,.296,.147,.25,.13)
+        box(plaster,x,.4,.296,.17,.04,.15)
+        box(cloth,x,.31,.363,.072,.15,.01)
+        box(gold,x,.36,.37,.075,.016,.01)
+      }
+      box(wood,0,.255,.261,.14,.18,.03)
+      box(plaster,0,.36,.291,.34,.06,.105)
+      for(const x of [-.136,.136]) {
+        box(stone,x,.28,.412,.048,.42,.048)
+        put('pyramid',gold,x,.54,.412,.048,.1,.048)
+      }
+    } else if (c==='B') {
+      box(roof,0,.34,-.07,.42,.38,.28)
+      for(const x of [-.27,-.09,.09,.27]) for(const z of [-.23,.23]) {
+        put('pole',plaster,x,.365,z,.055,.44,.055)
+        for(const y of [.185,.54]) box(gold,x,y,z,.097,.06,.097)
+        box(iron,x,.595,z,.092,.055,.16)
+      }
+      box(roof,0,.65,0,.73,.079,.62)
+      box(gold,0,.70,0,.756,.025,.66)
+      box(plaster,0,.733,0,.69,.038,.58)
+      for(let i=-3;i<=3;i++) box(stone,i*.099,.79,.246,.05,.083,.05)
+    } else if (c==='D') {
+      // Jerusalem limestone Temple sanctuary with cedar bands & bronze pillars Boaz and Jachin
+      box(plaster,0,.35,-.04,.46,.42,.56)
+      box(wood,0,.28,-.04,.475,.04,.575)
+      box(wood,0,.44,-.04,.475,.04,.575)
+      box(gold,0,.58,-.04,.49,.045,.59)
+      // Elevated Ulam entrance porch
+      box(plaster,0,.42,.24,.28,.54,.14)
+      box(cloth,0,.34,.315,.13,.24,.015)
+      box(gold,0,.70,.24,.31,.045,.17)
+      // Twin bronze pillars Boaz & Jachin with golden lily capitals
+      for (const x of [-.145, .145]) {
+        put('pole','#a86c32',x,.34,.35,.065,.44,.065)
+        ball(gold,x,.58,.35,.095,.09,.095)
+      }
+      // Parapet crenellations around sanctuary roof
+      for (let i=-2;i<=2;i++) box(plaster,i*.10,.63,-.30,.05,.07,.05)
+    } else {
+      for(let i=0;i<3;i++) {
+        const y=.15+i*.245, w=.52-i*.105
+        box('#b63622',0,y+.105,0,w,.21,w*.86)
+        for(const u of [-.36,-.12,.12,.36]) box('#49261b',u*w,y+.1,w*.435,w*.14,.128,.012)
+        box(gold,0,y+.19,0,w+.12,.028,w+.12)
+        put('roof',roof,0,y+.258,0,w+.23,.15,w+.23)
+        for(const a of [-1,1]) for(const b of [-1,1]) {
+          put('spire',gold,a*(w+.2)/2,y+.232,b*(w+.2)/2,.057,.108,.057)
+        }
+      }
+      put('spire',gold,0,1.036,0,.073,.21,.073)
+    }
+    const pop = piece.pop || 1
+    // Fixed plots keep older homes in place as new districts appear.
+    const houses = Math.min(16, 4 + pop * 3)
+    for (let i=0;i<houses;i++) {
+      const angle=(i%4 + [.125,.625,.375,.875][Math.floor(i/4)])*pi/2
+      if (piece.build && i===1) continue
+      if (piece.buildings?.length && i===5) continue
+      if (pop>=3 && i===2) continue
+      const x=.608*Math.cos(angle),z=.608*Math.sin(angle)
+      const y=height(ox+x,oz+z)-oy+.15+(i%3)*.035
+      box(i%2?stone:plaster,x,y-.146,z,.158,.29,.15,-angle)
+      box(wood,x,y-.068,z+.05,.044,.08,.063)
+      put('lamp',i%2?'#ffcd68':'#ff9636',x,y-.058,z+.061,.059,.071,.085)
+      if(c==='A') box('#f9d896',x,y,z,.18,.04,.177,-angle)
+      else put('roof',i%3?roof:'#bd5737',x,y+.03,z,.22,.11,.21,-angle)
+      if(i===0) chimneys.push([ox+x,oy+y+.09,oz+z])
+    }
+    if (piece.buildings?.length) {
+      box(stone,-.49,.23,.23,.182,.46,.184)
+      put('roof',roof,-.49,.51,.23,.24,.14,.24)
+      ball(gold,-.49,.622,.23,.074,.1,.074)
+    }
+    // Terraced plots fit between the gate roads, following the height field.
+    for (let i=0;i<Math.min(4,pop+1);i++) {
+      const a=pi/4+[0,2,1,3][i]*pi/2
+      const crop=['#d99d2b','#94a939','#c2b544','#77922f'][i]
+      for (let j=-3;j<=3;j++) {
+        const x=.822*Math.cos(a)-j*.043*Math.sin(a)
+        const z=.822*Math.sin(a)+j*.043*Math.cos(a)
+        const level=height(ox+x,oz+z)
+        if (level<=.04) continue
+        box('#82542a',x,level-oy-.025,z,.151,.067,.044,-a)
+        box(crop,x,level-oy+.026,z,.139,.043,.031,-a)
+      }
+    }
+
+    // Four gate openings remain aligned with the radial roads.
+    if (pop>=2) {
+      const wallColor=c==='D'?'#e6dcc4':c==='C'?'#9a8a74':c==='B'?'#cf9162':'#dfbb82'
+      const wallH=Math.min(.235,.108+.028*(pop-2))
+      for (let i=0;i<32;i++) {
+        if (i%8===0) continue
+        const a=i*pi/16
+        const x=.727*Math.cos(a), z=.727*Math.sin(a)
+        const y=height(ox+x,oz+z)-oy
+        const tower=i%8===1 || i%8===7
+        const h=wallH+(tower ? .103:0)
+        box(wallColor,x,y+h/2-.05,z,tower ? .107:.055,h+.1,.15,-a)
+        box(plaster,x,y+h,z,tower ? .119:.067,.026,.153,-a)
+        if(tower && pop>=3) {
+          if(c==='A') box(gold,x,y+h+.035,z,.089,.04,.127,-a)
+          else put('roof',roof,x,y+h+.055,z,.141,.091,.18,-a)
+        } else box(wallColor,x,y+h+.027,z,.06,.044,.058,-a)
+      }
+    }
+
+    // A mature city gains a second, realm-specific ceremonial landmark.
+    if (pop>=3) {
+      const x=-.575,z=-.118,y=height(ox+x,oz+z)-oy
+      box(plaster,x,y+.04,z,.2,.125,.213)
+      if (c==='A') {
+        box(stone,x,y+.43,z,.088,.66,.088)
+        put('pyramid',gold,x,y+.845,z,.088,.17,.088)
+        box(cloth,x,y+.626,z+.046,.05,.14,.008)
+      } else if(c==='B') {
+        put('pole',plaster,x,y+.33,z,.117,.46,.117)
+        put('robe',gold,x,y+.608,z,.215,.103,.215)
+        put('spire','#fa5721',x,y+.753,z,.154,.247,.154)
+        put('spire','#ffdf69',x+.028,y+.73,z+.032,.096,.18,.096)
+      } else if(c==='D') {
+        // Golden seven-branched Temple Menorah monument on limestone base
+        put('pole',gold,x,y+.36,z,.05,.52,.05)
+        for (const span of [.09, .16, .23]) {
+          box(gold,x,y+.34+span*.7,z,span*2,.032,.032)
+          for (const side of [-1, 1]) {
+            box(gold,x+side*span,y+.43+span*.35,z,.03,.18,.03)
+            put('lamp','#ffe47a',x+side*span,y+.54+span*.35,z,.042,.055,.042)
+          }
+        }
+        put('lamp','#ffe47a',x,y+.64,z,.048,.065,.048)
+      } else {
+        for(let i=0;i<4;i++) {
+          const w=.217-.027*i
+          box('#b63622',x,y+.17+i*.15,z,w*.67,.162,w*.67)
+          put('roof',roof,x,y+.252+i*.15,z,w,.087,w)
+        }
+        put('spire',gold,x,y+.797,z,.054,.137,.054)
+      }
+    }
+
+    if (piece.build) {
+      const x=-.118,z=.585,y=height(ox+x,oz+z)-oy
+      const progress=Math.min(1,(piece.work||0)/(piece.buildCost||20))
+      const rising=.087+progress*.27
+      box(stone,x,y+rising/2,z,.17,rising,.145)
+      for (const dx of [-.103,.103]) for (const dz of [-.09,.09]) {
+        box(wood,x+dx,y+.202,z+dz,.021,.418,.021)
+      }
+      for (const h of [.147,.322]) {
+        box('#ce8740',x,y+h,z+.094,.251,.022,.066)
+        box(wood,x,y+h+.04,z-.091,.232,.021,.021)
+      }
+      box(wood,x,y+.211,z+.097,.019,.416,.021,0,.51)
+      box(cloth,x,y+.417,z,.264,.021,.216,0,0,.12)
+    }
+    banner(.34,1.04,-.23,cloth)
+  }
+
+  function unit(piece,x,z,s) {
+    origin(x,z,s)
+    const {c,k}=piece, cloth=silk[c] || iron, accent=data.colors[c] || gold
+    const mounted=k==='Streitwagen'
+    if (mounted) {
+      for(const side of [-1,1]) {
+        put('pole',wood,side*.19,.16,0,.278,.047,.278,0,pi/2)
+        ball(gold,side*.22,.16,0,.054,.072,.072)
+      }
+      box(wood,0,.175,0,.37,.05,.26)
+      box(cloth,0,.286,.12,.37,.22,.05)
+      ball('#8f4526',0,.23,.38,.23,.252,.428)
+      for(const dx of [-.07,.07]) for(const dz of [.28,.5]) box(wood,dx,.1,dz,.054,.2,.056)
+      ball('#9f532c',0,.379,.5,.159,.36,.155,0,0,.47)
+      ball(wood,0,.51,.611,.15,.15,.244)
+      oy+=.178*s
+    }
+    const skin='#d39661'
+    for(const side of [-1,1]) {
+      box(wood,side*.067,.116,.01,.084,.219,.108)
+      ball(skin,side*.15,.35,.042,.087,.208,.097,0,side*.28,-.45)
+    }
+    put('robe',cloth,0,.284,0,.331,.24,.264)
+    ball(cloth,0,.405,0,.308,.181,.22)
+    put('pole',gold,0,.318,0,.288,.038,.254)
+    ball(skin,0,.53,.024,.205,.226,.194)
+    ball(k==='Siedler'?stone:iron,0,.604,0,.238,.15,.228)
+    put('pole',gold,0,.586,0,k==='Siedler' ? .359 : .258,.025,.261)
+    if(k==='Bauarbeiter') {
+      put('pole',stone,0,.625,0,.248,.085,.23)
+      put('pole','#efbb5f',0,.59,0,.391,.036,.387)
+      box(wood,-.188,.38,.123,.036,.72,.036,0,-.15)
+      box('#9ba8b7',-.237,.709,.123,.324,.069,.083,0,-.15)
+      box(wood,0,.319,-.13,.221,.209,.117)
+    } else if(k==='Siedler') {
+      box(wood,0,.323,-.137,.25,.24,.127)
+      put('pole',stone,0,.475,-.14,.11,.317,.119,0,pi/2)
+    } else if(k==='Bote') {
+      put('pole','#fff1bb',-.158,.36,.144,.084,.306,.084,0,.36)
+    } else if(k==='Schleuderer') {
+      // Leather sling & stone pouch
+      box('#7d5432',.14,.28,.08,.09,.11,.08)
+      put('pole','#8f6239',-.18,.48,.14,.025,.38,.025,0,-.55)
+      ball(stone,-.27,.64,.14,.075,.075,.075)
+    } else if(k==='Schütze' || k==='Armbrustschütze') {
+      box(wood,-.144,.358,.16,.03,.026,.467)
+      box(gold,-.144,.358,.27,.398,.037,.036,0,k==='Schütze'?1.42:0)
+      put('spire',iron,-.144,.358,.434,.062,.123,.062,0,0,pi/2)
+    } else {
+      ball(accent,0,.72,0,.073,.154,.228)
+      put('pole',cloth,.153,.317,.132,.306,.048,.306,0,0,pi/2)
+      put('pole',gold,.153,.317,.16,.223,.02,.223,0,0,pi/2)
+      ball(iron,.153,.317,.173,.11,.11,.066)
+      put('pole',wood,-.211,.448,.1,.028,.88,.028)
+      put('spire','#c2d4d7',-.211,.947,.1,.082,.175,.082)
+    }
+    banner(.165,.94,-.15,cloth)
+  }
+
+  // Player-built improvements share the existing building batches. A stone
+  // highway follows the local height field up to the edge of each road tile.
+  const roads = []
+  for (const [index,imp] of Object.entries(data.improvements || {})) {
+    const cell = cells[index]
+    if (!cell?.kind || cell.explored) continue
+    if (imp.kind==='ROAD') {
+      roads.push(cell)
+      continue
+    }
+    const offset = cell.city ? .59 : .34
+    origin(cell.x-offset,cell.z+offset,cell.city ? .63 : .89)
+    if (imp.kind==='FARM') {
+      box('#79492b',0,.015,0,.61,.09,.46)
+      for(let j=-3;j<=3;j++) {
+        box(j%2?'#e4ac29':'#8eb635',j*.081,.095,0,.058,.094,.405)
+      }
+      box('#4aaec7',.3,.063,0,.05,.033,.46)
+      box(stone,-.15,.149,-.13,.21,.206,.17)
+      put('roof','#b74e29',-.15,.296,-.13,.263,.104,.206)
+    } else if (imp.kind==='MINE') {
+      for (let j=-2;j<=2;j++) {
+        ball('#786c61',j*.101,.123,-.089,.284,.499-.077*Math.abs(j),.345)
+      }
+      box('#201919',0,.137,.106,.251,.275,.109)
+      for(const side of [-1,1]) {
+        box(wood,side*.132,.144,.158,.054,.308,.065)
+        box(iron,side*.061,.038,.313,.018,.036,.296)
+        ball(gold,side*.22,.11,.09,.098,.126,.112)
+      }
+      box('#af7637',0,.302,.16,.385,.066,.079)
+    }
+  }
+  for(const cell of roads) {
+    origin(cell.x,cell.z)
+    const links=roads.filter(q=>q!==cell && Math.hypot(q.x-cell.x,q.z-cell.z)<1.76)
+    const angles=links.map(q=>Math.atan2(q.z-cell.z,q.x-cell.x))
+    if(!angles.length) angles.push(0,pi)
+    for(const angle of angles) {
+      for(let j=0;j<7;j++) {
+        const r=(j+.5)*.124
+        const x=Math.cos(angle)*r,z=Math.sin(angle)*r
+        const y=height(ox+x,oz+z)-oy+.042
+        box('#625343',x,y-.025,z,.137,.065,.247,-angle)
+        box(j%2?'#e7d2aa':'#c3ab84',x,y+.016,z,.116,.048,.193,-angle)
+      }
+    }
+  }
+
+  const towns=new Set(), stacks=new Map()
+  for (const piece of data.pieces) {
+    if(!cells[piece.p]) continue
+    if(piece.k==='Stadt') {
+      towns.add(piece.p)
+      city(piece,cells[piece.p])
+    } else {
+      if(!stacks.has(piece.p)) stacks.set(piece.p,[])
+      stacks.get(piece.p).push(piece)
+    }
+  }
+  for(const [p,stack] of stacks) {
+    const {x,z}=cells[p], inside=towns.has(p)
+    stack.slice(0,2).forEach((piece,i)=>{
+      const offset=stack.length>1 ? (i?-.27:.27) : inside ? .36 : 0
+      unitId=piece.id
+      unit(piece,x+offset,z+(inside ? .53 : 0),inside ? .66 : stack.length>1 ? .8 : 1)
+    })
+  }
+  const shapes={
+    lamp:()=>new T.BoxGeometry(),
+    box:()=>new T.BoxGeometry(),
+    pole:()=>new T.CylinderGeometry(.5,.5,1,10),
+    robe:()=>new T.CylinderGeometry(.325,.5,1,8),
+    ball:()=>new T.IcosahedronGeometry(.5,1),
+    spire:()=>new T.ConeGeometry(.5,1,6),
+    pyramid:()=>new T.ConeGeometry(Math.SQRT1_2,1,4).rotateY(pi/4),
+    roof:()=>new T.CylinderGeometry(.245,Math.SQRT1_2,1,4).rotateY(pi/4),
+    flag:()=>new T.PlaneGeometry(1,1,9,2).translate(.5,0,0)
+  }
+  let cloth,smoke,lights
+  for(const [key,items] of batches) {
+    const geo=shapes[key]()
+    if(key==='flag') cloth=geo.attributes.position
+    const mat=key==='lamp'?new T.MeshBasicMaterial():new T.MeshStandardMaterial({roughness:.79,flatShading:true,side:key==='flag'?T.DoubleSide:T.FrontSide})
+    const mesh=new T.InstancedMesh(geo,mat,items.length)
+    if(key==='lamp') lights=mesh
+    else mesh.castShadow=mesh.receiveShadow=true
+    items.forEach(([matrix,color,id],i)=>{
+      mesh.setMatrixAt(i,matrix)
+      mesh.setColorAt(i,color)
+      if(id) moving.push({mesh,i,matrix,id})
+    })
+    group.add(mesh)
+  }
+  if(chimneys.length) {
+    smoke=new T.InstancedMesh(new T.IcosahedronGeometry(.5),new T.MeshBasicMaterial({
+      color:'#efe2c7',transparent:true,opacity:.23,depthWrite:false
+    }),chimneys.length*5)
+    smoke.frustumCulled=false
+    group.add(smoke)
+  }
+  let displaced=false
+  const pose = new T.Matrix4()
+  function animate(time, shifts, light) {
+    if(lights) lights.visible=light==='night'||light==='dusk'||light==='dawn' 
+    if (shifts || displaced) {
+      for (const {mesh,i,matrix,id} of moving) {
+        const delta=shifts?.get(id)?.offset
+        pose.copy(matrix)
+        if (delta) {
+          pose.elements[12]+=delta.x
+          pose.elements[13]+=delta.y
+          pose.elements[14]+=delta.z
+        }
+        mesh.setMatrixAt(i,pose)
+        mesh.instanceMatrix.needsUpdate=true
+      }
+      displaced=!!shifts
+    }
+    if(cloth) {
+      for(let i=0;i<cloth.count;i++) {
+        const x=cloth.getX(i)
+        cloth.setZ(i,Math.sin(7*x-time*4)*x*.68)
+      }
+      cloth.needsUpdate=true
+    }
+    if(smoke) {
+      for(let i=0;i<smoke.count;i++) {
+        const [x,y,z]=chimneys[Math.floor(i/5)]
+        const t=(time*.37+i*.217)%1
+        transform.position.set(x+t*t*.27,y+t*.65,z+.038*Math.cos(t*9))
+        transform.scale.setScalar(.141*Math.sin(t*pi))
+        transform.rotation.set(t*3,i,0)
+        transform.updateMatrix()
+        smoke.setMatrixAt(i,transform.matrix)
+      }
+      smoke.instanceMatrix.needsUpdate=true
+    }
+  }
+  animate(0)
+  return animate
+}

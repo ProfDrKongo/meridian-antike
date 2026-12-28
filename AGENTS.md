@@ -1,4 +1,4 @@
-﻿# Arbeitsanweisungen für Meridian Antike
+# Arbeitsanweisungen für Meridian Antike
 
 Diese Anweisungen gelten für das gesamte Repository.
 
@@ -12,7 +12,7 @@ Diese Anweisungen gelten für das gesamte Repository.
 ## Spiel und Daten
 
 - Bewahre die deterministische Spielengine. Derselbe Ausgangszustand und dieselben validierten Aktionen müssen denselben Folgezustand ergeben.
-- Lasse Gegnerentscheidungen ausschließlich von Ollama treffen. Validiere das JSON gegen das Schema und prüfe die Aktionen auf Legalität. Nach zwei Fehlversuchen darf der technische Fallback nur den Zug beenden (END_TURN).
+- Ollama gibt die Strategie vor. Prüfe das Strategie-JSON gegen das Schema. Die Engine setzt gespeicherte Pläne deterministisch um und validiert jede Aktionsfolge mit ActionValidator.run. Bewahre die Reproduzierbarkeit mit audit.verify(). Nach zwei Fehlversuchen darf der technische Fallback nur den Zug beenden (END_TURN).
 - Erhalte bestehende Spielstände einschließlich älterer 9×9-Partien. Bewahre die Möglichkeit, sie zu laden und fortzusetzen.
 
 ## Arbeitsablauf

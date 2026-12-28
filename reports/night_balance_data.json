@@ -1,0 +1,142 @@
+{
+  "total_games": 150,
+  "elapsed_seconds": 383.56,
+  "wins_by_civ": {
+    "A": 5,
+    "C": 62,
+    "B": 39
+  },
+  "wins_by_diff_civ": {
+    "serf": {
+      "A": 5,
+      "C": 14,
+      "B": 3
+    },
+    "knight": {
+      "C": 12,
+      "B": 9
+    },
+    "duke": {
+      "C": 12,
+      "B": 9
+    },
+    "king": {
+      "C": 12,
+      "B": 9
+    },
+    "emperor": {
+      "C": 12,
+      "B": 9
+    }
+  },
+  "avg_rounds": 21.75,
+  "avg_rounds_by_civ": {
+    "A": 21.2,
+    "C": 21.61,
+    "B": 22.05
+  },
+  "avg_rounds_by_diff": {
+    "serf": 20.82,
+    "knight": 22.0,
+    "duke": 22.0,
+    "king": 22.0,
+    "emperor": 22.0
+  },
+  "wonders_built": {
+    "Hängende Gärten": 72,
+    "Große Mauer": 73,
+    "Große Bibliothek": 61,
+    "Apadana von Persepolis": 61,
+    "Großer Leuchtturm": 48,
+    "Terrakotta-Armee": 73,
+    "Seidenstraßen-Tor": 62,
+    "Große Pyramiden": 70
+  },
+  "unique_buildings_built": {
+    "Nilometer": 358,
+    "Satrapenpalast": 297,
+    "Akademie": 321
+  },
+  "basic_buildings_built": {
+    "Kornspeicher": 924,
+    "Kaserne": 570,
+    "Bibliothek": 673,
+    "Markt": 460,
+    "Stadtmauer": 397,
+    "Aquädukt": 240
+  },
+  "units_produced": {
+    "Siedler": 997,
+    "Wache": 678,
+    "Schütze": 151,
+    "Armbrustschütze": 44,
+    "Bauarbeiter": 186,
+    "Streitwagen": 111,
+    "Königsbote": 15,
+    "Han-Pionier": 154,
+    "Unsterbliche": 30
+  },
+  "wars_declared": 53,
+  "trades_offered": 293,
+  "gold_outliers_count": 0,
+  "gold_outliers_sample": [],
+  "json_roundtrips_ok": 106,
+  "audit_passed": 2,
+  "audit_samples": [
+    [
+      "sweep-13-A-serf",
+      60
+    ],
+    [
+      "sweep-42-A-serf",
+      52
+    ]
+  ],
+  "deadlocks": 0,
+  "errors": [
+    "sweep-1-A-serf: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-A-knight: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-A-duke: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-A-king: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-A-emperor: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-B-knight: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-B-duke: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-B-king: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-B-emperor: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-C-serf: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-C-knight: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-C-duke: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-C-king: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-1-C-emperor: ValueError: Aktion 4 {'type': 'FOUND_CITY', 'unit': 'B4'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-7-C-serf: ValueError: Aktion 8 {'type': 'MOVE', 'unit': 'A8', 'to': 20} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-A-serf: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-A-knight: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-A-duke: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-A-king: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-A-emperor: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-B-serf: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B10', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-B-knight: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-B-duke: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-B-king: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-B-emperor: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-C-serf: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'A2', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-C-knight: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-C-duke: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-C-king: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-23-C-emperor: ValueError: Aktion 5 {'type': 'ATTACK', 'unit': 'B6', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-A-serf: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'A2', 'target': 'units:C1'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-A-knight: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-A-duke: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-A-king: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-A-emperor: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-B-serf: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-B-knight: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-B-duke: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-B-king: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-B-emperor: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-C-knight: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-C-duke: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-C-king: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie.",
+    "sweep-67-C-emperor: ValueError: Aktion 4 {'type': 'ATTACK', 'unit': 'C5', 'target': 'units:A2'} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."
+  ]
+}

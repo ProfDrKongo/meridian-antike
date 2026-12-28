@@ -1,0 +1,172 @@
+(() => {
+  const UNIT_SPRITES = Object.freeze({
+    A: Object.freeze({
+      Siedler: '/assets/images/siedler.png',
+      Bauarbeiter: '/assets/images/bauarbeiter.png',
+      Wache: '/assets/images/wache.png',
+      Bote: '/assets/images/bote.png',
+    }),
+    B: Object.freeze({
+      Siedler: '/assets/images/Perser-Siedler.jpeg',
+      Bauarbeiter: '/assets/images/Perser-Bauarbeiter.jpeg',
+      Wache: '/assets/images/Perser-Wache.jpeg',
+      Bote: '/assets/images/Perser-Bote.jpeg',
+    }),
+    C: Object.freeze({
+      Siedler: '/assets/images/China-Siedler.jpeg',
+      Bauarbeiter: '/assets/images/China-Bauarbeiter.jpeg',
+      Wache: '/assets/images/China-Wache.jpeg',
+      Bote: '/assets/images/China-Bote.jpeg',
+    }),
+    D: Object.freeze({
+      Siedler: '/assets/images/Israel-Siedler.jpeg',
+      Bauarbeiter: '/assets/images/Israel-Bauarbeiter.jpeg',
+      Wache: '/assets/images/Israel-Wache.jpeg',
+      Bote: '/assets/images/Israel-Bote.jpeg',
+      Schleuderer: '/assets/images/Israel-Schleuderer.jpeg',
+    }),
+  })
+  const UNIT_ICONS = Object.freeze({
+    Wache: '🛡',
+    Bote: '🚩',
+    Siedler: '⛺',
+    Bauarbeiter: '⚒',
+    Schütze: '🏹',
+    Reiter: '🐎',
+    Katapult: '💣',
+    Streitwagen: '🛞',
+    'Nil-Bote': '⛵',
+    Unsterbliche: '⚔',
+    'Königsbote': '📯',
+    Armbrustschütze: '⚙',
+    'Han-Pionier': '🧰',
+    Schleuderer: '🎯',
+    Makkabäer: '🛡',
+  })
+  const BUILDING_ICONS = Object.freeze({
+    Kornspeicher: '🌾',
+    Bibliothek: '📚',
+    Markt: '⚖',
+    Kaserne: '⚔',
+    Stadtmauer: '🏰',
+    Aquädukt: '💧',
+    Nilometer: '𓆣',
+    Satrapenpalast: '🏛',
+    Akademie: '🎓',
+    Lehrhaus: '📜',
+  })
+  const WONDER_ICONS = Object.freeze({
+    'Große Pyramiden': '▲',
+    'Große Bibliothek': '📜',
+    'Hängende Gärten': '🌿',
+    'Apadana von Persepolis': '👑',
+    'Terrakotta-Armee': '🗿',
+    'Große Mauer': '🧱',
+    'Großer Leuchtturm': '🗼',
+    'Seidenstraßen-Tor': '🪙',
+  })
+  const CIV_COLORS = Object.freeze({ A: '#f4c76b', B: '#e97d63', C: '#6fd2cf', D: '#a79eff', X: '#c8a878' })
+
+  function resolveUnitAsset(kind, civ) {
+    const sprite = UNIT_SPRITES[civ]?.[kind] || null
+    return {
+      sprite,
+      icon: UNIT_ICONS[kind] || '⚔',
+      color: CIV_COLORS[civ] || '#d8c6a3',
+      mode: sprite ? 'sprite' : 'vector',
+    }
+  }
+  const HARDEST_DIFFICULTY = 'emperor'
+  const DIFFICULTY_HINTS = Object.freeze({
+    serf: 'Leicht · +25 % Spieler-Ertrag (Zufriedenheit +5), KI defensiv & handelsfreudig.',
+    knight: 'Mittel · Ausgewogene Standardregeln, KI neutral in Militär und Diplomatie.',
+    duke: 'Gehoben · KI leicht offensiver und anspruchsvoller bei Verträgen.',
+    king: 'Schwer · KI offensiv, streng in der Diplomatie & zurückhaltend beim Handel.',
+    emperor: 'Höchste Stufe · KI sehr offensiv, kompromisslos in der Diplomatie & kaum handelsbereit.',
+  })
+  const startScreen = document.getElementById('start-screen')
+  const gameShell = document.getElementById('game-shell')
+  const realm = document.getElementById('start-realm')
+  const seed = document.getElementById('start-seed')
+  const difficulty = document.getElementById('start-difficulty')
+  const difficultyHint = document.getElementById('start-difficulty-hint')
+  const continueButton = document.getElementById('continue-game')
+  const message = document.getElementById('start-message')
+  const startButtons = [
+    document.getElementById('start-human'),
+    document.getElementById('start-arena'),
+  ]
+
+  function updateDifficultyHint() {
+    if (!difficulty || !difficultyHint) return
+    const value = DIFFICULTY_HINTS[difficulty.value] ? difficulty.value : HARDEST_DIFFICULTY
+    difficulty.value = value
+    difficultyHint.textContent = DIFFICULTY_HINTS[value]
+  }
+
+  if (difficulty) {
+    difficulty.value = HARDEST_DIFFICULTY
+    difficulty.addEventListener('change', updateDifficultyHint)
+    updateDifficultyHint()
+  }
+
+  function showStart(options = {}) {
+    realm.value = options.realm || 'A'
+    seed.value = options.seed ?? '19'
+    if (difficulty) {
+      difficulty.value = options.difficulty && DIFFICULTY_HINTS[options.difficulty]
+        ? options.difficulty
+        : HARDEST_DIFFICULTY
+      updateDifficultyHint()
+    }
+    continueButton.hidden = !options.canContinue
+    message.textContent = ''
+    startScreen.hidden = false
+    gameShell.hidden = !options.canContinue
+    gameShell.inert = true
+    realm.focus()
+  }
+
+  function showGame() {
+    startScreen.hidden = true
+    gameShell.hidden = false
+    gameShell.inert = false
+    message.textContent = ''
+    window.requestAnimationFrame(() => document.getElementById('menu').focus())
+  }
+
+  function setBusy(busy) {
+    for (const button of [...startButtons, continueButton]) {
+      button.disabled = busy
+    }
+  }
+
+  window.MeridianScreens = {
+    showStart,
+    showGame,
+    setBusy,
+    unitSprite(kind, civ) {
+      return UNIT_SPRITES[civ]?.[kind] || null
+    },
+    resolveUnitAsset,
+    unitIcon(kind) {
+      return UNIT_ICONS[kind] || '⚔'
+    },
+    buildingIcon(name) {
+      return BUILDING_ICONS[name] || '🏛'
+    },
+    wonderIcon(name) {
+      return WONDER_ICONS[name] || '✦'
+    },
+    setMessage(text) {
+      message.textContent = text
+    },
+    selection() {
+      return {
+        realm: realm.value,
+        seed: seed.value,
+        difficulty: difficulty?.value || HARDEST_DIFFICULTY,
+      }
+    },
+  }
+})()

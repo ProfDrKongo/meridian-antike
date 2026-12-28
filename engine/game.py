@@ -1,10 +1,29 @@
-from rules.antike import BUILDINGS, SPECIAL, catalog, costs, city_hp, tech_catalog
+from rules.antike import (
+    BASIC_BUILDINGS, BUILDINGS, SPECIAL, TRADE_COOLDOWN, WONDERS,
+    catalog, costs, city_hp, next_city_name, tech_catalog,
+)
 from copy import deepcopy
 from random import Random
-from rules.catalog import YIELDS, UNITS, TECH, END, N, LEGACY_TERRAINS, IMPASSABLE
+from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_config, make_civ_rules
+from rules.catalog import YIELDS, UNITS, TECH, END, N, LEGACY_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
 
 CELLS = range(N*N)
 HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
+MAX_HP = 8
+BASE_HEAL = 1
+UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 2}
+DIPLOMACY_ACTION_TYPES = frozenset({
+    "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
+    "MAKE_PEACE", "DECLARE_WAR", "FLATTER", "INSULT",
+})
+ECONOMY_POLICIES = {
+    "BALANCED": "Ausgewogen",
+    "MERCANTILISM": "Merkantilismus",
+    "WAR_ECONOMY": "Kriegswirtschaft",
+}
+CIVILIAN_UNITS = frozenset({
+    "Bote", "Siedler", "Bauarbeiter", "Nil-Bote", "Königsbote", "Han-Pionier",
+})
 
 def distance(a,b):
     return abs(a%N-b%N)+abs(a//N-b//N)
@@ -39,30 +58,98 @@ def nearby_on(w, p, radius):
         return sorted([p, *neighbors(w, p)])
     return [q for q in range(len(w["tiles"])) if distance_on(w, p, q) <= radius]
 
-def spawn(w,c,p,k):
+def unit_hp(kind):
+    if kind in ("Bauarbeiter", "Han-Pionier"):
+        return 6
+    if kind == "Makkabäer":
+        return 9
+    if kind == "Unsterbliche":
+        return 10
+    return MAX_HP
+
+def has_wonder(w, c, name):
+    return w.get("wonders_built", {}).get(name, {}).get("civ") == c
+
+def city_max_hp(w, town):
+    limit = city_hp(town["c"])
+    if "Stadtmauer" in town.get("buildings", ()):
+        limit += 6
+    if has_wonder(w, town["c"], "Große Mauer"):
+        limit += 4
+    return limit
+
+def spawn(w,c,p,k,bonus_hp=0):
     w["civs"][c]["serial"] += 1
-    w["units"][c+str(w["civs"][c]["serial"])] = dict(c=c,p=p,k=k,hp=8,used=False)
+    unit = dict(c=c,p=p,k=k,hp=unit_hp(k)+bonus_hp,used=False,fortified=False)
+    if bonus_hp:
+        unit["bonus_hp"] = bonus_hp
+    w["units"][c+str(w["civs"][c]["serial"])] = unit
+
+def spawn_barbarian(w,p,k="Wache"):
+    w["barb_serial"] = w.get("barb_serial", 0) + 1
+    w["units"]["X" + str(w["barb_serial"])] = dict(
+        c="X",p=p,k=k,hp=unit_hp(k),used=False,fortified=False
+    )
 
 def city(w,c,p):
-    w["cities"][str(p)] = dict(c=c,p=p,hp=city_hp(c),pop=1,food=0,work=0,
-                               build=None,buildings=[])
+    used = {t.get("name") for t in w["cities"].values() if t.get("name")}
+    w["cities"][str(p)] = dict(c=c,p=p,name=next_city_name(c,used),hp=city_hp(c),
+                               pop=1,food=0,work=0,build=None,buildings=[],wonders=[])
+
+def remember(w, c):
+    if c in w["civs"]:
+        w["civs"][c]["explored"] = sorted(set(w["civs"][c].get("explored", ())) | sight(w, c))
 
 def production_cost(c,k):
+    if k in WONDERS:
+        return WONDERS[k][:2]
     if k in BUILDINGS:
         return BUILDINGS[k][:2]
     return costs(c,k)[:2]
 
 def initial_world(seed, tiles):
     return dict(seed=seed,tiles=tiles,round=1,active="A",
-             units={},cities={},civs={},wars=[],offers=[],winner=None)
+             units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
+             rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
+             diplomacy={},diplomacy_queue=[],diplomacy_event_serial=0,wonders_built={},
+             economy_events={})
+
+
+def _set_difficulty(w, difficulty, human_player, level_config, civ_models=None):
+    w["difficulty"] = difficulty
+    w["civ_rules"] = make_civ_rules(difficulty, w["civs"], human_player)
+    if civ_models is None:
+        w["civ_models"] = {}
+    elif not isinstance(civ_models, dict):
+        raise ValueError("civ_models must be a mapping of civilization IDs to model names")
+    else:
+        unknown_civs = [civ for civ in civ_models if civ not in w["civs"]]
+        if unknown_civs:
+            raise ValueError(f"unknown civilizations in civ_models: {unknown_civs!r}")
+        if any(not isinstance(model, str) or not model.strip()
+               for model in civ_models.values()):
+            raise ValueError("civ_models values must be non-empty model names")
+        w["civ_models"] = deepcopy(civ_models)
+    w["difficulty_snapshot"] = {
+        "schema_version": 1,
+        "level": difficulty,
+        "config_sha256": CONFIG_SHA256,
+        "civ_rules": deepcopy(w["civ_rules"]),
+        "pacing": deepcopy(level_config["pacing"]),
+    }
 
 def place_civilization(w, c, p, scout):
-    w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[])
+    w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[],
+                        lastActions=[],explored=[],economy_policy="BALANCED",
+                        economy_policy_changed_round=0,
+                        deficit_streak=0,economy_notice="")
+    w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
     city(w,c,p)
     spawn(w,c,p,"Wache")
     spawn(w,c,scout,"Bote")
 
-def new(seed,starts=(10,16,67)):
+def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
+    level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, rng.choices(LEGACY_TERRAINS,k=N*N))
     # Same starting yields. Keep the rest of the map seed-dependent.
@@ -72,8 +159,13 @@ def new(seed,starts=(10,16,67)):
         for q,terrain in zip([p-N,p-1,p+1,p+N],ring):
             w["tiles"][q]=terrain
         w["tiles"][p]="Aue"
-    for c,p in zip("ABC",starts):
+    civ_ids = "ABCD"[:len(starts)]
+    for c,p in zip(civ_ids,starts):
         place_civilization(w, c, p, p + 1)
+    for c in civ_ids:
+        remember(w, c)
+    _set_difficulty(w, difficulty, human_player, level_config, civ_models)
+    ensure_diplomacy(w)
     return w
 
 def hex_map(w, rng, starts):
@@ -107,14 +199,51 @@ def hex_map(w, rng, starts):
         terrain[p] = "Aue"
         for q, feature in zip(neighbors(w, p), ring):
             terrain[q] = feature
+
+    start_area = {cell for start in starts for cell in (start, *neighbors(w, start))}
+    salt_sources = [
+        p for p in cells
+        if terrain[p] == "Salzpfanne" and p not in start_area
+    ]
+    deserts = [
+        p for p in cells
+        if terrain[p] == "Wüste" and p not in start_area
+    ]
+    placement_rng = Random(w["seed"] * 10000 + len(cells))
+    salt_targets = []
+    for radius in (2, 3):
+        dry_basins = [
+            p for p in cells
+            if p not in start_area
+            and p not in salt_targets
+            and terrain[p] not in ("Meer", "Gebirge", "Wüste", "Fluss", "Salzpfanne")
+            and any(distance_on(w, p, desert) <= radius for desert in deserts)
+        ]
+        needed = len(salt_sources) - len(salt_targets)
+        salt_targets.extend(placement_rng.sample(dry_basins, min(needed, len(dry_basins))))
+        if len(salt_targets) == len(salt_sources):
+            break
+    if len(salt_targets) != len(salt_sources):
+        raise ValueError("Zu wenige trockene Felder für die Salzpfannen")
+    for source, target in zip(salt_sources, salt_targets):
+        terrain[source], terrain[target] = terrain[target], terrain[source]
+    # Foothills use the existing mountains as anchors. Preserve start rings,
+    # waterways and salt deposits without advancing the map generator's RNG.
+    candidates = [p for p in cells if p not in start_area and terrain[p] in ("Aue", "Forst", "Ruinen")]
+    placement_rng.shuffle(candidates)
+    slopes = {p: sum(terrain[q] == "Gebirge" for q in neighbors(w,p)) for p in candidates}
+    candidates.sort(key=slopes.get, reverse=True)
+    for p in candidates[:min(10, max(5, sum(bool(v) for v in slopes.values())))]:
+        terrain[p] = "Hügel"
     return terrain
 
-def new_hex(seed):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
+    level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
     w["grid"] = HEX_GRID.copy()
     width = w["grid"]["width"]
-    starts = (2 * width + 3, 2 * width + 13, 10 * width + 8)
+    starts = (2 * width + 3, 2 * width + 13, 11 * width + 3, 11 * width + 13)
     # Reject terrain arrangements that cut off any passable cell.
     while True:
         w["tiles"] = hex_map(w, rng, starts)
@@ -129,8 +258,12 @@ def new_hex(seed):
                     open_land.append(q)
         if not land:
             break
-    for c, p in zip("ABC", starts):
+    for c, p in zip("ABCD", starts):
         place_civilization(w, c, p, p + 1)
+    for c in "ABCD":
+        remember(w, c)
+    _set_difficulty(w, difficulty, human_player, level_config, civ_models)
+    ensure_diplomacy(w)
     return w
 
 def passable(w, p):
@@ -153,16 +286,624 @@ def sight(w,c):
     seen = {p for p,(_,owner) in borders(w).items() if owner==c}
     for key in ("units","cities"):
         for o in owned(w,c,key).values():
-            seen.update(nearby_on(w,o["p"],(4 if c=="B" else 3) if o.get("k")=="Bote" else 2))
+            kind = o.get("k")
+            if kind == "Nil-Bote":
+                radius = 4
+            elif kind in ("Bote", "Königsbote"):
+                radius = 4 if c == "B" else 3
+            else:
+                radius = 2
+            seen.update(nearby_on(w,o["p"],radius))
     return seen
 
 def contacts(w,c):
     seen = sight(w,c)
-    visible = {o["c"] for key in ("units","cities") for o in w[key].values() if o["p"] in seen}
-    return sorted(((visible|set(w["civs"][c]["known"])) & set(w["civs"]))-{c})
+    land = borders(w)
+    own_adjacent = set()
+    for key in ("units","cities"):
+        for o in owned(w,c,key).values():
+            own_adjacent.add(o["p"])
+            own_adjacent.update(neighbors(w, o["p"]))
+    reach = seen | own_adjacent
+    visible = {o["c"] for key in ("units","cities") for o in w[key].values() if o["p"] in reach}
+    visible.update(owner for p, (_, owner) in land.items() if p in reach)
+    met_civs = {
+        side
+        for key, rec in w.get("diplomacy", {}).items()
+        if isinstance(rec, dict) and rec.get("met") and c in key.split("|", 1)
+        for side in key.split("|", 1)
+        if side != c
+    }
+    return sorted(((visible | set(w["civs"][c]["known"]) | met_civs) & set(w["civs"])) - {c})
 
 def pair(a,b):
     return "".join(sorted((a,b)))
+
+def diplomacy_pair_key(a, b):
+    return "|".join(sorted((a, b)))
+
+def _diplomacy_defaults():
+    return dict(met=False, met_round=0, status="PEACE", relation=0,
+                open_borders=False, trade_until=0, cooldown_until=0,
+                truce_until=0, last_summary="")
+
+def _diplomacy_status(w, a, b, record):
+    if pair(a, b) in w.get("wars", ()):
+        return "WAR"
+    if record.get("truce_until", 0) >= w.get("round", 1) and record.get("truce_until", 0) > 0:
+        return "TRUCE"
+    return "PEACE"
+
+def ensure_diplomacy(w, legacy=False):
+    """Backfill JSON-safe pair records without changing legacy contact history."""
+    diplomacy = w.setdefault("diplomacy", {})
+    w.setdefault("diplomacy_queue", [])
+    w.setdefault("diplomacy_event_serial", 0)
+    known = set()
+    if legacy and not diplomacy:
+        for civ in sorted(w.get("civs", {})):
+            known.update(
+                (diplomacy_pair_key(civ, other), w.get("round", 1))
+                for other in contacts(w, civ)
+            )
+    for index, a in enumerate(sorted(w.get("civs", {}))):
+        for b in sorted(w["civs"])[index + 1:]:
+            key = diplomacy_pair_key(a, b)
+            record = diplomacy.setdefault(key, _diplomacy_defaults())
+            defaults = _diplomacy_defaults()
+            for field, value in defaults.items():
+                record.setdefault(field, value)
+            if (key, w.get("round", 1)) in known:
+                record["met"] = True
+                record["met_round"] = w.get("round", 1)
+            record["relation"] = max(-100, min(100, int(record["relation"])))
+            record["open_borders"] = bool(record["open_borders"])
+            record["status"] = _diplomacy_status(w, a, b, record)
+    if isinstance(w["diplomacy_queue"], list):
+        w["diplomacy_event_serial"] = max(
+            [w["diplomacy_event_serial"], *(
+                event.get("id", 0) for event in w["diplomacy_queue"]
+                if isinstance(event, dict) and isinstance(event.get("id"), int)
+            )]
+        )
+    return diplomacy
+
+def _diplomacy_record(w, a, b):
+    ensure_diplomacy(w)
+    return w["diplomacy"][diplomacy_pair_key(a, b)]
+
+def _queue_diplomacy_event(w, recipient, event_type, other_civ, **details):
+    if recipient not in w.get("civs", {}) or other_civ not in w.get("civs", {}):
+        return
+    w["diplomacy_event_serial"] = w.get("diplomacy_event_serial", 0) + 1
+    w.setdefault("diplomacy_queue", []).append(dict(
+        id=w["diplomacy_event_serial"], recipient=recipient, type=event_type,
+        other_civ=other_civ, round=w.get("round", 1), **details,
+    ))
+
+def register_diplomacy_contacts(w, civ):
+    """Record first contact deterministically and queue it for the human player."""
+    ensure_diplomacy(w)
+    player = w.get("player")
+    for other in contacts(w, civ):
+        record = _diplomacy_record(w, civ, other)
+        if record["met"]:
+            continue
+        record.update(met=True, met_round=w.get("round", 1))
+        if player in (civ, other):
+            _queue_diplomacy_event(
+                w, player, "FIRST_CONTACT", other if civ == player else civ
+            )
+
+def refresh_diplomacy_statuses(w):
+    for key, record in w.get("diplomacy", {}).items():
+        a, b = key.split("|", 1)
+        if a in w.get("civs", {}) and b in w.get("civs", {}):
+            record["status"] = _diplomacy_status(w, a, b, record)
+
+def diplomacy_view(w, civ):
+    ensure_diplomacy(w, legacy="diplomacy" not in w)
+    contacts_now = set(contacts(w, civ))
+    records = {}
+    for key, record in w.get("diplomacy", {}).items():
+        sides = key.split("|", 1)
+        if civ in sides and any(side in contacts_now or record["met"] for side in sides if side != civ):
+            copy = deepcopy(record)
+            if any(side in contacts_now for side in sides if side != civ) and not copy["met"]:
+                copy["met"] = True
+                copy["met_round"] = copy["met_round"] or w.get("round", 1)
+            records[key] = copy
+    queue = [
+        deepcopy(event) for event in w.get("diplomacy_queue", ())
+        if event.get("recipient") == civ
+    ]
+    return records, queue
+
+def _update_diplomacy(w, a, b, relation_delta=0, summary=None, **fields):
+    record = _diplomacy_record(w, a, b)
+    record["met"] = True
+    if not record["met_round"]:
+        record["met_round"] = w.get("round", 1)
+    record["relation"] = max(-100, min(100, record["relation"] + relation_delta))
+    record.update(fields)
+    record["status"] = _diplomacy_status(w, a, b, record)
+    if summary is not None:
+        record["last_summary"] = str(summary)[:200]
+    return record
+
+def _apply_diplomacy_offer(w, c, other, mode):
+    link = pair(c, other)
+    incoming = [other, c, mode]
+    if mode == "WAR":
+        if link not in w["wars"]:
+            w["wars"].append(link)
+        w["offers"] = [offer for offer in w["offers"] if pair(*offer[:2]) != link]
+        _update_diplomacy(w, c, other, -20, "Krieg erklärt.", open_borders=False)
+        if other == w.get("player") and c != other:
+            _queue_diplomacy_event(w, other, "INBOUND_REQUEST", c, request="DECLARE_WAR")
+        return
+    if mode == "REJECT":
+        incoming_trade = [other, c, "TRADE"]
+        if incoming_trade not in w["offers"]:
+            raise ValueError("Kein offenes Angebot zum Ablehnen")
+        w["offers"].remove(incoming_trade)
+        _update_diplomacy(w, c, other, -2, "Ein Angebot wurde abgelehnt.")
+        return
+    if incoming in w["offers"]:
+        w["offers"].remove(incoming)
+        if mode == "PEACE":
+            w["wars"].remove(link)
+            w.setdefault("war_peace", {})[link] = w["round"]
+            _update_diplomacy(
+                w, c, other, 5, "Waffenstillstand vereinbart.",
+                truce_until=w["round"] + 1,
+                cooldown_until=w["round"] + _rule_value(w, "war_cooldown"),
+            )
+        elif mode == "TRADE":
+            for side in (c, other):
+                w["civs"][side]["gold"] += 3
+                _record_economy_receipt(w, side, "trade", 3)
+            until = w["round"] + TRADE_COOLDOWN
+            w.setdefault("trades", {})[link] = until
+            _update_diplomacy(
+                w, c, other, 3, "Handelsabkommen geschlossen.", trade_until=until
+            )
+        return
+    w["offers"].append([c, other, mode])
+    summary = "Friedensangebot gesendet." if mode == "PEACE" else "Handelsangebot gesendet."
+    _update_diplomacy(w, c, other, summary=summary)
+    if other == w.get("player") and c != other:
+        _queue_diplomacy_event(w, other, "INBOUND_REQUEST", c, request=mode)
+
+
+def apply_diplomacy_chat_outcome(world, player, other, relation_delta=0,
+                                 triggered_action=None, summary=None):
+    """Apply a deterministic diplomacy-chat consequence without mutating input world."""
+    w = deepcopy(world)
+    ensure_diplomacy(w)
+    delta = max(-20, min(10, int(relation_delta or 0)))
+    link = pair(player, other)
+    applied_action = None
+
+    if delta != 0 or summary:
+        record = _update_diplomacy(w, player, other, delta, summary=summary)
+    else:
+        record = _diplomacy_record(w, player, other)
+        record["met"] = True
+        if not record["met_round"]:
+            record["met_round"] = w.get("round", 1)
+    for left, right in ((player, other), (other, player)):
+        if right not in w["civs"][left]["known"]:
+            w["civs"][left]["known"].append(right)
+            w["civs"][left]["known"].sort()
+    if record["relation"] <= -10 and record.get("open_borders"):
+        record["open_borders"] = False
+
+    if triggered_action == "DECLARE_WAR" and link not in w["wars"]:
+        _apply_diplomacy_offer(w, other, player, "WAR")
+        applied_action = "DECLARE_WAR"
+    elif triggered_action == "MAKE_PEACE" and link in w["wars"]:
+        if [other, player, "PEACE"] not in w["offers"]:
+            w["offers"].append([other, player, "PEACE"])
+    elif triggered_action == "OFFER_TRADE" and link not in w["wars"]:
+        if [other, player, "TRADE"] not in w["offers"]:
+            w["offers"].append([other, player, "TRADE"])
+
+    return w, applied_action
+
+
+def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
+    """Deterministically accept or decline an AI chat demand/offer."""
+    if action_kind not in ("DEMAND_TRIBUTE", "OFFER_TRADE", "MAKE_PEACE"):
+        raise ValueError("Unbekannte Diplomatieanfrage")
+    w = deepcopy(world)
+    ensure_diplomacy(w)
+    link = pair(player, other)
+    record = _diplomacy_record(w, player, other)
+
+    if accept:
+        if action_kind == "DEMAND_TRIBUTE":
+            gold = w["civs"][player]["gold"]
+            if gold < 1:
+                raise ValueError("Nicht genug Gold für den geforderten Tribut.")
+            amount = min(3, gold)
+            w["civs"][player]["gold"] -= amount
+            w["civs"][other]["gold"] += amount
+            _update_diplomacy(w, player, other, 6, f"Tribut von {amount} Gold geleistet.")
+            return w, "ACCEPTED", f"Euer Tribut von {amount} Gold wurde angenommen. Unsere Geduld ist vorerst gewahrt."
+        if action_kind == "OFFER_TRADE":
+            if link in w["wars"]:
+                raise ValueError("Im Krieg kann kein Handelsabkommen geschlossen werden.")
+            if [other, player, "TRADE"] not in w["offers"]:
+                w["offers"].append([other, player, "TRADE"])
+            _apply_diplomacy_offer(w, player, other, "TRADE")
+            return w, "ACCEPTED", "Das Handelsabkommen ist besiegelt. Beide Reiche erhalten sofort +3 Gold."
+        if action_kind == "MAKE_PEACE":
+            if link not in w["wars"]:
+                raise ValueError("Es besteht derzeit kein Krieg mit diesem Reich.")
+            if [other, player, "PEACE"] not in w["offers"]:
+                w["offers"].append([other, player, "PEACE"])
+            _apply_diplomacy_offer(w, player, other, "PEACE")
+            return w, "ACCEPTED", "Die Waffen ruhen. Unser Friedensvertrag ist in Kraft."
+
+    # Declined
+    for mode in ("TRADE", "PEACE"):
+        if [other, player, mode] in w["offers"]:
+            w["offers"].remove([other, player, mode])
+    penalty = -8 if action_kind == "DEMAND_TRIBUTE" else -5
+    record = _update_diplomacy(w, player, other, penalty, "Forderung oder Angebot im Gespräch abgelehnt.")
+    if link not in w["wars"] and record["relation"] <= -25:
+        _apply_diplomacy_offer(w, other, player, "WAR")
+        return w, "DECLARE_WAR", "Eure Ablehnung ist der letzte Affront! Unsere Heere marschieren — es herrscht Krieg!"
+    return w, "DECLINED", "Eure Ablehnung wurde vernommen. Dies wird unser Verhältnis belasten."
+
+
+_RULER_TITLES = {
+    "A": "Pharao von Memphis",
+    "B": "Großkönig von Susa",
+    "C": "Sohn des Himmels in Chang’an",
+    "D": "König von Jerusalem",
+}
+
+
+def execute_diplomacy_interaction(world, player, other, action_kind):
+    """Deterministically execute a direct diplomacy button click with real consequences."""
+    valid = (
+        "FLATTER", "INSULT", "GREET", "GIFT", "OPEN_BORDERS",
+        "TRADE_PACT", "DEMAND_TRIBUTE", "MAKE_PEACE", "DECLARE_WAR", "REJECT",
+    )
+    if action_kind not in valid:
+        raise ValueError(f"Unbekannte Diplomatieaktion: {action_kind}")
+    w = deepcopy(world)
+    ensure_diplomacy(w)
+    link = pair(player, other)
+    at_war = link in w["wars"]
+    record = _diplomacy_record(w, player, other)
+    record["met"] = True
+    if not record["met_round"]:
+        record["met_round"] = w.get("round", 1)
+    for left, right in ((player, other), (other, player)):
+        if right not in w["civs"][left]["known"]:
+            w["civs"][left]["known"].append(right)
+            w["civs"][left]["known"].sort()
+
+    title = _RULER_TITLES.get(other, other)
+    my_units = sum(u["c"] == player for u in w.get("units", {}).values())
+    their_units = sum(u["c"] == other for u in w.get("units", {}).values())
+    before_rel = record["relation"]
+    triggered = None
+    demand_text = None
+    outcome = "APPLIED"
+
+    if action_kind == "FLATTER":
+        if record.get("flattered_round") == w["round"]:
+            _update_diplomacy(w, player, other, -2, "Übertriebene Schmeichelei durchschaut.")
+            reply = f"Der {title} hebt die Hand: „Hohle Lobeshymnen hörten wir in dieser Runde schon genug. Beweist Eure Freundschaft durch Taten oder Gold!“"
+            outcome = "REBUFFED"
+        else:
+            gain = 3 if before_rel <= -30 else (8 if before_rel >= 10 else 6)
+            record["flattered_round"] = w["round"]
+            _update_diplomacy(w, player, other, gain, "Hofschmeichelei wohlwollend aufgenommen.")
+            if at_war:
+                reply = f"Der {title} nickt kühl: „Selbst im Krieg erkennt Ihr unsere Größe an. Vielleicht ist Frieden doch nicht unmöglich.“"
+            elif record["relation"] >= 16 and w["round"] >= max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0)):
+                triggered = "OFFER_TRADE"
+                demand_text = "Handelsabkommen: Beide Reiche erhalten sofort +3 Gold."
+                if [other, player, "TRADE"] not in w["offers"]:
+                    w["offers"].append([other, player, "TRADE"])
+                reply = f"Der {title} lächelt wohlwollend: „Eure ehrenvollen Worte ehren auch Euch. Lasst uns dies mit einem Handelsabkommen (+3 Gold für beide) krönen!“"
+            else:
+                reply = f"Der {title} nimmt Eure Ehrerbietung wohlwollend entgegen. Unsere Höfe rücken näher zusammen."
+
+    elif action_kind == "INSULT":
+        had_borders = bool(record.get("open_borders"))
+        w["offers"] = [o for o in w["offers"] if not (o[0] == player and o[1] == other)]
+        _update_diplomacy(w, player, other, -15, "Schwere Beleidigung am Hof.", open_borders=False)
+        border_note = " Unsere Grenzen sind für Euch ab sofort geschlossen!" if had_borders else ""
+        if not at_war and record["relation"] <= -25:
+            _apply_diplomacy_offer(w, other, player, "WAR")
+            triggered = "DECLARE_WAR"
+            outcome = "DECLARE_WAR"
+            reply = f"Der {title} springt zornig auf: „Genug dieser Unverschämtheit!{border_note} Unsere Heere marschieren — es herrscht Krieg!“"
+        elif not at_war and record["relation"] <= -12:
+            triggered = "DEMAND_TRIBUTE"
+            demand_text = "Genugtuung: 3 Gold Tribut zahlen, sonst droht Krieg."
+            reply = f"Der {title} funkelt Euch an: „Für diesen Frevel fordern wir sofort 3 Gold Wiedergutmachung!{border_note}“"
+        else:
+            reply = f"Der {title} verengt die Augen: „Hütet Eure Zunge, Gesandter! Noch eine solche Schmähung und Ihr werdet es bereuen.{border_note}“"
+
+    elif action_kind == "GREET":
+        if w["round"] < record.get("cooldown_until", 0):
+            raise ValueError("Offizielle Begrüßung wurde kürzlich bereits ausgetauscht.")
+        _update_diplomacy(
+            w, player, other, 3, "Offizielle Grüße ausgetauscht.",
+            cooldown_until=w["round"] + 1,
+        )
+        reply = f"Der {title} erwidert Euren Gruß in feierlichem Zeremoniell."
+
+    elif action_kind == "GIFT":
+        if w["civs"][player]["gold"] < 3:
+            raise ValueError("Mindestens 3 Gold für ein Staatsgeschenk erforderlich.")
+        w["civs"][player]["gold"] -= 3
+        w["civs"][other]["gold"] += 3
+        record.pop("flattered_round", None)
+        _update_diplomacy(w, player, other, 8, "Staatsgeschenk von 3 Gold überreicht.")
+        reply = f"Der {title} nimmt die 3 Gold dankend an: „Großzügigkeit schafft wahres Vertrauen zwischen unseren Reichen.“"
+
+    elif action_kind == "OPEN_BORDERS":
+        if at_war:
+            raise ValueError("Im Krieg können keine offenen Grenzen vereinbart werden.")
+        if record.get("open_borders"):
+            raise ValueError("Die Grenzen zwischen unseren Reichen sind bereits geöffnet.")
+        if record["relation"] < -5:
+            _update_diplomacy(w, player, other, -1, "Offene Grenzen wegen Misstrauens abgelehnt.")
+            outcome = "REFUSED"
+            reply = f"Der {title} schüttelt den Kopf: „Solange Misstrauen herrscht (Beziehung {before_rel}, benötigt mindestens −5), bleiben unsere Grenzposten verschlossen.“"
+        else:
+            _update_diplomacy(w, player, other, 4, "Offene Grenzen vereinbart.", open_borders=True)
+            reply = f"Der {title} besiegelt das Abkommen: „Unsere Grenzen stehen Euren Einheiten und Gesandten ab sofort offen.“"
+
+    elif action_kind == "TRADE_PACT":
+        if at_war:
+            raise ValueError("Im Krieg ist kein Handelsabkommen möglich.")
+        trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
+        if w["round"] < trade_until:
+            raise ValueError(f"Handelskarawanen ruhen noch bis Runde {trade_until}.")
+        incoming_trade = [other, player, "TRADE"] in w["offers"]
+        if record["relation"] < -10 and not incoming_trade:
+            _update_diplomacy(w, player, other, -1, "Handelsabkommen wegen schlechter Beziehung abgelehnt.")
+            outcome = "REFUSED"
+            reply = f"Der {title} lehnt ab: „Verbessert zuerst unser Verhältnis (aktuell {before_rel}, benötigt mindestens −10), bevor wir Karawanen senden.“"
+        else:
+            if not incoming_trade:
+                w["offers"].append([other, player, "TRADE"])
+            _apply_diplomacy_offer(w, player, other, "TRADE")
+            reply = f"Der {title} hebt den Kelch: „Das Handelsabkommen ist geschlossen! Beide Schatzkammern erhalten sofort +3 Gold.“"
+
+    elif action_kind == "DEMAND_TRIBUTE":
+        if at_war:
+            raise ValueError("Im offenen Krieg werden Tribute auf dem Schlachtfeld entschieden.")
+        if my_units > their_units and w["civs"][other]["gold"] >= 1:
+            amount = min(3, w["civs"][other]["gold"])
+            w["civs"][other]["gold"] -= amount
+            w["civs"][player]["gold"] += amount
+            _record_economy_receipt(w, player, "loot", amount)
+            _update_diplomacy(w, player, other, -10, f"{amount} Gold Tribut erpresst.")
+            if record["relation"] <= -10:
+                record["open_borders"] = False
+            reply = f"Der {title} knirscht mit den Zähnen: „Angesichts Eurer Übermacht zahlen wir {amount} Gold — doch vergessen werden wir diese Demütigung nie!“"
+        else:
+            _update_diplomacy(w, player, other, -12, "Tributforderung empört zurückgewiesen.", open_borders=False)
+            if record["relation"] <= -25:
+                _apply_diplomacy_offer(w, other, player, "WAR")
+                triggered = "DECLARE_WAR"
+                outcome = "DECLARE_WAR"
+                reply = f"Der {title} lacht verächtlich: „Tribut an Euch?! Holt ihn Euch doch mit dem Schwert — es herrscht Krieg!“"
+            else:
+                outcome = "REFUSED"
+                reply = f"Der {title} weist Eure Forderung empört zurück: „Kein einziges Goldstück werdet Ihr von uns erpressen!“"
+
+    elif action_kind == "MAKE_PEACE":
+        if not at_war:
+            raise ValueError("Es herrscht derzeit kein Krieg mit diesem Reich.")
+        incoming_peace = [other, player, "PEACE"] in w["offers"]
+        if incoming_peace or record["relation"] >= -45 or my_units >= their_units:
+            if not incoming_peace:
+                w["offers"].append([other, player, "PEACE"])
+            _apply_diplomacy_offer(w, player, other, "PEACE")
+            reply = f"Der {title} senkt das Banner: „Genug Blut ist geflossen. Der Waffenstillstand gilt ab sofort.“"
+        else:
+            triggered = "DEMAND_TRIBUTE"
+            demand_text = "Friedensbedingung: 3 Gold Reparation zahlen."
+            outcome = "REFUSED"
+            reply = f"Der {title} blickt streng: „Unsere Heere sind im Vorteil. Zahlt 3 Gold Tribut als Reparation, wenn Ihr Frieden wollt!“"
+
+    elif action_kind == "DECLARE_WAR":
+        if at_war:
+            raise ValueError("Ihr befindet Euch bereits im Krieg mit diesem Reich.")
+        last_peace = w.get("war_peace", {}).get(link)
+        if last_peace is not None and w["round"] < last_peace + _rule_value(w, "war_cooldown"):
+            raise ValueError("Der Waffenstillstand bindet Euch noch in dieser Runde.")
+        _apply_diplomacy_offer(w, player, other, "WAR")
+        triggered = "DECLARE_WAR"
+        outcome = "DECLARE_WAR"
+        reply = f"Der {title} zieht die Klinge: „So sei es! Mögen die Götter entscheiden, wessen Reich diesen Krieg übersteht!“"
+
+    elif action_kind == "REJECT":
+        _apply_diplomacy_offer(w, player, other, "REJECT")
+        reply = f"Der {title} nimmt Eure Ablehnung kühl zur Kenntnis."
+
+    delta = record["relation"] - before_rel
+    return w, dict(
+        reply=reply,
+        relation_delta=delta,
+        outcome=outcome,
+        triggered_action=triggered,
+        demand_text=demand_text,
+    )
+
+def _rule_value(w,key):
+    return w.get("rules",{}).get(key,DEFAULT_RULES[key])
+
+def improvement_entry(w, p):
+    entries = w.get("improvements", {})
+    return entries.get(p, entries.get(str(p)))
+
+def improvement_at(w, p):
+    entry = improvement_entry(w, p)
+    return entry.get("kind") if isinstance(entry, dict) and not entry.get("pillaged") else None
+
+def road_at(w, p):
+    roads = w.get("roads", {})
+    entry = roads.get(p, roads.get(str(p)))
+    if isinstance(entry, dict) and not entry.get("pillaged"):
+        return True
+    return improvement_at(w, p) == "ROAD"
+
+def _fresh_water_near(w, p):
+    for q in nearby_on(w, p, 1):
+        terrain = canonical_terrain(w["tiles"][q])
+        if terrain in ("Fluss", "Meer") or improvement_at(w, q) == "IRRIGATION":
+            return True
+    return False
+
+
+def tile_yields(w, p):
+    """Tile production before city, faction and happiness modifiers."""
+    result = list(YIELDS[canonical_terrain(w["tiles"][p])])
+    kind = improvement_at(w, p)
+    if kind == "FARM":
+        result[0] += 1
+        result[1] += 1
+    elif kind == "MINE":
+        result[1] += 1
+        result[2] += 1
+    elif kind == "IRRIGATION":
+        result[0] += 2
+    elif kind == "QUARRY":
+        result[1] += 1
+        result[2] += 1
+    elif kind == "LUMBER_CAMP":
+        result[1] += 2
+    elif kind == "TRADING_POST":
+        result[2] += 2
+    if kind == "ROAD" or road_at(w, p):
+        linked = any(road_at(w, q) for q in neighbors(w, p))
+        result[2] += 1 + int(linked)
+    return result
+
+
+def road_trade_routes(w, c):
+    """Return sorted, JSON-safe active trade routes formed by unbroken ROAD chains."""
+    road_tiles = {
+        int(p) for p, entry in w.get("improvements", {}).items()
+        if isinstance(entry, dict) and entry.get("kind") == "ROAD" and not entry.get("pillaged")
+    } | {
+        int(p) for p, entry in w.get("roads", {}).items()
+        if isinstance(entry, dict) and not entry.get("pillaged")
+    }
+    if not road_tiles:
+        return []
+    # Map each road tile to a connected-component ID via deterministic BFS.
+    comp = {}
+    cid = 0
+    for start in sorted(road_tiles):
+        if start in comp:
+            continue
+        queue = [start]
+        comp[start] = cid
+        while queue:
+            cur = queue.pop(0)
+            for nxt in neighbors(w, cur):
+                if nxt in road_tiles and nxt not in comp:
+                    comp[nxt] = cid
+                    queue.append(nxt)
+        cid += 1
+
+    # Determine which road components touch each city (on the city tile or adjacent).
+    city_comps = {}
+    for city_id, town in sorted(w.get("cities", {}).items()):
+        touched = {
+            comp[q] for q in nearby_on(w, town["p"], 1) if q in comp
+        }
+        if touched:
+            city_comps[city_id] = touched
+
+    routes = []
+    city_ids = sorted(city_comps.keys())
+    for i, id_a in enumerate(city_ids):
+        city_a = w["cities"][id_a]
+        for id_b in city_ids[i + 1:]:
+            city_b = w["cities"][id_b]
+            if not (city_a["c"] == c or city_b["c"] == c):
+                continue
+            if not (city_comps[id_a] & city_comps[id_b]):
+                continue
+            other = city_b["c"] if city_a["c"] == c else city_a["c"]
+            if other != c and pair(c, other) in w.get("wars", ()):
+                continue
+            dist = distance_on(w, city_a["p"], city_b["p"])
+            bonus = 1 + (city_a["pop"] + city_b["pop"]) // 2 + dist // 4
+            if "Markt" in city_a.get("buildings", ()) or "Satrapenpalast" in city_a.get("buildings", ()):
+                bonus += 1
+            if "Markt" in city_b.get("buildings", ()) or "Satrapenpalast" in city_b.get("buildings", ()):
+                bonus += 1
+            if has_wonder(w, c, "Seidenstraßen-Tor"):
+                bonus += 1
+            routes.append({
+                "from": id_a,
+                "to": id_b,
+                "civs": [city_a["c"], city_b["c"]],
+                "length": dist,
+                "gold": int(bonus),
+            })
+    return routes
+
+
+def _destinations(w, c, unit, occupied):
+    territory = borders(w)
+    def open_tile(q):
+        town = w["cities"].get(str(q))
+        if q in occupied or not passable(w, q) or (town and town["c"] != c):
+            return False
+        owner = territory.get(q, (None, None))[1]
+        if owner and owner != c:
+            record = w.get("diplomacy", {}).get(diplomacy_pair_key(c, owner), {})
+            return bool(record.get("open_borders"))
+        return True
+
+    start = unit["p"]
+    first = [q for q in neighbors(w, start) if open_tile(q)]
+    kind = unit.get("k")
+    terrain = canonical_terrain(w["tiles"][start])
+    on_road = unit.get("started_road", improvement_at(w, start) == "ROAD")
+    fast = (
+        on_road
+        or kind in ("Reiter", "Königsbote", "Han-Pionier")
+        or (kind == "Streitwagen" and terrain in ("Aue", "Wüste"))
+        or (kind == "Nil-Bote" and terrain in ("Fluss", "Aue"))
+        or (kind == "Schleuderer" and terrain in ("Hügel", "Wüste"))
+        or (kind in ("Bote", "Reiter", "Königsbote") and has_wonder(w, c, "Großer Leuchtturm"))
+    )
+    if not fast:
+        return first
+    # A multi-step move still needs unobstructed intermediate tiles.
+    second = {q for mid in first for q in neighbors(w, mid) if open_tile(q)}
+    if kind == "Königsbote" and on_road:
+        third = {q for mid in second for q in neighbors(w, mid) if open_tile(q)}
+        return sorted(third.union(second, first))
+    return sorted(second.union(first))
+
+def _fortified_garrison(w, town):
+    return any(
+        unit.get("fortified", False) and unit["c"] == town["c"] and unit["p"] == town["p"]
+        for unit in w["units"].values()
+    )
+
+def _fortified_in_own_city(w, unit):
+    town = w["cities"].get(str(unit["p"]))
+    return bool(unit.get("fortified", False) and town and town["c"] == unit["c"])
+
 
 def legal(w,c):
     if w["winner"] or c!=w["active"]:
@@ -171,77 +912,396 @@ def legal(w,c):
     f = w["civs"][c]
     land = borders(w)
     occupied = {u["p"] for u in w["units"].values()}
+    if f.get("economy_policy_changed_round", 0) != w["round"]:
+        for policy in ECONOMY_POLICIES:
+            if policy != f.get("economy_policy", "BALANCED"):
+                opts.append(dict(type="ECONOMY_POLICY", policy=policy))
     for i,u in owned(w,c,"units").items():
+        if u.get("fortified", False):
+            opts.append(dict(type="UNFORTIFY",unit=i))
         if u["used"]:
             continue
         p = u["p"]
-        for q in neighbors(w,p):
-            t = w["cities"].get(str(q))
-            if q not in occupied and passable(w,q) and (not t or t["c"]==c):
+        town = w["cities"].get(str(p))
+        if town and town["c"] == c and not u.get("fortified", False):
+            opts.append(dict(type="FORTIFY",unit=i))
+        remaining = u.get("workshop")
+        if (u["k"] in ("Bauarbeiter", "Han-Pionier") and "Maurer" in f["tech"]
+                and remaining != "MOVE" and land.get(p, (None, None))[1] == c):
+            existing_entry = improvement_entry(w, p)
+            existing = improvement_at(w, p)
+            terrain = canonical_terrain(w["tiles"][p])
+            is_pillaged = bool(
+                (isinstance(existing_entry, dict) and existing_entry.get("pillaged"))
+                or (isinstance(w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))), dict)
+                    and w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))).get("pillaged"))
+            )
+            for imp in IMPROVEMENTS:
+                if imp in ("FARM", "MINE", "ROAD"):
+                    if imp != existing:
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "IRRIGATION":
+                    if imp != existing and terrain in ("Aue", "Fluss", "Wüste") and _fresh_water_near(w, p):
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "QUARRY":
+                    if imp != existing and terrain in ("Salzpfanne", "Ruinen", "Wüste"):
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "LUMBER_CAMP":
+                    if imp != existing and terrain == "Forst":
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "TRADING_POST":
+                    if imp != existing and passable(w, p):
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "DRAIN_MARSH":
+                    if terrain == "Salzpfanne":
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "CLEAR_FOREST":
+                    if terrain == "Forst":
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+                elif imp == "REPAIR":
+                    if is_pillaged:
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+        if remaining != "BUILD":
+            for q in _destinations(w, c, u, occupied):
                 opts.append(dict(type="MOVE",unit=i,to=q))
-        if u["k"]=="Siedler" and p not in land and passable(w,p):
+        if (u["k"]=="Siedler" and p not in land and passable(w,p)
+                and not any(unit_id!=i and other["p"]==p
+                            for unit_id,other in w["units"].items())):
             opts.append(dict(type="FOUND_CITY",unit=i))
         reach = UNITS[u["k"]][3]
         for key in ("units","cities"):
             for j,v in w[key].items():
                 if pair(c,v["c"]) in w["wars"] and distance_on(w,p,v["p"])<=reach and reach:
-                    if key=="cities" and v["p"] in occupied:
+                    if (key=="cities" and v["p"] in occupied
+                            and not _fortified_garrison(w,v)):
                         continue
                     opts.append(dict(type="ATTACK",unit=i,target=key+":"+j))
     unit_catalog = catalog(c)
-    building = SPECIAL[c]["building"]
-    _,building_gold,building_tech = BUILDINGS[building]
+    special_building = SPECIAL[c]["building"]
+    wonders_built = w.get("wonders_built", {})
+    wonders_in_progress = {t["build"] for t in owned(w,c,"cities").values() if t["build"] in WONDERS}
     for j,t in owned(w,c,"cities").items():
         if t["build"]:
+            remaining = max(0, production_cost(c, t["build"])[0] - t.get("work", 0))
+            rush_cost = (remaining + 1) // 2
+            if remaining and f["gold"] >= rush_cost:
+                opts.append(dict(type="RUSH_BUY", city=j))
             continue
         for k,(_,gold,_,_,need) in unit_catalog.items():
             if gold<=f["gold"] and (not need or need in f["tech"]):
                 opts.append(dict(type="PRODUCE",city=j,item=k))
-        if (building not in t.get("buildings",()) and building_gold<=f["gold"]
-                and building_tech in f["tech"]):
-            opts.append(dict(type="PRODUCE",city=j,item=building))
+        for bname,(bwork,bgold,btech) in {**BASIC_BUILDINGS, special_building: BUILDINGS[special_building]}.items():
+            if (bname not in t.get("buildings",()) and bgold<=f["gold"]
+                    and (not btech or btech in f["tech"])):
+                opts.append(dict(type="PRODUCE",city=j,item=bname))
+        for wname,(_,wgold,wtech) in WONDERS.items():
+            if (wname not in wonders_built and wname not in wonders_in_progress
+                    and wgold<=f["gold"] and (not wtech or wtech in f["tech"])):
+                opts.append(dict(type="PRODUCE",city=j,item=wname))
     for k,(_,deps) in tech_catalog(c).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
             opts.append(dict(type="RESEARCH",tech=k))
     for b in contacts(w,c):
-        if pair(c,b) in w["wars"]:
+        link = pair(c,b)
+        record = w.get("diplomacy", {}).get(diplomacy_pair_key(c,b), _diplomacy_defaults())
+        outgoing = {offer[2] for offer in w["offers"] if offer[:2] == [c,b]}
+        incoming = {offer[2] for offer in w["offers"] if offer[:2] == [b,c]}
+        if w["round"] >= record.get("cooldown_until", 0):
+            opts.append(dict(type="GREET", other=b))
+        if f["gold"] >= 3:
+            opts.append(dict(type="GIFT", other=b))
+        if link not in w["wars"]:
+            if not record.get("open_borders"):
+                opts.append(dict(type="OPEN_BORDERS", other=b))
+            trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
+            if w["round"] >= trade_until and not ({"TRADE", "TRADE_PACT"} & (outgoing | incoming)):
+                opts.append(dict(type="TRADE_PACT", other=b))
+        elif "PEACE" not in outgoing:
+            opts.append(dict(type="MAKE_PEACE", other=b))
+        last_peace = w.get("war_peace", {}).get(link)
+        war_ready = (
+            last_peace is None or w["round"] >= last_peace + _rule_value(w, "war_cooldown")
+        ) and w["round"] >= record.get("cooldown_until", 0)
+        if link not in w["wars"] and war_ready:
+            opts.append(dict(type="DECLARE_WAR", other=b))
+
+        if link in w["wars"]:
             modes = ["PEACE"]
         else:
-            modes = ["WAR","TRADE"]
+            modes = []
+            if war_ready:
+                modes.append("WAR")
+            if w["round"] >= max(record.get("trade_until", 0), w.get("trades",{}).get(link,0)):
+                modes.append("TRADE")
         for mode in modes:
             if [c,b,mode] not in w["offers"]:
                 opts.append(dict(type="DIPLOMACY",other=b,mode=mode))
+        if [b,c,"TRADE"] in w["offers"]:
+            opts.append(dict(type="DIPLOMACY",other=b,mode="REJECT"))
     return opts
 
+def _happiness_mult(w, civ=None):
+    happy = _rule_value(w,"happiness_offset")
+    if civ is not None:
+        happy += w.get("civ_rules", {}).get(civ, {}).get("player", {}).get("happiness_offset", 0)
+    if happy < -3:
+        return 0.5
+    if happy < 0:
+        return 0.75
+    if happy >= 5:
+        return 1.25
+    return 1.0
+
 def income(w,t):
-    tech = w["civs"][t["c"]]["tech"]
+    c = t["c"]
+    tech = w["civs"][c]["tech"]
     buildings = t.get("buildings",())
     result = [0,t["pop"],int("Gilde" in tech)*2,1+2*int("Archiv" in tech)]
     has_floodplain = False
+    has_sea = False
+    has_highland = False
     for p,(center,_) in borders(w).items():
         if center==t["p"]:
-            terrain = w["tiles"][p]
-            result = [a+b for a,b in zip(result,YIELDS[terrain])]
-            has_floodplain |= terrain=="Aue"
-    if t["c"]=="A" and has_floodplain:
+            terrain = canonical_terrain(w["tiles"][p])
+            result = [a+b for a,b in zip(result,tile_yields(w,p))]
+            has_floodplain |= terrain in ("Aue", "Fluss")
+            has_sea |= terrain == "Meer"
+            has_highland |= terrain in ("Hügel", "Gebirge")
+    if c=="A" and has_floodplain:
         result[0]+=2
+    if c=="D" and has_highland:
+        result[2]+=1
+        result[3]+=1
+    if "Kornspeicher" in buildings:
+        result[0]+=2
+    if "Aquädukt" in buildings:
+        result[0]+=3
+    if "Bibliothek" in buildings:
+        result[3]+=2
+    if "Markt" in buildings:
+        result[2]+=2
     if "Nilometer" in buildings and has_floodplain:
         result[1]+=2
+        result[3]+=1
+    if "Optik" in tech and has_sea:
+        result[2]+=2
     if "Satrapenpalast" in buildings:
         result[2]+=2
     if "Akademie" in buildings:
         result[3]+=1
+    if "Lehrhaus" in buildings:
+        result[2]+=1
+        result[3]+=1
+        if has_highland:
+            result[1]+=1
+    if has_wonder(w, c, "Große Pyramiden"):
+        result[0]+=2
+        result[1]+=1
+    if has_wonder(w, c, "Hängende Gärten"):
+        result[0]+=2
+    if has_wonder(w, c, "Großer Leuchtturm") and has_sea:
+        result[2]+=2
+    if has_wonder(w, c, "Seidenstraßen-Tor"):
+        result[2]+=2
+    mult = _happiness_mult(w, c)
+    result = [result[0]] + [int(value * mult) for value in result[1:]]
+    policy = w["civs"][c].get("economy_policy", "BALANCED")
+    if policy == "MERCANTILISM":
+        result[0] = max(0, result[0] - 1)
+        result[2] += 1
+    elif policy == "WAR_ECONOMY":
+        result[1] += 1
     return result
+
+
+def _economy_upkeep(w, c):
+    civ = w["civs"][c]
+    policy = civ.get("economy_policy", "BALANCED")
+    cities = owned(w, c, "cities")
+    territory = borders(w)
+    buildings = sum(len(t.get("buildings", ())) for t in cities.values())
+    scale = _rule_value(w, "upkeep_mult") if _rule_value(w, "upkeep_enabled") else 0
+    units_civil = 0
+    units_military = 0
+    units_overseas = 0
+    top_units = []
+    for unit_id, unit in owned(w, c, "units").items():
+        base = UPKEEP.get(unit["k"], 1)
+        if unit["k"] in CIVILIAN_UNITS:
+            units_civil += base
+        else:
+            base += int(policy == "WAR_ECONOMY")
+            units_military += base
+        overseas = int(territory.get(unit["p"], (None, None))[1] != c)
+        units_overseas += overseas
+        top_units.append(dict(
+            id=unit_id, name=unit["k"],
+            upkeep=int(round((base + overseas) * scale)),
+            overseas=bool(overseas),
+        ))
+    diplomacy = sum(
+        1 for key, record in w.get("diplomacy", {}).items()
+        if c in key.split("|", 1) and record.get("open_borders")
+    )
+    values = {
+        "buildings": int(round(buildings * scale)),
+        "units_civil": int(round(units_civil * scale)),
+        "units_military": int(round(units_military * scale)),
+        "units_overseas": int(round(units_overseas * scale)),
+        "diplomacy": int(round(diplomacy * scale)),
+    }
+    top_cities = [
+        dict(id=city_id, name=town.get("name", city_id),
+             upkeep=int(round(len(town.get("buildings", ())) * scale)))
+        for city_id, town in cities.items()
+    ]
+    return values, top_cities, top_units
+
+
+def economy_summary(w, c):
+    """Return the deterministic, JSON-safe treasury forecast for one civilization."""
+    civ = w["civs"][c]
+    cities = owned(w, c, "cities")
+    city_gold = sum(income(w, town)[2] for town in cities.values())
+    happiness = _happiness_mult(w, c)
+    building_gold_raw = sum(
+        2 * sum(building in town.get("buildings", ())
+                for building in ("Markt", "Satrapenpalast"))
+        + int("Lehrhaus" in town.get("buildings", ()))
+        for town in cities.values()
+    )
+    wonder_gold_raw = 0
+    for town in cities.values():
+        if "Großer Leuchtturm" in town.get("wonders", ()):
+            wonder_gold_raw += 2
+        elif has_wonder(w, c, "Großer Leuchtturm"):
+            has_sea = any(
+                center == town["p"] and canonical_terrain(w["tiles"][p]) == "Meer"
+                for p, (center, _) in borders(w).items()
+            )
+            wonder_gold_raw += 2 * int(has_sea)
+        if "Seidenstraßen-Tor" in town.get("wonders", ()) or has_wonder(w, c, "Seidenstraßen-Tor"):
+            wonder_gold_raw += 2
+    wonder_global = 4 * int(has_wonder(w, c, "Apadana von Persepolis"))
+    road_routes = road_trade_routes(w, c)
+    road_trade_income = sum(route["gold"] for route in road_routes)
+    trade_policy_raw = len(cities) * int(civ.get("economy_policy") == "MERCANTILISM")
+    building_income = int(building_gold_raw * happiness)
+    wonder_income = int(wonder_gold_raw * happiness) + wonder_global
+    trade_events = w.get("economy_events", {}).get(c, {}).get("trade", 0)
+    loot = w.get("economy_events", {}).get(c, {}).get("loot", 0)
+    trade_income = trade_policy_raw + trade_events + road_trade_income
+    tiles_income = city_gold - building_income - trade_policy_raw - int(wonder_gold_raw * happiness)
+    income_parts = dict(
+        tiles=tiles_income, buildings=building_income, trade=trade_income,
+        wonders=wonder_income, loot=loot,
+    )
+    income_parts["total"] = sum(income_parts.values())
+    upkeep_parts, top_cities, top_units = _economy_upkeep(w, c)
+    upkeep_parts["total"] = sum(upkeep_parts.values())
+    for values in (top_cities, top_units):
+        values.sort(key=lambda item: (-item["upkeep"], item["id"]))
+    return dict(
+        treasury=int(civ.get("gold", 0)),
+        income=income_parts,
+        upkeep=upkeep_parts,
+        net_per_turn=income_parts["total"] - upkeep_parts["total"],
+        road_trade_income=road_trade_income,
+        road_routes=road_routes,
+        top_cost_cities=top_cities[:5],
+        top_cost_units=top_units[:5],
+        deficit_streak=int(civ.get("deficit_streak", 0)),
+        notice=civ.get("economy_notice", ""),
+    )
+
+
+def _record_economy_receipt(w, c, kind, amount):
+    events = w.setdefault("economy_events", {}).setdefault(c, dict(trade=0, loot=0))
+    events[kind] = events.get(kind, 0) + amount
+
+
+def _complete_city_project(w, c, city_id, town):
+    item = town.get("build")
+    if not item or town["work"] < production_cost(c, item)[0]:
+        return False
+    if item in WONDERS:
+        built = w.setdefault("wonders_built", {})
+        if item not in built:
+            built[item] = dict(civ=c, city=city_id, round=w["round"])
+            town.setdefault("wonders", []).append(item)
+            if item == "Große Mauer":
+                for own_city in owned(w, c, "cities").values():
+                    own_city["hp"] = min(city_max_hp(w, own_city), own_city["hp"] + 4)
+            for other_city in w["cities"].values():
+                if other_city is not town and other_city.get("build") == item:
+                    w["civs"][other_city["c"]]["gold"] += production_cost(other_city["c"], item)[1]
+                    other_city.update(build=None, work=0)
+        else:
+            w["civs"][c]["gold"] += production_cost(c, item)[1]
+        town.update(build=None, work=0)
+        return True
+    if item in BUILDINGS:
+        town.setdefault("buildings", []).append(item)
+        if item == "Stadtmauer":
+            town["hp"] = min(city_max_hp(w, town), town["hp"] + 6)
+        town.update(build=None, work=0)
+        return True
+    for p in nearby_on(w, town["p"], 1):
+        if not passable(w, p):
+            continue
+        if any(unit["p"] == p for unit in w["units"].values()):
+            continue
+        if borders(w).get(p, (None, None))[1] != c:
+            continue
+        bonus_hp = 2 if "Kaserne" in town.get("buildings", ()) else 0
+        spawn(w, c, p, item, bonus_hp=bonus_hp)
+        town.update(build=None, work=0)
+        return True
+    return False
 
 def finish(w,c):
     f = w["civs"][c]
+    f["economy_notice"] = ""
+    ledger = economy_summary(w, c)
+    science_earned = 3 if has_wonder(w, c, "Große Bibliothek") else 0
     f["known"] = contacts(w,c)
+    land = borders(w)
+    bonus_heal = (
+        int(round(BASE_HEAL * _rule_value(w,"heal_mult")))
+        if _rule_value(w,"bonus_heal_enabled") else 0
+    )
     for u in owned(w,c,"units").values():
+        limit = unit_hp(u["k"]) + u.get("bonus_hp", 0)
+        worked = u.pop("workshop", None)
+        u.pop("started_road", None)
+        if not u["used"] and not worked and u["hp"] < limit:
+            heal = 2 if land.get(u["p"], (None, None))[1] == c else 1
+            if u["k"] == "Unsterbliche":
+                heal += 1
+            if has_wonder(w, c, "Hängende Gärten"):
+                heal += 1
+            u["hp"] = min(limit, u["hp"] + heal)
+        if bonus_heal > 0 and u["hp"] < limit:
+            u["hp"] = min(limit, u["hp"] + bonus_heal)
         u["used"] = False
-    for t in owned(w,c,"cities").values():
+    if has_wonder(w, c, "Große Bibliothek"):
+        science_earned = 3
+    if has_wonder(w, c, "Großer Leuchtturm"):
+        f["gold"] += 1
+    road_bonus = ledger.get("road_trade_income", 0)
+    if road_bonus > 0:
+        f["gold"] += road_bonus
+    if has_wonder(w, c, "Apadana von Persepolis"):
+        f["gold"] += 4
+        for other in contacts(w, c):
+            _update_diplomacy(w, c, other, 1)
+    for city_id, t in owned(w,c,"cities").items():
+        max_hp = city_max_hp(w, t)
+        if not t.pop("captured", False) and t["hp"] < max_hp:
+            t["hp"] = min(max_hp, t["hp"] + 1)
         food,work,gold,science = income(w,t)
         f["gold"] += gold
-        f["science"] += science
+        science_earned += science
         t["food"] += food
         if t["food"]>=12*t["pop"]:
             t["food"] -= 12*t["pop"]
@@ -249,23 +1309,24 @@ def finish(w,c):
         k = t["build"]
         if k:
             t["work"] += work
-            if t["work"]>=production_cost(c,k)[0]:
-                if k in BUILDINGS:
-                    t.setdefault("buildings",[]).append(k)
-                    t.update(build=None,work=0)
-                    continue
-                for q in nearby_on(w,t["p"],1):
-                    if not passable(w,q):
-                        continue
-                    if any(u["p"]==q for u in w["units"].values()):
-                        continue
-                    if borders(w).get(q,(None,None))[1]!=c:
-                        continue
-                    spawn(w,c,q,k)
-                    t.update(build=None,work=0)
-                    break
-    if c=="C" and w["round"]%4==0:
-        f["science"]+=1
+            _complete_city_project(w, c, city_id, t)
+    f["gold"] -= ledger["upkeep"]["total"]
+    f["deficit_streak"] = f.get("deficit_streak", 0) + 1 if f["gold"] < 0 else 0
+    if c == "C" and w["round"] % 4 == 0:
+        science_earned += 1
+    if f["deficit_streak"] >= 2 and f["gold"] <= -5:
+        science_earned //= 2
+        for unit in owned(w, c, "units").values():
+            if unit["k"] not in CIVILIAN_UNITS:
+                unit["hp"] = max(1, unit["hp"] - 1)
+        f["economy_notice"] = (
+            "Anhaltendes Defizit: Forschung halbiert, militärische Versorgung "
+            "verursacht 1 LP Schaden."
+        )
+    f["science"] += science_earned
+    w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
+    remember(w, c)
+    register_diplomacy_contacts(w, c)
     k = f["goal"]
     if k and f["science"]>=TECH[k][0]:
         f["science"] -= TECH[k][0]
@@ -280,7 +1341,26 @@ def finish(w,c):
         if w["round"]>=60:
             w["winner"] = "Remis"
         else:
+            barb_rate = _rule_value(w,"barb_rate")
+            rng = Random(w["seed"] * 10000 + w["round"])
+            if barb_rate > 0 and rng.random() < barb_rate:
+                land = borders(w)
+                occupied = ({u["p"] for u in w["units"].values()} |
+                            {t["p"] for t in w["cities"].values()})
+                candidates = [
+                    p for p in range(len(w["tiles"]))
+                    if p not in land and p not in occupied and passable(w,p)
+                ]
+                if candidates:
+                    spawn_barbarian(w,rng.choice(candidates))
+                    for civ in sorted(w["civs"]):
+                        link = pair(civ,"X")
+                        if link not in w["wars"]:
+                            w["wars"].append(link)
             w["round"] += 1
+            if "trades" in w:
+                w["trades"] = {x: r for x, r in w["trades"].items() if r > w["round"]}
+            refresh_diplomacy_statuses(w)
 
 def apply(w,c,a):
     k = a["type"]
@@ -289,47 +1369,164 @@ def apply(w,c,a):
         finish(w,c)
     elif k=="RESEARCH":
         f["goal"] = a["tech"]
+    elif k == "ECONOMY_POLICY":
+        f["economy_policy"] = a["policy"]
+        f["economy_policy_changed_round"] = w["round"]
+    elif k == "RUSH_BUY":
+        town = w["cities"][a["city"]]
+        remaining = max(0, production_cost(c, town["build"])[0] - town.get("work", 0))
+        w["civs"][c]["gold"] -= (remaining + 1) // 2
+        town["work"] += remaining
+        _complete_city_project(w, c, a["city"], town)
+    elif k in ("FORTIFY", "UNFORTIFY"):
+        u = w["units"][a["unit"]]
+        u["fortified"] = k == "FORTIFY"
+        if k == "FORTIFY":
+            u["used"] = True
     elif k=="PRODUCE":
         w["cities"][a["city"]]["build"] = a["item"]
         f["gold"] -= production_cost(c,a["item"])[1]
     elif k=="DIPLOMACY":
-        b,m = a["other"],a["mode"]
-        link = pair(c,b)
-        if m=="WAR":
-            w["wars"].append(link)
-            w["offers"] = [x for x in w["offers"] if pair(*x[:2])!=link]
-        elif [b,c,m] in w["offers"]:
-            w["offers"].remove([b,c,m])
-            if m=="PEACE":
-                w["wars"].remove(link)
-            else:
-                for side in (b,c):
-                    w["civs"][side]["gold"] += 3
+        _apply_diplomacy_offer(w, c, a["other"], a["mode"])
+    elif k=="GREET":
+        _update_diplomacy(
+            w, c, a["other"], 1, "Die Herrscher tauschten Grüße aus.",
+            cooldown_until=w["round"] + 1,
+        )
+    elif k=="FLATTER":
+        rec = _diplomacy_record(w, c, a["other"])
+        if rec.get("flattered_round") == w["round"]:
+            _update_diplomacy(w, c, a["other"], -2, "Übertriebene Schmeichelei durchschaut.")
         else:
-            w["offers"].append([c,b,m])
+            rec["flattered_round"] = w["round"]
+            _update_diplomacy(w, c, a["other"], 6, "Schmeichelei am Hof.")
+    elif k=="INSULT":
+        rec = _update_diplomacy(w, c, a["other"], -15, "Beleidigung ausgesprochen.", open_borders=False)
+        if pair(c, a["other"]) not in w["wars"] and rec["relation"] <= -25:
+            _apply_diplomacy_offer(w, a["other"], c, "WAR")
+    elif k=="GIFT":
+        f["gold"] -= 3
+        w["civs"][a["other"]]["gold"] += 3
+        _update_diplomacy(w, c, a["other"], 5, "Ein Geschenk von 3 Gold wurde übergeben.")
+    elif k=="OPEN_BORDERS":
+        _update_diplomacy(
+            w, c, a["other"], 2, "Die Grenzen wurden geöffnet.", open_borders=True
+        )
+    elif k=="TRADE_PACT":
+        _apply_diplomacy_offer(w, c, a["other"], "TRADE")
+    elif k=="MAKE_PEACE":
+        _apply_diplomacy_offer(w, c, a["other"], "PEACE")
+    elif k=="DECLARE_WAR":
+        _apply_diplomacy_offer(w, c, a["other"], "WAR")
     else:
         u = w["units"][a["unit"]]
         u["used"] = True
-        if k=="MOVE":
-            u["p"] = a["to"]
+        u["fortified"] = False
+        if k in ("MOVE", "BUILD"):
+            if k == "MOVE":
+                u["p"] = a["to"]
+            else:
+                imp = a["improvement"]
+                pos = u["p"]
+                u["started_road"] = road_at(w, pos)
+                improvements = w.setdefault("improvements", {})
+                if imp == "CLEAR_FOREST":
+                    w["tiles"][pos] = "Aue"
+                    improvements.pop(pos, None)
+                    improvements.pop(str(pos), None)
+                    own_cities = list(owned(w, c, "cities").values())
+                    if own_cities:
+                        nearest = min(own_cities, key=lambda t: (distance_on(w, pos, t["p"]), t["p"]))
+                        if nearest.get("build"):
+                            nearest["work"] = nearest.get("work", 0) + 6
+                elif imp == "DRAIN_MARSH":
+                    w["tiles"][pos] = "Aue"
+                    improvements.pop(pos, None)
+                    improvements.pop(str(pos), None)
+                elif imp == "REPAIR":
+                    entry = improvement_entry(w, pos)
+                    if isinstance(entry, dict) and entry.get("pillaged"):
+                        entry["pillaged"] = False
+                    roads = w.get("roads", {})
+                    r_entry = roads.get(pos, roads.get(str(pos)))
+                    if isinstance(r_entry, dict) and r_entry.get("pillaged"):
+                        r_entry["pillaged"] = False
+                elif imp == "ROAD":
+                    improvements.pop(str(pos), None)
+                    improvements[pos] = dict(kind="ROAD", built_round=w["round"])
+                    w.setdefault("roads", {})[str(pos)] = dict(civ=c, built_round=w["round"], pillaged=False)
+                else:
+                    improvements.pop(str(pos), None)
+                    improvements[pos] = dict(kind=imp, built_round=w["round"])
+            # Workshop: only the complementary action may follow. These flags
+            # exist only in previews / within the turn, never in saved frames.
+            if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
+                    and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
+                            for t in owned(w, c, "cities").values())):
+                u["workshop"] = "BUILD" if k == "MOVE" else "MOVE"
+                u["used"] = False
         elif k=="FOUND_CITY":
             city(w,c,u["p"])
             del w["units"][a["unit"]]
         else:
             key,j = a["target"].split(":")
             v = w[key][j]
-            v["hp"] -= UNITS[u["k"]][2]
+            damage = UNITS[u["k"]][2]
+            if u["k"] == "Katapult" and key == "cities":
+                damage += 2
+            if u["k"] == "Armbrustschütze":
+                damage += 1
+            if u["k"] == "Schleuderer" and (
+                canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
+                or canonical_terrain(w["tiles"][v["p"]]) == "Hügel"
+            ):
+                damage += 1
+            if u["k"] == "Makkabäer" and (
+                canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
+                or borders(w).get(u["p"], (None, None))[1] == c
+            ):
+                damage += 1
+            if has_wonder(w, c, "Terrakotta-Armee"):
+                damage += 1
+            reduction = 0
+            if w.get("grid") and key=="units" and w["tiles"][v["p"]]=="Forst":
+                reduction += 1
+            if key == "units" and _fortified_in_own_city(w, v):
+                reduction += 2
+            elif key == "cities":
+                if _fortified_garrison(w, v):
+                    reduction += 2
+                if "Stadtmauer" in v.get("buildings", ()):
+                    reduction += 2
+                if has_wonder(w, v["c"], "Große Mauer"):
+                    reduction += 2
+            # Fortification & walls reduce damage; a hit still deals at least one.
+            damage = max(1, damage - reduction)
+            v["hp"] -= damage
             if v["hp"]<=0:
                 if key=="units":
+                    if v["c"]=="X":
+                        f["gold"] += 3
+                        _record_economy_receipt(w, c, "loot", 3)
                     del w[key][j]
                 else:
                     b = v["c"]
-                    v.update(c=c,hp=6,build=None,work=0,buildings=[])
+                    v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
+                    for unit in w["units"].values():
+                        if unit["p"] == v["p"]:
+                            unit["fortified"] = False
                     if not owned(w,b,"cities"):
                         del w["civs"][b]
                         w["units"] = {i:x for i,x in w["units"].items() if x["c"]!=b}
                         w["wars"] = [x for x in w["wars"] if b not in x]
                         w["offers"] = [x for x in w["offers"] if b not in x]
+                        if "trades" in w:
+                            w["trades"] = {x: r for x, r in w["trades"].items() if b not in x}
+    remember(w, c)
+    if k != "END_TURN":
+        for side in sorted(w["civs"]):
+            w["civs"][side]["known"] = contacts(w, side)
+            register_diplomacy_contacts(w, side)
 
 class ActionValidator:
     @staticmethod
@@ -341,11 +1538,13 @@ class ActionValidator:
         for n,a in enumerate(actions,1):
             if a not in legal(w,c) or (a==END and n!=len(actions)):
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])
-            if a["type"]=="DIPLOMACY":
+            if a["type"] in DIPLOMACY_ACTION_TYPES:
                 if a["other"] in talked:
                     raise ValueError("Nur ein Kontakt je Nachbar pro Zug")
                 talked.add(a["other"])
             for side in w["civs"]:
                 w["civs"][side]["known"] = contacts(w,side)
+            if complete and a==END and c in w["civs"]:
+                w["civs"][c]["lastActions"] = deepcopy(actions[:-1])
             apply(w,c,a)
         return w

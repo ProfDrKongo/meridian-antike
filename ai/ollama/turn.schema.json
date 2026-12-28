@@ -17,6 +17,39 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "type": {"type": "string", "enum": ["BUILD"]},
+              "unit": {"type": "string", "minLength": 1, "maxLength": 16},
+              "improvement": {
+                "type": "string",
+                "enum": [
+                  "FARM",
+                  "MINE",
+                  "ROAD",
+                  "IRRIGATION",
+                  "QUARRY",
+                  "LUMBER_CAMP",
+                  "TRADING_POST",
+                  "DRAIN_MARSH",
+                  "CLEAR_FOREST",
+                  "REPAIR"
+                ]
+              }
+            },
+            "required": ["type", "unit", "improvement"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["FORTIFY", "UNFORTIFY"]},
+              "unit": {"type": "string", "minLength": 1, "maxLength": 16}
+            },
+            "required": ["type", "unit"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
               "type": {
                 "type": "string",
                 "enum": [
@@ -82,13 +115,36 @@
                   "Wache",
                   "Bote",
                   "Siedler",
+                  "Bauarbeiter",
                   "Sch\u00fctze",
+                  "Reiter",
+                  "Katapult",
                   "Streitwagen",
+                  "Nil-Bote",
                   "Unsterbliche",
+                  "K\u00f6nigsbote",
                   "Armbrustsch\u00fctze",
+                  "Han-Pionier",
+                  "Schleuderer",
+                  "Makkab\u00e4er",
+                  "Kornspeicher",
+                  "Bibliothek",
+                  "Markt",
+                  "Kaserne",
+                  "Stadtmauer",
+                  "Aqu\u00e4dukt",
                   "Nilometer",
                   "Satrapenpalast",
-                  "Akademie"
+                  "Akademie",
+                  "Lehrhaus",
+                  "Gro\u00dfe Pyramiden",
+                  "Gro\u00dfe Bibliothek",
+                  "H\u00e4ngende G\u00e4rten",
+                  "Apadana von Persepolis",
+                  "Terrakotta-Armee",
+                  "Gro\u00dfe Mauer",
+                  "Gro\u00dfer Leuchtturm",
+                  "Seidenstra\u00dfen-Tor"
                 ]
               }
             },
@@ -112,13 +168,17 @@
                 "type": "string",
                 "enum": [
                   "Bogen",
+                  "Maurer",
                   "Archiv",
                   "Gilde",
                   "Optik",
                   "Signal",
                   "Wagenbau",
                   "Reichsstra\u00dfe",
-                  "Mechanik"
+                  "Mechanik",
+                  "Schriftrollen",
+                  "Reiterei",
+                  "Belagerung"
                 ]
               }
             },
@@ -142,7 +202,8 @@
                 "enum": [
                   "A",
                   "B",
-                  "C"
+                  "C",
+                  "D"
                 ]
               },
               "mode": {
@@ -150,7 +211,8 @@
                 "enum": [
                   "WAR",
                   "TRADE",
-                  "PEACE"
+                  "PEACE",
+                  "REJECT"
                 ]
               }
             },
@@ -158,6 +220,38 @@
               "type",
               "other",
               "mode"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "GREET",
+                  "GIFT",
+                  "OPEN_BORDERS",
+                  "TRADE_PACT",
+                  "MAKE_PEACE",
+                  "DECLARE_WAR",
+                  "FLATTER",
+                  "INSULT"
+                ]
+              },
+              "other": {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "D"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "other"
             ]
           },
           {
@@ -186,6 +280,37 @@
               "unit",
               "target"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["ECONOMY_POLICY"]
+              },
+              "policy": {
+                "type": "string",
+                "enum": ["BALANCED", "MERCANTILISM", "WAR_ECONOMY"]
+              }
+            },
+            "required": ["type", "policy"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["RUSH_BUY"]
+              },
+              "city": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": ["type", "city"]
           },
           {
             "type": "object",

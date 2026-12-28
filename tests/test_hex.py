@@ -1,7 +1,7 @@
 import unittest
 from itertools import combinations
 
-from engine.game import ActionValidator, borders, distance_on, finish, legal, neighbors, new, new_hex, sight, spawn
+from engine.game import ActionValidator, borders, distance_on, finish, legal, neighbors, new, new_hex, passable, sight, spawn, tile_yields
 from rules.catalog import IMPASSABLE, LEGACY_TERRAINS, YIELDS
 
 
@@ -17,6 +17,14 @@ def connected_cells(world, candidates):
 
 
 class HexMap(unittest.TestCase):
+    def test_hill_mining(self):
+        world = new_hex(19)
+        p = world["tiles"].index("Hügel")
+        self.assertTrue(passable(world, p))
+        self.assertEqual(tile_yields(world, p), [0, 2, 3, 0])
+        world.setdefault("improvements", {})[str(p)] = {"kind": "MINE", "built_round": 1}
+        self.assertEqual(tile_yields(world, p), [0, 3, 4, 0])
+
     def test_seed_and_terrain(self):
         self.assertEqual(new_hex(19), new_hex(19))
         self.assertNotEqual(new_hex(19)["tiles"], new_hex(20)["tiles"])
@@ -40,6 +48,29 @@ class HexMap(unittest.TestCase):
                     self.assertTrue(all(tiles[p] not in IMPASSABLE for p in claims))
                     yields.add(tuple(map(sum, zip(*(YIELDS[tiles[p]] for p in claims)))))
                 self.assertEqual(len(yields), 1)
+
+    def test_saltpans_are_near_desert_and_starts_stay_balanced(self):
+        for seed in range(20):
+            with self.subTest(seed=seed):
+                world = new_hex(seed)
+                tiles = world["tiles"]
+                desert = [p for p, terrain in enumerate(tiles) if terrain == "Wüste"]
+                cities = [town["p"] for town in world["cities"].values()]
+                start_area = {
+                    cell for center in cities for cell in (center, *neighbors(world, center))
+                }
+                saltpans = [p for p, terrain in enumerate(tiles) if terrain == "Salzpfanne"]
+
+                self.assertGreaterEqual(len(saltpans), 10)
+                self.assertLessEqual(len(saltpans), 24)
+                if seed == 19:
+                    self.assertEqual(len(saltpans), 17)
+                for center in cities:
+                    ring = [center, *neighbors(world, center)]
+                    self.assertEqual(sum(tiles[p] == "Salzpfanne" for p in ring), 1)
+                for p in saltpans:
+                    if p not in start_area:
+                        self.assertLessEqual(min(distance_on(world, p, d) for d in desert), 2)
 
     def test_odd_row_offsets_and_edges(self):
         world = new_hex(19)
