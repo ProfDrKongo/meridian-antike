@@ -186,10 +186,11 @@ async def diplomacy_chat_endpoint(request:Request):
         async with lock:
             idx, mode, latest, _ = load(game)
             if not latest.get("winner") and player in latest.get("civs", {}) and other in latest.get("civs", {}):
+                leader_label = PROFILES[other].get("leader", PROFILES[other]["name"])
                 summary = (
-                    f"Kriegserklärung im Gespräch durch {PROFILES[other]['name']}."
+                    f"Kriegserklärung im Gespräch durch {leader_label} ({PROFILES[other]['name']})."
                     if triggered == "DECLARE_WAR"
-                    else f"Gespräch mit {PROFILES[other]['name']} (Relation {delta:+d})."
+                    else f"Gespräch mit {leader_label} ({PROFILES[other]['name']}, Relation {delta:+d})."
                 )
                 next_world, applied_action = apply_diplomacy_chat_outcome(
                     latest, player, other, delta, triggered, summary=summary

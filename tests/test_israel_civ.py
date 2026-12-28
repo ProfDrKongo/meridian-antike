@@ -129,7 +129,7 @@ class IsraelCivilizationTests(unittest.TestCase):
             with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
                 html = client.get("/")
                 self.assertEqual(html.status_code, 200)
-                self.assertIn('value="D">Israel · Jerusalem</option>', html.text)
+                self.assertIn('value="D">Salomon · Israel (Jerusalem)</option>', html.text)
 
                 for asset in (
                     "König Salomo (Jerusalem).jpeg",

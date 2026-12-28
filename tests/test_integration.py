@@ -9,7 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import app
-from ai.ollama.client import decide_actions, snapshots
+from ai.ollama.client import PROFILES, decide_actions, snapshots
 from audit import verify
 from engine.game import ActionValidator, new, new_hex, spawn
 from rules.antike import SPECIAL
@@ -35,6 +35,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             calls.append(data)
             system = data["messages"][0]["content"]
             self.assertIn(perk["building"], system)
+            self.assertIn(PROFILES[c]["leader"], system)
             if len(calls) == 1:
                 plan = {}
             else:

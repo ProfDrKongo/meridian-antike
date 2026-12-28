@@ -379,6 +379,49 @@ class DiplomacyChatTests(unittest.TestCase):
             # Every single direct action & chat frame passes audit.verify()!
             self.assertEqual(verify("diplo-live"), 9)
 
+    def test_four_rulers_names_addressing_and_portraits(self):
+        from engine.game import execute_diplomacy_interaction
+        expected = {"A": "Echnaton", "B": "Xerxes", "C": "Sunzi", "D": "Salomon"}
+        for civ, leader in expected.items():
+            self.assertEqual(ollama_client.PROFILES[civ]["leader"], leader)
+
+        world = new_hex(19)
+        _, result = execute_diplomacy_interaction(world, "A", "B", "FLATTER")
+        self.assertIn("Xerxes", result["reply"])
+        self.assertIn("Echnaton", result["reply"])
+
+        fallback = ollama_client._diplomacy_fallback(world, "C", "D", message="Grüße!")
+        self.assertIn("Salomon", fallback["reply"])
+        self.assertIn("Sunzi", fallback["reply"])
+
+        index_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        for leader in expected.values():
+            self.assertIn(leader, index_html)
+        self.assertIn('id="start-leader-portrait"', index_html)
+        self.assertIn('id="player-portrait"', index_html)
+
+    def test_chat_system_prompt_names_both_leaders(self):
+        world = contacted_world()
+        captured = {}
+
+        class CapturingClient:
+            async def post(self, _url, **kwargs):
+                captured["messages"] = kwargs["json"]["messages"]
+                return StubResponse({
+                    "reply": "Ich, Xerxes, grüße Euch, Echnaton.",
+                    "relation_delta": 0,
+                    "triggered_action": None,
+                    "demand_text": None,
+                })
+
+        result = asyncio.run(diplomacy_chat(
+            world, "A", "B", "Seid gegrüßt!", client=CapturingClient()
+        ))
+        self.assertFalse(result["fallback"])
+        prompt = captured["messages"][0]["content"]
+        self.assertIn("Xerxes", prompt)
+        self.assertIn("Echnaton", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,7 @@ class StrategyClient(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(r["options"]["num_ctx"] == ai.STRATEGY_CTX for r in requests))
         self.assertEqual(requests[0]["keep_alive"], -1)
         self.assertEqual(requests[0]["format"], ai.STRATEGY_SCHEMA)
+        self.assertIn(ai.PROFILES["A"]["leader"], requests[0]["messages"][0]["content"])
         report = requests[0]["messages"][1]["content"]
         self.assertLess(len(report.encode()), 1024)
         self.assertEqual(set(json.loads(report)), {

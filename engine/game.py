@@ -557,16 +557,20 @@ def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
     record = _update_diplomacy(w, player, other, penalty, "Forderung oder Angebot im Gespräch abgelehnt.")
     if link not in w["wars"] and record["relation"] <= -25:
         _apply_diplomacy_offer(w, other, player, "WAR")
-        return w, "DECLARE_WAR", "Eure Ablehnung ist der letzte Affront! Unsere Heere marschieren — es herrscht Krieg!"
-    return w, "DECLINED", "Eure Ablehnung wurde vernommen. Dies wird unser Verhältnis belasten."
+        return w, "DECLARE_WAR", f"Eure Ablehnung ist der letzte Affront, {_RULER_NAMES.get(player, player)}! {_RULER_NAMES.get(other, other)} ruft die Heere — es herrscht Krieg!"
+    return w, "DECLINED", f"{_RULER_NAMES.get(other, other)} vernimmt Eure Ablehnung, {_RULER_NAMES.get(player, player)}. Dies wird unser Verhältnis belasten."
 
 
-_RULER_TITLES = {
-    "A": "Pharao von Memphis",
-    "B": "Großkönig von Susa",
-    "C": "Sohn des Himmels in Chang’an",
-    "D": "König von Jerusalem",
+_RULER_NAMES = {
+    "A": "Echnaton",
+    "B": "Xerxes",
+    "C": "Sunzi",
+    "D": "Salomon",
 }
+
+# Courtyard address and formal title share one source so the displayed ruler
+# names never diverge between chat replies and diplomacy buttons.
+_RULER_TITLES = _RULER_NAMES
 
 
 def execute_diplomacy_interaction(world, player, other, action_kind):
@@ -591,6 +595,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             w["civs"][left]["known"].sort()
 
     title = _RULER_TITLES.get(other, other)
+    player_name = _RULER_NAMES.get(player, player)
     my_units = sum(u["c"] == player for u in w.get("units", {}).values())
     their_units = sum(u["c"] == other for u in w.get("units", {}).values())
     before_rel = record["relation"]
@@ -601,22 +606,22 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
     if action_kind == "FLATTER":
         if record.get("flattered_round") == w["round"]:
             _update_diplomacy(w, player, other, -2, "Übertriebene Schmeichelei durchschaut.")
-            reply = f"Der {title} hebt die Hand: „Hohle Lobeshymnen hörten wir in dieser Runde schon genug. Beweist Eure Freundschaft durch Taten oder Gold!“"
+            reply = f"{title} hebt die Hand: „{player_name}, hohle Lobeshymnen hörten wir in dieser Runde schon genug. Beweist Eure Freundschaft durch Taten oder Gold!“"
             outcome = "REBUFFED"
         else:
             gain = 3 if before_rel <= -30 else (8 if before_rel >= 10 else 6)
             record["flattered_round"] = w["round"]
             _update_diplomacy(w, player, other, gain, "Hofschmeichelei wohlwollend aufgenommen.")
             if at_war:
-                reply = f"Der {title} nickt kühl: „Selbst im Krieg erkennt Ihr unsere Größe an. Vielleicht ist Frieden doch nicht unmöglich.“"
+                reply = f"{title} nickt kühl: „Selbst im Krieg erkennt Ihr unsere Größe an, {player_name}. Vielleicht ist Frieden doch nicht unmöglich.“"
             elif record["relation"] >= 16 and w["round"] >= max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0)):
                 triggered = "OFFER_TRADE"
                 demand_text = "Handelsabkommen: Beide Reiche erhalten sofort +3 Gold."
                 if [other, player, "TRADE"] not in w["offers"]:
                     w["offers"].append([other, player, "TRADE"])
-                reply = f"Der {title} lächelt wohlwollend: „Eure ehrenvollen Worte ehren auch Euch. Lasst uns dies mit einem Handelsabkommen (+3 Gold für beide) krönen!“"
+                reply = f"{title} lächelt wohlwollend: „Eure ehrenvollen Worte ehren auch Euch, {player_name}. Lasst uns dies mit einem Handelsabkommen (+3 Gold für beide) krönen!“"
             else:
-                reply = f"Der {title} nimmt Eure Ehrerbietung wohlwollend entgegen. Unsere Höfe rücken näher zusammen."
+                reply = f"{title} nimmt Eure Ehrerbietung wohlwollend entgegen, {player_name}. Unsere Höfe rücken näher zusammen."
 
     elif action_kind == "INSULT":
         had_borders = bool(record.get("open_borders"))
@@ -627,13 +632,13 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             _apply_diplomacy_offer(w, other, player, "WAR")
             triggered = "DECLARE_WAR"
             outcome = "DECLARE_WAR"
-            reply = f"Der {title} springt zornig auf: „Genug dieser Unverschämtheit!{border_note} Unsere Heere marschieren — es herrscht Krieg!“"
+            reply = f"{title} springt zornig auf: „Genug dieser Unverschämtheit, {player_name}!{border_note} Unsere Heere marschieren — es herrscht Krieg!“"
         elif not at_war and record["relation"] <= -12:
             triggered = "DEMAND_TRIBUTE"
             demand_text = "Genugtuung: 3 Gold Tribut zahlen, sonst droht Krieg."
-            reply = f"Der {title} funkelt Euch an: „Für diesen Frevel fordern wir sofort 3 Gold Wiedergutmachung!{border_note}“"
+            reply = f"{title} funkelt Euch an: „Für diesen Frevel, {player_name}, fordern wir sofort 3 Gold Wiedergutmachung!{border_note}“"
         else:
-            reply = f"Der {title} verengt die Augen: „Hütet Eure Zunge, Gesandter! Noch eine solche Schmähung und Ihr werdet es bereuen.{border_note}“"
+            reply = f"{title} verengt die Augen: „Hütet Eure Zunge, {player_name}! Noch eine solche Schmähung und Ihr werdet es bereuen.{border_note}“"
 
     elif action_kind == "GREET":
         if w["round"] < record.get("cooldown_until", 0):
@@ -642,7 +647,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             w, player, other, 3, "Offizielle Grüße ausgetauscht.",
             cooldown_until=w["round"] + 1,
         )
-        reply = f"Der {title} erwidert Euren Gruß in feierlichem Zeremoniell."
+        reply = f"{title} erwidert Euren Gruß, {player_name}, in feierlichem Zeremoniell."
 
     elif action_kind == "GIFT":
         if w["civs"][player]["gold"] < 3:
@@ -651,7 +656,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         w["civs"][other]["gold"] += 3
         record.pop("flattered_round", None)
         _update_diplomacy(w, player, other, 8, "Staatsgeschenk von 3 Gold überreicht.")
-        reply = f"Der {title} nimmt die 3 Gold dankend an: „Großzügigkeit schafft wahres Vertrauen zwischen unseren Reichen.“"
+        reply = f"{title} nimmt die 3 Gold dankend an: „Großzügigkeit schafft wahres Vertrauen, {player_name}.“"
 
     elif action_kind == "OPEN_BORDERS":
         if at_war:
@@ -661,10 +666,10 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         if record["relation"] < -5:
             _update_diplomacy(w, player, other, -1, "Offene Grenzen wegen Misstrauens abgelehnt.")
             outcome = "REFUSED"
-            reply = f"Der {title} schüttelt den Kopf: „Solange Misstrauen herrscht (Beziehung {before_rel}, benötigt mindestens −5), bleiben unsere Grenzposten verschlossen.“"
+            reply = f"{title} schüttelt den Kopf: „Solange Misstrauen herrscht, {player_name} (Beziehung {before_rel}, benötigt mindestens −5), bleiben unsere Grenzposten verschlossen.“"
         else:
             _update_diplomacy(w, player, other, 4, "Offene Grenzen vereinbart.", open_borders=True)
-            reply = f"Der {title} besiegelt das Abkommen: „Unsere Grenzen stehen Euren Einheiten und Gesandten ab sofort offen.“"
+            reply = f"{title} besiegelt das Abkommen: „Unsere Grenzen stehen Euren Einheiten und Gesandten ab sofort offen, {player_name}.“"
 
     elif action_kind == "TRADE_PACT":
         if at_war:
@@ -676,12 +681,12 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         if record["relation"] < -10 and not incoming_trade:
             _update_diplomacy(w, player, other, -1, "Handelsabkommen wegen schlechter Beziehung abgelehnt.")
             outcome = "REFUSED"
-            reply = f"Der {title} lehnt ab: „Verbessert zuerst unser Verhältnis (aktuell {before_rel}, benötigt mindestens −10), bevor wir Karawanen senden.“"
+            reply = f"{title} lehnt ab: „Verbessert zuerst unser Verhältnis, {player_name} (aktuell {before_rel}, benötigt mindestens −10), bevor wir Karawanen senden.“"
         else:
             if not incoming_trade:
                 w["offers"].append([other, player, "TRADE"])
             _apply_diplomacy_offer(w, player, other, "TRADE")
-            reply = f"Der {title} hebt den Kelch: „Das Handelsabkommen ist geschlossen! Beide Schatzkammern erhalten sofort +3 Gold.“"
+            reply = f"{title} hebt den Kelch: „Das Handelsabkommen ist geschlossen, {player_name}! Beide Schatzkammern erhalten sofort +3 Gold.“"
 
     elif action_kind == "DEMAND_TRIBUTE":
         if at_war:
@@ -694,17 +699,17 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             _update_diplomacy(w, player, other, -10, f"{amount} Gold Tribut erpresst.")
             if record["relation"] <= -10:
                 record["open_borders"] = False
-            reply = f"Der {title} knirscht mit den Zähnen: „Angesichts Eurer Übermacht zahlen wir {amount} Gold — doch vergessen werden wir diese Demütigung nie!“"
+            reply = f"{title} knirscht mit den Zähnen: „Angesichts Eurer Übermacht zahlen wir {amount} Gold, {player_name} — doch vergessen werden wir diese Demütigung nie!“"
         else:
             _update_diplomacy(w, player, other, -12, "Tributforderung empört zurückgewiesen.", open_borders=False)
             if record["relation"] <= -25:
                 _apply_diplomacy_offer(w, other, player, "WAR")
                 triggered = "DECLARE_WAR"
                 outcome = "DECLARE_WAR"
-                reply = f"Der {title} lacht verächtlich: „Tribut an Euch?! Holt ihn Euch doch mit dem Schwert — es herrscht Krieg!“"
+                reply = f"{title} lacht verächtlich: „Tribut an Euch, {player_name}?! Holt ihn Euch doch mit dem Schwert — es herrscht Krieg!“"
             else:
                 outcome = "REFUSED"
-                reply = f"Der {title} weist Eure Forderung empört zurück: „Kein einziges Goldstück werdet Ihr von uns erpressen!“"
+                reply = f"{title} weist Eure Forderung empört zurück: „Kein einziges Goldstück werdet Ihr von uns erpressen, {player_name}!“"
 
     elif action_kind == "MAKE_PEACE":
         if not at_war:
@@ -714,12 +719,12 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             if not incoming_peace:
                 w["offers"].append([other, player, "PEACE"])
             _apply_diplomacy_offer(w, player, other, "PEACE")
-            reply = f"Der {title} senkt das Banner: „Genug Blut ist geflossen. Der Waffenstillstand gilt ab sofort.“"
+            reply = f"{title} senkt das Banner: „Genug Blut ist geflossen, {player_name}. Der Waffenstillstand gilt ab sofort.“"
         else:
             triggered = "DEMAND_TRIBUTE"
             demand_text = "Friedensbedingung: 3 Gold Reparation zahlen."
             outcome = "REFUSED"
-            reply = f"Der {title} blickt streng: „Unsere Heere sind im Vorteil. Zahlt 3 Gold Tribut als Reparation, wenn Ihr Frieden wollt!“"
+            reply = f"{title} blickt streng: „Unsere Heere sind im Vorteil, {player_name}. Zahlt 3 Gold Tribut als Reparation, wenn Ihr Frieden wollt!“"
 
     elif action_kind == "DECLARE_WAR":
         if at_war:
@@ -730,11 +735,11 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         _apply_diplomacy_offer(w, player, other, "WAR")
         triggered = "DECLARE_WAR"
         outcome = "DECLARE_WAR"
-        reply = f"Der {title} zieht die Klinge: „So sei es! Mögen die Götter entscheiden, wessen Reich diesen Krieg übersteht!“"
+        reply = f"{title} zieht die Klinge: „So sei es, {player_name}! Mögen die Götter entscheiden, wessen Reich diesen Krieg übersteht!“"
 
     elif action_kind == "REJECT":
         _apply_diplomacy_offer(w, player, other, "REJECT")
-        reply = f"Der {title} nimmt Eure Ablehnung kühl zur Kenntnis."
+        reply = f"{title} nimmt Eure Ablehnung kühl zur Kenntnis, {player_name}."
 
     delta = record["relation"] - before_rel
     return w, dict(

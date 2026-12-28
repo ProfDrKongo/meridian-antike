@@ -22,6 +22,7 @@ class HexAPI(unittest.TestCase):
             "Pharao (Memphis).jpeg",
             "Schah (Susa).jpeg",
             "Han-Kaiser (Chang'an).jpeg",
+            "König Salomo (Jerusalem).jpeg",
         )
         with TestClient(app.app) as client:
             for image in images:

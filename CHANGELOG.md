@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## Entwicklungsstand v0.7 (`feature/antike-v07-high-cultures`)
+
+- Vier Staatsoberhäupter sind überall einheitlich benannt: Echnaton (Ägypten), Xerxes (Persien), Sunzi (China) und Salomon (Israel). `rules/personas.json` führt je Reich das Feld `leader`, die Engine dieselbe Namenstabelle für Diplomatieantworten.
+- Diplomatiechat, Direktaktionen und Hofprotokoll-Fallback sprechen sich gegenseitig mit den Herrschernamen an; der System-Prompt des Chats, der Strategieplan-Prompt und der Zug-Prompt nennen die Namen beider Seiten.
+- Oberfläche: Porträt und Name im Startbildschirm, im Sidebar-Kopf, in der Völkerübersicht, in der Statistik, im Diplomatiefenster (Titel, Begrüßung, Verlauf, Aktions- und Kriegsmeldungen) sowie im Zugprotokoll. Die Porträts stammen aus den vorhandenen Bildern `Pharao (Memphis)`, `Schah (Susa)`, `Han-Kaiser (Chang'an)` und `König Salomo (Jerusalem)`.
+- Nur Anzeige und Prompttext: Spielregeln, Zustandsfelder und Zugdeterminismus bleiben unverändert, ältere Spielstände laden weiterhin und `audit.verify()` bleibt grün.
+- Zusätzlich im Arbeitsstand: Angriffsvorschau mit Schadensprognose auf der Karte, kurze Kampfrückmeldungen (Schaden, Eroberung, Vernichtung, Wunder) und eine KI-Rundenzusammenfassung für den Spieler.
+
 ## v0.6 · Die Reiche erwachen
 
 - Neue Hexpartien erhalten 19 natürliche Rohstoffe, vier weitere Betriebe, getrennte Straßen und regionale Wirtschaftsboni. Die Karte zeigt Vorkommen, Betriebe und Handelswege.

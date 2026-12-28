@@ -180,6 +180,7 @@ async def decide_actions(w,client,timeout=TIMEOUT,last_reason=None,model_name=No
                  buildings={building: BUILDINGS[building]})
     difficulty_block, difficulty_weights = difficulty_prompt_block(w, c)
     system = (SYSTEM.replace("@PROFILE@",compact(PROFILES[c]))
+              .replace("@LEADER@",PROFILES[c].get("leader",PROFILES[c]["name"]))
               .replace("@RULES@",compact(rules))
               .replace("@WORKER_RULES@",worker_prompt(w,c,strategy=False))
               .replace("@DIFFICULTY@",difficulty_block))
@@ -457,7 +458,8 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
     status = "WAR" if "".join(sorted((player, other))) in w.get("wars", ()) else record.get("status", "PEACE")
     relation = max(-100, min(100, int(record.get("relation", 0))))
     profile = PROFILES[other]
-    name = profile["name"]
+    name = profile.get("leader", profile["name"])
+    player_leader = PROFILES.get(player, {}).get("leader", PROFILES.get(player, {}).get("name", player))
     court = {
         "A": "Am Thron von Memphis",
         "B": "In den Hallen von Susa",
@@ -480,7 +482,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
         projected = max(-100, relation + delta)
         if status != "WAR" and (severe or projected <= -20 or prior_hostile):
             return dict(
-                reply=f"Genug dieser Schmähungen! {name} duldet keinen Spott — unsere Truppen marschieren, es herrscht Krieg!",
+                reply=f"Genug dieser Schmähungen, {player_leader}! Ich, {name}, dulde keinen Spott — unsere Truppen marschieren, es herrscht Krieg!",
                 relation_delta=delta,
                 triggered_action="DECLARE_WAR",
                 demand_text=None,
@@ -489,7 +491,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
             )
         if status != "WAR" and projected <= -10:
             return dict(
-                reply=f"{court} herrscht eisiges Schweigen: Für diese Beleidigung fordert {name} sofort 3 Gold Genugtuung!",
+                reply=f"{court} herrscht eisiges Schweigen: Für diese Beleidigung, {player_leader}, fordert {name} sofort 3 Gold Genugtuung!",
                 relation_delta=delta,
                 triggered_action="DEMAND_TRIBUTE",
                 demand_text="Wiedergutmachung: 3 Gold Tribut zahlen, sonst droht Krieg.",
@@ -497,7 +499,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
                 fallback=True,
             )
         return dict(
-            reply=f"Eure Worte sind eine schwere Beleidigung für {name}. Wagt noch eine Provokation und das Schwert wird sprechen.",
+            reply=f"Eure Worte sind eine schwere Beleidigung für {name}, {player_leader}. Wagt noch eine Provokation und das Schwert wird sprechen.",
             relation_delta=delta,
             triggered_action=None,
             demand_text=None,
@@ -508,7 +510,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
     if status == "WAR":
         if _contains_any(message, _PEACE_WORDS):
             return dict(
-                reply=f"{name} ist bereit, die Waffen ruhen zu lassen, wenn ihr dem Frieden zustimmt.",
+                reply=f"{name} ist bereit, die Waffen ruhen zu lassen, {player_leader}, wenn ihr dem Frieden zustimmt.",
                 relation_delta=5,
                 triggered_action="MAKE_PEACE",
                 demand_text="Sofortiger Friedensvertrag und Waffenstillstand zwischen unseren Reichen.",
@@ -517,7 +519,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
             )
         if flatter:
             return dict(
-                reply=f"{name} vernimmt eure ehrerbietigen Worte inmitten des Krieges. Lasst Taten für einen echten Waffenstillstand folgen.",
+                reply=f"{name} vernimmt eure ehrerbietigen Worte inmitten des Krieges, {player_leader}. Lasst Taten für einen echten Waffenstillstand folgen.",
                 relation_delta=4,
                 triggered_action=None,
                 demand_text=None,
@@ -525,7 +527,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
                 fallback=True,
             )
         return dict(
-            reply=f"Ich, {name}, habe eure Worte vernommen. Solange Krieg herrscht, zählen nur Taten auf dem Schlachtfeld.",
+            reply=f"Ich, {name}, habe eure Worte vernommen, {player_leader}. Solange Krieg herrscht, zählen nur Taten auf dem Schlachtfeld.",
             relation_delta=0,
             triggered_action=None,
             demand_text=None,
@@ -536,7 +538,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
     if flatter:
         if prior_flattery:
             return dict(
-                reply=f"{court} durchschaut {name} bloße Wiederholungen: „Schöne Worte hörten wir bereits — untermauert sie durch Handel oder Geschenke.“",
+                reply=f"{court} durchschaut {name} bloße Wiederholungen: „Schöne Worte hörten wir bereits, {player_leader} — untermauert sie durch Handel oder Geschenke.“",
                 relation_delta=1,
                 triggered_action=None,
                 demand_text=None,
@@ -548,7 +550,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
         trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
         if relation + gain >= 14 and w.get("round", 1) >= trade_until:
             return dict(
-                reply=f"{court} lächelt {name} wohlwollend über euer Lob: „Eure Weisheit ehrt euch. Besiegeln wir unsere Freundschaft mit einem Handelsabkommen!“",
+                reply=f"{court} lächelt {name} wohlwollend über euer Lob: „Eure Weisheit ehrt euch, {player_leader}. Besiegeln wir unsere Freundschaft mit einem Handelsabkommen!“",
                 relation_delta=gain,
                 triggered_action="OFFER_TRADE",
                 demand_text="Handelsabkommen: Beide Reiche erhalten sofort +3 Gold.",
@@ -556,7 +558,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
                 fallback=True,
             )
         return dict(
-            reply=f"{court} nimmt {name} eure ehrenvolle Huldigung mit Wohlwollen entgegen. Unser Vertrauen in euer Reich wächst spürbar.",
+            reply=f"{court} nimmt {name} eure ehrenvolle Huldigung mit Wohlwollen entgegen, {player_leader}. Unser Vertrauen in euer Reich wächst spürbar.",
             relation_delta=gain,
             triggered_action=None,
             demand_text=None,
@@ -569,7 +571,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
         trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
         if w.get("round", 1) >= trade_until:
             return dict(
-                reply=f"{name} begrüßt eure wohlwollenden Worte. Lasst uns ein Handelsabkommen zum Nutzen beider Reiche schließen.",
+                reply=f"{name} begrüßt eure wohlwollenden Worte, {player_leader}. Lasst uns ein Handelsabkommen zum Nutzen beider Reiche schließen.",
                 relation_delta=6,
                 triggered_action="OFFER_TRADE",
                 demand_text="Handelsabkommen: Beide Reiche erhalten sofort +3 Gold.",
@@ -577,7 +579,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
                 fallback=True,
             )
         return dict(
-            reply=f"{name} schätzt euren höflichen Ton. Unsere Karawanen ruhen noch, doch unser Wohlwollen wächst.",
+            reply=f"{name} schätzt euren höflichen Ton, {player_leader}. Unsere Karawanen ruhen noch, doch unser Wohlwollen wächst.",
             relation_delta=5,
             triggered_action=None,
             demand_text=None,
@@ -587,7 +589,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
 
     if relation <= -10:
         return dict(
-            reply=f"Das Misstrauen von {name} sitzt tief. Beweist euren Respekt durch einen Tribut an unsere Schatzkammer.",
+            reply=f"Das Misstrauen von {name} sitzt tief, {player_leader}. Beweist euren Respekt durch einen Tribut an unsere Schatzkammer.",
             relation_delta=-3,
             triggered_action="DEMAND_TRIBUTE",
             demand_text="Tributzahlung von 3 Gold an das fremde Reich.",
@@ -596,9 +598,9 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
         )
 
     if status == "TRUCE":
-        reply = f"Ich, {name}, begrüße den Waffenstillstand. Lasst uns seine Bedingungen achten."
+        reply = f"Ich, {name}, begrüße den Waffenstillstand, {player_leader}. Lasst uns seine Bedingungen achten."
     else:
-        reply = f"Ich, {name}, höre euch an. Möge unser Austausch beiden Reichen dienen."
+        reply = f"Ich, {name}, höre euch an, {player_leader}. Möge unser Austausch beiden Reichen dienen."
     return dict(
         reply=reply,
         relation_delta=0,
@@ -623,8 +625,10 @@ def _diplomacy_context(w, player, other):
         if {source, target} == {player, other}
     ]
     context = dict(
+        your_leader=PROFILES[other].get("leader", PROFILES[other]["name"]),
         your_civilization=PROFILES[other]["name"],
         your_dynasty={"A": "Ägypten", "B": "Achämenidenreich", "C": "Han-Dynastie", "D": "Königreich Israel"}[other],
+        interlocutor_leader=PROFILES[player].get("leader", PROFILES[player]["name"]),
         interlocutor=PROFILES[player]["name"],
         status_for_you=status,
         status_for_interlocutor=status,
@@ -657,8 +661,11 @@ async def diplomacy_chat(w, player, other, message, history=(), client=None,
                 w, player, other, message, history, session, timeout, model_name
             )
     model = MODEL if model_name is None else model_name.strip()
+    other_leader = PROFILES[other].get("leader", PROFILES[other]["name"])
+    player_leader = PROFILES[player].get("leader", PROFILES[player]["name"])
     prompt = (
-        f"Du bist {PROFILES[other]['name']}, Herrscher des { {'A':'ägyptischen Reiches','B':'Achämenidenreiches','C':'Han-Reiches','D':'Königreiches Israel'}[other] }. "
+        f"Du bist {other_leader}, Staatsoberhaupt von {PROFILES[other]['name']} ({ {'A':'ägyptisches Reich','B':'Achämenidenreich','C':'chinesisches Reich','D':'Königreich Israel'}[other] }). "
+        f"Du sprichst direkt mit {player_leader} ({PROFILES[player]['name']}) — sprich dein Gegenüber mit „{player_leader}“ an und bleibe als {other_leader} in deiner historischen Rolle. "
         f"Dein Stil: {PROFILES[other]['style']} "
         "Antworte auf Deutsch, knapp und höchstens in drei Sätzen. "
         "Berücksichtige den Gesprächsverlauf, den diplomatischen Status (PEACE/WAR/TRUCE), die Relation (-100..100) und den Tonfall. "
@@ -744,7 +751,8 @@ async def diplomacy_chat(w, player, other, message, history=(), client=None,
 
 async def _plan(w, c, client, timeout, model):
     difficulty, weights = difficulty_prompt_block(w,c)
-    system = (f"Plane für {PROFILES[c]['name']} für {PLAN_ROUNDS} Runden. {PROFILES[c]['style']} "
+    leader = PROFILES[c].get("leader", PROFILES[c]["name"])
+    system = (f"Plane für {leader} ({PROFILES[c]['name']}) für {PLAN_ROUNDS} Runden. {PROFILES[c]['style']} "
               "Nur JSON: reason kurz auf Deutsch, mode aus available_modes, target null oder "
               "bekannte Reichs-ID für Diplomatie/Angriff bzw. Forschungsziel. ATTACK kann Krieg auslösen."
               + " " + worker_prompt(w,c,strategy=True) + difficulty)

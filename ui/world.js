@@ -380,14 +380,89 @@ export function createWorld(host, fallback, forceCPU=false) {
         line('#14222b',1.3)
       }
     }
+    const hoverTarget = hover >= 0 ? data.targets.find(item => item.cell === hover && item.kind === 'attack' && item.preview) : null
+    if (hoverTarget && cells[hover]) {
+      const c = cells[hover]
+      const [px, py] = point(c.x, c.z, .38)
+      const headline = hoverTarget.preview.headline
+      const mods = hoverTarget.preview.modifiers
+      ctx.save()
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      ctx.font = 'bold 12px Georgia'
+      const w1 = ctx.measureText(headline).width
+      ctx.font = '11px Georgia'
+      const w2 = mods ? ctx.measureText(mods).width : 0
+      const boxW = Math.max(w1, w2) + 18
+      const boxH = mods ? 40 : 24
+      const bx = clamp(px - boxW / 2, 8, Math.max(8, w - boxW - 8))
+      const by = clamp(py - boxH - 18, 8, Math.max(8, h - boxH - 8))
+      ctx.fillStyle = '#140c0cf0'
+      ctx.fillRect(bx, by, boxW, boxH)
+      ctx.strokeStyle = hoverTarget.preview.lethal ? '#ff6454' : '#e6a866'
+      ctx.lineWidth = 1.6
+      ctx.strokeRect(bx, by, boxW, boxH)
+      ctx.font = 'bold 12px Georgia'
+      ctx.fillStyle = hoverTarget.preview.lethal ? '#ff9387' : '#ffe3b3'
+      ctx.fillText(headline, bx + 9, by + 5)
+      if (mods) {
+        ctx.font = '11px Georgia'
+        ctx.fillStyle = '#d6c8ae'
+        ctx.fillText(mods, bx + 9, by + 22)
+      }
+      ctx.restore()
+    }
+    if (floaters.length) {
+      const nowMs = performance.now()
+      const dur = reduced.matches ? 900 : 1450
+      const colorsByKind = {
+        damage: '#ff7a6b',
+        kill: '#ff5247',
+        capture: '#ffd86b',
+        gold: '#ffe27a',
+        wonder: '#c9b8ff',
+        found: '#8cffb6',
+      }
+      const alive = []
+      ctx.save()
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = 'bold 13px Georgia'
+      for (const item of floaters) {
+        const age = nowMs - item.start
+        if (age >= dur) continue
+        alive.push(item)
+        const c = cells[item.cell]
+        if (!c) continue
+        const u = clamp(age / dur, 0, 1)
+        const alpha = u < 0.65 ? 1 : 1 - (u - 0.65) / 0.35
+        const rise = reduced.matches ? 0 : (1 - Math.pow(1 - u, 2)) * 34
+        const [fx, fy] = point(c.x, c.z, .42)
+        const yPos = fy - 14 - item.offsetY - rise
+        const tw = ctx.measureText(item.text).width + 14
+        ctx.globalAlpha = alpha
+        ctx.fillStyle = '#09121ae0'
+        ctx.fillRect(fx - tw / 2, yPos - 10, tw, 20)
+        ctx.strokeStyle = colorsByKind[item.kind] || '#ffe099'
+        ctx.lineWidth = 1.2
+        ctx.strokeRect(fx - tw / 2, yPos - 10, tw, 20)
+        ctx.fillStyle = colorsByKind[item.kind] || '#ffe099'
+        ctx.fillText(item.text, fx, yPos)
+      }
+      ctx.restore()
+      floaters = alive
+    }
   }
+  let floaters = []
+  let lastFeedbackSeq = 0
   function pause(){cancelAnimationFrame(loop);loop=0}
   function tick(now){
     loop=requestAnimationFrame(tick)
     if(!w || !h || !frame.isConnected || document.hidden) return
     const hasPulse = !flight && !reduced.matches && data?.activePulseCell != null && Boolean(cells[data.activePulseCell])
-    if(!dirty && !hasPulse && ((reduced.matches && !flight) || now-last<(cpu?125:spare()?65:32))) return
-    if(!dirty && hasPulse && now-last<(cpu?90:32)) return
+    const hasFloaters = floaters.length > 0
+    if(!dirty && !hasPulse && !hasFloaters && ((reduced.matches && !flight) || now-last<(cpu?125:spare()?65:32))) return
+    if(!dirty && (hasPulse || hasFloaters) && now-last<(cpu?90:32)) return
     try {
       last=now
       const t=reduced.matches?0:now/1000
@@ -404,7 +479,7 @@ export function createWorld(host, fallback, forceCPU=false) {
       actors?.(t,shifts,light,spare())
       travel?.(t)
       renderer.render(scene,camera)
-      if(dirty || hasPulse) overlayMap(t)
+      if(dirty || hasPulse || hasFloaters) overlayMap(t)
       dirty=false
     } catch(e){pause();fallback(e)}
   }
@@ -414,6 +489,19 @@ export function createWorld(host, fallback, forceCPU=false) {
     const before=data
     const turnChanged=before && before.turn!==next.turn
     data=next
+    if (fresh) {
+      floaters = []
+      lastFeedbackSeq = next.feedback?.seq || 0
+    } else if (next.feedback && next.feedback.seq && next.feedback.seq !== lastFeedbackSeq) {
+      lastFeedbackSeq = next.feedback.seq
+      const counts = new Map()
+      const start = performance.now()
+      for (const item of next.feedback.items || []) {
+        const stack = counts.get(item.cell) || 0
+        counts.set(item.cell, stack + 1)
+        floaters.push({...item, start, offsetY: stack * 22})
+      }
+    }
     hover=-1
     frame.querySelector('output').textContent=''
     resourceButton.hidden=!data.resources

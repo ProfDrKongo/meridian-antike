@@ -22,13 +22,20 @@
       </svg>
       <h1 id="start-title" class="start-title">MERIDIAN</h1>
       <p class="start-subtitle">Antike</p>
+      <div class="start-leader-card" id="start-leader-card">
+        <img id="start-leader-portrait" class="start-leader-portrait" src="/assets/images/Pharao%20(Memphis).jpeg" alt="Porträt · Echnaton">
+        <div class="start-leader-meta">
+          <strong id="start-leader-name">Echnaton</strong>
+          <span id="start-leader-realm">Ägypten · Memphis</span>
+        </div>
+      </div>
       <div class="start-setup">
-        <label for="start-realm">Dein Reich
+        <label for="start-realm">Dein Staatsoberhaupt &amp; Reich
           <select id="start-realm">
-            <option value="A">Ägypten · Memphis</option>
-            <option value="B">Persien · Susa</option>
-            <option value="C">China · Chang’an</option>
-            <option value="D">Israel · Jerusalem</option>
+            <option value="A">Echnaton · Ägypten (Memphis)</option>
+            <option value="B">Xerxes · Persien (Susa)</option>
+            <option value="C">Sunzi · China (Chang’an)</option>
+            <option value="D">Salomon · Israel (Jerusalem)</option>
           </select>
         </label>
         <label for="start-seed">Karten-Seed
@@ -68,10 +75,10 @@
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
       <select id="realm" aria-label="Dein Reich">
-        <option value="A">Ägypten</option>
-        <option value="B">Persien</option>
-        <option value="C">China</option>
-        <option value="D">Israel</option>
+        <option value="A">Echnaton · Ägypten</option>
+        <option value="B">Xerxes · Persien</option>
+        <option value="C">Sunzi · China</option>
+        <option value="D">Salomon · Israel</option>
       </select>
       <select id="difficulty" aria-label="Schwierigkeitsgrad">
         <option value="serf">Leibeigener</option>
@@ -107,7 +114,10 @@
     </section>
     <aside class="command-panel" aria-label="Reich und Aktionen">
       <div class="command-heading">
-        <h2 id="title">Reich</h2>
+        <div class="leader-banner">
+          <img id="player-portrait" class="portrait leader-portrait" src="/assets/images/Pharao%20(Memphis).jpeg" alt="">
+          <h2 id="title">Reich</h2>
+        </div>
         <div id="traits"></div>
         <div id="stats"></div>
         <div class="row turn-actions">

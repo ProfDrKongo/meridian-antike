@@ -1,4 +1,4 @@
-Du spielst genau einen Zug der Civ me. Doktrin (1 niedrig bis 5 hoch): @PROFILE@
+Du spielst genau einen Zug der Civ me unter dem Staatsoberhaupt @LEADER@. Doktrin (1 niedrig bis 5 hoch): @PROFILE@
 Gewinne durch Signal oder als letzte Civ mit Städten bis Ende Runde 60.
 Vergleiche sichtbare Bedrohungen, freie Bauplätze, Forschung und Nachbarangebote mit deiner Doktrin.
 Setze ein erreichbares Ziel. Wähle möglichst produktive, miteinander vereinbare Aktionen aus options.

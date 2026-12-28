@@ -8,6 +8,11 @@ import {
   openManualUnits,
   primaryTurnButtonState,
 } from './unit-cycle.mjs?v=cycle1'
+import {
+  estimateCombatPreview,
+  extractMapFeedback,
+  summarizeAiTurn,
+} from './combat-feedback.mjs?v=combat1'
 
 import {createWorld} from './world.js?v=economy6'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
@@ -74,6 +79,7 @@ let activeDiplomacyCiv = null, activeDiplomacyEvent = null
 let closingDiplomacyEventId = null, diplomacyChatBusy = false, diplomacyEventScheduled = false
 const unitCycle = createUnitCycleState()
 let pendingSoftFocus = false
+let pendingMapFeedback = [], feedbackSeq = 0, aiTurnDigest = []
 const ROUTE_STORAGE_KEY = 'antike.unit-routes'
 const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
 const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
@@ -87,7 +93,10 @@ const viewer = () => state.mode === 'arena' ? state.active : state.player
 const economy = () => state.v.economy || state.v.civs?.[viewer()]
 const atLiveTurn = () => human() && head === state.n && !state.winner
 const options = () => atLiveTurn() ? state.v.options || [] : []
+const leaderNamesFallback = {A: 'Echnaton', B: 'Xerxes', C: 'Sunzi', D: 'Salomon'}
 const profileName = realm => realm === 'X' ? 'Barbaren' : state.profiles[realm]?.name || realm
+const leaderName = realm => realm === 'X' ? 'Barbaren' : (state?.profiles?.[realm]?.leader || leaderNamesFallback[realm] || profileName(realm))
+const rulerLabel = realm => realm === 'X' ? 'Barbaren' : leaderName(realm) + ' · ' + profileName(realm)
 
 function hasOpenModal() {
   return Boolean(
@@ -643,6 +652,8 @@ function step() {
   autoBlocked = false
   const wasHuman = human()
   const prev = state
+  const committedPlan = [...plan]
+  if (wasHuman) aiTurnDigest = []
   run(async () => {
     if (wasHuman) window.sfx?.play('endTurn')
     state = await api('step?game=' + state.game + '&n=' + head, plan)
@@ -650,6 +661,19 @@ function step() {
     plan = []
     selected = null
     if (state.winner) auto = false
+    const feedback = extractMapFeedback(prev, state, committedPlan)
+    if (feedback.length) {
+      feedbackSeq += 1
+      pendingMapFeedback = feedback
+    }
+    if (state.mode === 'human' && prev && prev.active !== state.player) {
+      for (const item of summarizeAiTurn(prev, state, state.player, leaderName)) {
+        if (!aiTurnDigest.includes(item)) aiTurnDigest.push(item)
+      }
+      if (state.active === state.player && aiTurnDigest.length) {
+        write('msg', 'KI-Runde: ' + aiTurnDigest.join(' · '))
+      }
+    }
     window.sfx?.notifyTransition(prev, state)
   })
 }
@@ -657,11 +681,20 @@ function step() {
 function preview(actions, routeBatch = false) {
   if (!routeBatch) routeBatchBlocked = false
   const added = actions.length > plan.length ? actions[actions.length - 1] : null
+  const prev = state
   const preView = state?.v
+  if (actions.length > 0) aiTurnDigest = []
   run(async () => {
     state = await api('step?game=' + state.game + '&n=' + head + '&preview=true', actions)
     plan = actions
-    if (added) window.sfx?.playForAction(added, preView)
+    if (added) {
+      const feedback = extractMapFeedback(prev, state, [added])
+      if (feedback.length) {
+        feedbackSeq += 1
+        pendingMapFeedback = feedback
+      }
+      window.sfx?.playForAction(added, preView)
+    }
   }, routeBatch)
 }
 
@@ -689,6 +722,51 @@ function undoLastAction() {
     write('msg', 'Route für ' + action.unit + ' nach dem Zurücknehmen pausiert.')
   }
   preview(plan.slice(0, -1))
+}
+
+function combatPreviewForAction(action, v = state?.v) {
+  if (!action || action.type !== 'ATTACK' || !v) return null
+  const attacker = v.units?.[action.unit]
+  if (!attacker || !action.target) return null
+  const [targetKind, targetId] = action.target.split(':')
+  let target = v[targetKind]?.[targetId]
+  if (!target) {
+    const enemy = v.visibleEnemies?.find(entry => entry[0] === action.target)
+    if (enemy) {
+      target = {c: enemy[1], p: enemy[2], k: enemy[3], name: enemy[3], hp: enemy[4]}
+    }
+  }
+  if (!target) return null
+  const baseDamage =
+    state.units?.[attacker.k]?.[2] ??
+    state.catalogs?.[attacker.c]?.units?.[attacker.k]?.[2] ??
+    0
+  const tileLookup = new Map((v.tiles || []).map(entry => [entry[0], entry]))
+  const attackerTileEntry = tileLookup.get(attacker.p)
+  const targetTileEntry = tileLookup.get(target.p)
+  const attackerInOwnBorder = attackerTileEntry?.[2] === attacker.c
+  const allUnits = Object.values(v.units || {})
+  const allCities = Object.values(v.cities || {})
+  const defenderFortified = targetKind === 'units'
+    ? Boolean(target.fortified && allCities.some(city => city.p === target.p && city.c === target.c))
+    : allUnits.some(unit => unit.fortified && unit.p === target.p && unit.c === target.c)
+  const wondersBuilt = v.wondersBuilt || {}
+  const wondersFor = civ => Object.entries(wondersBuilt)
+    .filter(([, info]) => info?.civ === civ)
+    .map(([name]) => name)
+  return estimateCombatPreview({
+    attacker,
+    targetKind,
+    target,
+    baseDamage,
+    attackerTile: attackerTileEntry?.[1] || '',
+    targetTile: targetTileEntry?.[1] || '',
+    attackerInOwnBorder,
+    defenderFortified,
+    attackerWonders: wondersFor(attacker.c),
+    defenderWonders: wondersFor(target.c),
+    isHex: Boolean(state.grid),
+  })
 }
 
 function resolveTargetCell(action, v = state.v) {
@@ -732,7 +810,7 @@ function describeAction(action) {
       const town = state.v.cities?.[action.city]
       return 'Bauauftrag in ' + (town?.name || 'Stadt ' + action.city) + ' beschleunigen'
     }
-    case 'DIPLOMACY': return diplomacy[action.mode] + ' · ' + profileName(action.other)
+    case 'DIPLOMACY': return diplomacy[action.mode] + ' · ' + rulerLabel(action.other)
     case 'END_TURN': return 'Zug beenden'
     default: return Object.values(action).join(' · ')
   }
@@ -1119,11 +1197,13 @@ function showMap(focus = false) {
       const targetCell = resolveTargetCell(action, v)
       if (targetCell === undefined) continue
       if (action.type === 'MOVE' || action.type === 'ATTACK') {
+        const preview = action.type === 'ATTACK' ? combatPreviewForAction(action, v) : null
         const entry = {
           cell: targetCell,
           kind: action.type === 'MOVE' ? 'move' : 'attack',
           action,
-          label: describeAction(action)
+          preview,
+          label: preview ? describeAction(action) + ' · ' + preview.summary : describeAction(action),
         }
         directTargets.set(targetCell, entry)
         atlasTargets.push(entry)
@@ -1155,6 +1235,7 @@ function showMap(focus = false) {
   drawWorld($('map'), {
     grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
+    feedback: {seq: feedbackSeq, items: pendingMapFeedback},
     resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
     wars: v.wars || [], tradeCooldowns: v.tradeCooldowns || {},
@@ -1438,7 +1519,11 @@ function showOrders() {
       controls()
     }
     const row = add(group, 'div', undefined, 'action-row')
-    for (const action of orders) actionButton(row, action, describeAction(action))
+    for (const action of orders) {
+      const preview = action.type === 'ATTACK' ? combatPreviewForAction(action) : null
+      const btn = actionButton(row, action, preview ? describeAction(action) + ' · ' + preview.headline : describeAction(action))
+      if (preview) btn.title = preview.summary
+    }
     if (!orders.length) add(row, 'p', 'Für dieses Feld sind keine Einheitenbefehle verfügbar.', 'muted')
   }
 }
@@ -1490,10 +1575,10 @@ function saveSeenDiplomacyEvents() {
 
 function diplomacyGreeting(other) {
   if (!diplomacyRecord(other)?.met && !state.v.neighbors?.includes(other)) {
-    return 'Noch kein diplomatischer Kontakt. Das Gespräch beginnt nach dem Erstkontakt.'
+    return 'Noch kein diplomatischer Kontakt zu ' + leaderName(other) + '. Das Gespräch beginnt nach dem Erstkontakt.'
   }
   const status = diplomacyStatusLabel(diplomacyStatus(other))
-  return 'Gesandte aus ' + profileName(viewer()) + ' sind empfangen. Unser Verhältnis: ' + status + '.'
+  return leaderName(viewer()) + ', Eure Gesandten aus ' + profileName(viewer()) + ' sind bei ' + leaderName(other) + ' (' + profileName(other) + ') empfangen. Unser Verhältnis: ' + status + '.'
 }
 
 function diplomacyMessages(other) {
@@ -1504,12 +1589,12 @@ function diplomacyMessages(other) {
 }
 
 function diplomacyEventLabel(event) {
-  if (event.type === 'FIRST_CONTACT') return 'Erstkontakt mit ' + profileName(event.other_civ) + '.'
+  if (event.type === 'FIRST_CONTACT') return 'Erstkontakt mit ' + rulerLabel(event.other_civ) + '.'
   const request = event.request
   const label = request === 'PEACE' ? 'Friedensangebot' :
     request === 'TRADE' ? 'Handelsangebot' :
       request === 'DECLARE_WAR' ? 'Kriegserklärung' : 'Diplomatieanfrage'
-  return profileName(event.other_civ) + ': ' + label + '.'
+  return rulerLabel(event.other_civ) + ': ' + label + '.'
 }
 
 function renderDiplomacyChat(other) {
@@ -1540,16 +1625,16 @@ function renderDiplomacyChat(other) {
 }
 
 const DIPLOMACY_SPEECH_LINES = {
-  FLATTER: other => 'Ruhm und Ehre für ' + profileName(other) + '! Euer Glanz und Eure Weisheit überstrahlen die Antike.',
-  INSULT: other => 'Euer Hof ist schwach und lächerlich, ' + profileName(other) + '! Eure Truppen sind bloße Feiglinge.',
-  GREET: other => 'Offizielle Grüße unseres Hofes an ' + profileName(other) + '.',
-  GIFT: () => 'Wir überreichen Euch ein Staatsgeschenk von 3 Gold als Zeichen unserer Wertschätzung.',
-  OPEN_BORDERS: () => 'Lasst uns offene Grenzen zum Wohle beider Reiche vereinbaren.',
-  TRADE_PACT: () => 'Schließen wir ein Handelsabkommen — Karawanen und +3 Gold für beide Seiten!',
-  DEMAND_TRIBUTE: () => 'Beugt Euch unserer Stärke und zahlt sofort 3 Gold Tribut!',
-  MAKE_PEACE: () => 'Genug Blut ist geflossen — schließen wir sofort Frieden und Waffenstillstand.',
-  DECLARE_WAR: () => 'Die Zeit der Worte ist vorbei: Es herrscht Krieg zwischen unseren Reichen!',
-  REJECT: () => 'Wir lehnen Euer Angebot ab.',
+  FLATTER: other => 'Ruhm und Ehre für Euch, ' + leaderName(other) + '! Euer Glanz und Eure Weisheit überstrahlen die Antike.',
+  INSULT: other => 'Euer Hof ist schwach und lächerlich, ' + leaderName(other) + '! Eure Truppen sind bloße Feiglinge.',
+  GREET: other => leaderName(viewer()) + ' entbietet Euch feierliche Grüße, ' + leaderName(other) + '.',
+  GIFT: other => leaderName(other) + ', wir überreichen Euch ein Staatsgeschenk von 3 Gold als Zeichen unserer Wertschätzung.',
+  OPEN_BORDERS: other => leaderName(other) + ', lasst uns offene Grenzen zum Wohle beider Reiche vereinbaren.',
+  TRADE_PACT: other => leaderName(other) + ', schließen wir ein Handelsabkommen — Karawanen und +3 Gold für beide Seiten!',
+  DEMAND_TRIBUTE: other => 'Beugt Euch unserer Stärke, ' + leaderName(other) + ', und zahlt sofort 3 Gold Tribut!',
+  MAKE_PEACE: other => 'Genug Blut ist geflossen, ' + leaderName(other) + ' — schließen wir sofort Frieden und Waffenstillstand.',
+  DECLARE_WAR: other => 'Die Zeit der Worte ist vorbei, ' + leaderName(other) + ': Es herrscht Krieg zwischen unseren Reichen!',
+  REJECT: other => leaderName(other) + ', wir lehnen Euer Angebot ab.',
 }
 
 function applyDiplomacyStateUpdate(nextState) {
@@ -1749,7 +1834,7 @@ function renderDiplomacySuggestion(other) {
   const suggestion = diplomacySuggestions.get(other)
   container.hidden = !suggestion
   if (!suggestion) return
-  add(container, 'span', 'Vorschlag des Herrschers: ' + suggestion.label)
+  add(container, 'span', 'Vorschlag von ' + leaderName(other) + ': ' + suggestion.label)
   const button = add(container, 'button', 'Sofort ausführen')
   button.type = 'button'
   button.disabled = diplomacyChatBusy || busy || state.mode !== 'human'
@@ -1767,8 +1852,10 @@ function renderDiplomacyModal(other = activeDiplomacyCiv) {
   const met = Boolean(record?.met || state.v.neighbors?.includes(other))
   const portrait = $('diplomacy-portrait')
   portrait.src = leaderPortraits[other]
-  portrait.alt = 'Porträt · ' + profileName(other)
-  $('diplomacy-modal-title').textContent = profileName(other)
+  portrait.alt = 'Porträt · ' + rulerLabel(other)
+  $('diplomacy-modal-title').textContent = rulerLabel(other)
+  $('diplomacy-chat-input').placeholder = 'Nachricht an ' + leaderName(other) + '...'
+  $('diplomacy-chat-input').setAttribute('aria-label', 'Nachricht an ' + leaderName(other))
   const badge = $('diplomacy-modal-status')
   badge.textContent = diplomacyStatusLabel(status)
   badge.className = 'diplomacy-status ' + ({
@@ -1893,7 +1980,7 @@ async function sendDiplomacyMessage() {
     let notice = ''
     if (response.applied_action === 'DECLARE_WAR') {
       window.sfx?.play('war')
-      notice = 'Krieg erklärt! ' + profileName(other) + ' hat den Krieg ausgerufen.'
+      notice = 'Krieg erklärt! ' + leaderName(other) + ' (' + profileName(other) + ') hat den Krieg ausgerufen.'
     } else if (response.relation_delta) {
       notice = 'Beziehung ' + (response.relation_delta > 0 ? '+' : '') + response.relation_delta +
         (response.fallback ? ' (Hofprotokoll-Fallback)' : '') + '.'
@@ -1937,13 +2024,13 @@ function showDiplomacy() {
     }
     const portrait = add(open, 'img', undefined, 'portrait')
     portrait.src = leaderPortraits[realm]
-    portrait.alt = 'Porträt · ' + profileName(realm)
+    portrait.alt = 'Porträt · ' + rulerLabel(realm)
     portrait.loading = 'lazy'
     portrait.decoding = 'async'
     const body = add(open, 'span', undefined, 'envoy-details')
-    add(body, 'strong', profileName(realm))
+    add(body, 'strong', leaderName(realm))
     const status = war ? 'WAR' : record?.status || (contact ? 'PEACE' : 'UNKNOWN')
-    add(body, 'span', diplomacyStatusLabel(status), 'muted')
+    add(body, 'span', profileName(realm) + ' · ' + diplomacyStatusLabel(status), 'muted')
     if (record?.met) add(body, 'span', 'Beziehung ' + record.relation, 'muted')
     for (const deal of partnerDeals(v.contracts, observer, realm)) add(card,'p',dealSummary(deal),'offer')
     const offers = (v.offers || []).filter(([from, to]) =>
@@ -1974,7 +2061,7 @@ function showRules() {
       return [name, cost(values) + ' · ' + damage + ' Schaden · Reichweite ' + range + prereq(need ? [need] : [])]
     })],
     ['Forschung · ' + profileName(viewer()), Object.entries(state.tech).map(([name, [knowledge, needs]]) => [name, knowledge + ' Wissen' + prereq(needs)])],
-    ['Doktrinen', Object.values(state.profiles).map(profile => [profile.name, profile.style])]
+    ['Doktrinen', Object.values(state.profiles).map(profile => [(profile.leader ? profile.leader + ' (' + profile.name + ')' : profile.name), profile.style])]
   ]
   for (const [title, rows] of stock) {
     const group = add(rules, 'div', undefined, 'catalog-group')
@@ -1998,7 +2085,7 @@ function showStats() {
     const civCities = Object.values(v.cities || {}).filter(city => city.c === realm)
     const goldInc = civCities.reduce((sum, city) => sum + (city.income?.[2] || 0), 0)
     const sciInc = civCities.reduce((sum, city) => sum + (city.income?.[3] || 0), 0)
-    add(card, 'p', profileName(realm) + ' · ' + faction.gold + ' Gold (+' + goldInc + '/R) · ' + faction.science + ' Wissen (+' + sciInc + '/R)')
+    add(card, 'p', rulerLabel(realm) + ' · ' + faction.gold + ' Gold (+' + goldInc + '/R) · ' + faction.science + ' Wissen (+' + sciInc + '/R)')
     if (faction.goal) {
       const techCatalog = state.catalogs?.[realm]?.tech || state.tech
       const target = techCatalog?.[faction.goal]?.[0] || 1
@@ -2193,13 +2280,20 @@ function render() {
   const {event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
   $('slider').value = n
-  const phase = winner ? 'Ende · ' + profileName(winner) : 'Runde ' + round + ' · ' + profileName(active)
+  const phase = winner ? 'Ende · ' + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
   write('status', phase + ' · Zug ' + n + ' von ' + head)
-  write('title', mode === 'arena' ? 'KI-Arena' : profileName(state.player))
+  const headingRealm = mode === 'arena' ? active : state.player
+  write('title', mode === 'arena' ? 'KI-Arena · ' + rulerLabel(active) : rulerLabel(state.player))
+  const playerPortrait = $('player-portrait')
+  if (playerPortrait && leaderPortraits[headingRealm]) {
+    playerPortrait.src = leaderPortraits[headingRealm]
+    playerPortrait.alt = 'Porträt · ' + rulerLabel(headingRealm)
+    playerPortrait.style.setProperty('--realm', colors[headingRealm] || '#d9b566')
+  }
   $('traits').replaceChildren()
   for (const realm of mode === 'arena' ? Object.keys(profiles) : [state.player]) {
     const profile = profiles[realm]
-    const line = add($('traits'), 'p', profile.name + ' · ' + profile.capital + ' · ' + profile.trait)
+    const line = add($('traits'), 'p', rulerLabel(realm) + ' · ' + profile.capital + ' · ' + profile.trait)
     line.style.borderLeft = '3px solid ' + colors[realm]
   }
   showStats()
@@ -2212,7 +2306,7 @@ function render() {
   showOrders()
   showRules()
   syncMoodMusic()
-  write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? profileName(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · ') || 'Die Partie hat begonnen.')
+  write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? rulerLabel(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · ') || 'Die Partie hat begonnen.')
   write('log', plan.length ? plan.map(describeAction).join('\n') : [
     ...(event.actions || []).map(describeAction),
     ...(event.attempts || []).map(attempt => attempt.ms + ' ms · Tokens ' + (attempt.tokensIn ?? '–') + '/' + (attempt.tokensOut ?? '–') + ' · ' + (attempt.error || 'OK'))

@@ -66,6 +66,28 @@
     'Seidenstraßen-Tor': '🪙',
   })
   const CIV_COLORS = Object.freeze({ A: '#f4c76b', B: '#e97d63', C: '#6fd2cf', D: '#a79eff', X: '#c8a878' })
+  const LEADERS = Object.freeze({
+    A: Object.freeze({
+      name: 'Echnaton',
+      realm: 'Ägypten · Memphis',
+      portrait: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
+    }),
+    B: Object.freeze({
+      name: 'Xerxes',
+      realm: 'Persien · Susa',
+      portrait: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
+    }),
+    C: Object.freeze({
+      name: 'Sunzi',
+      realm: 'China · Chang’an',
+      portrait: '/assets/images/' + encodeURIComponent("Han-Kaiser (Chang'an).jpeg"),
+    }),
+    D: Object.freeze({
+      name: 'Salomon',
+      realm: 'Israel · Jerusalem',
+      portrait: '/assets/images/' + encodeURIComponent('König Salomo (Jerusalem).jpeg'),
+    }),
+  })
 
   function resolveUnitAsset(kind, civ) {
     const sprite = UNIT_SPRITES[civ]?.[kind] || null
@@ -90,6 +112,9 @@
   const seed = document.getElementById('start-seed')
   const difficulty = document.getElementById('start-difficulty')
   const difficultyHint = document.getElementById('start-difficulty-hint')
+  const leaderPortrait = document.getElementById('start-leader-portrait')
+  const leaderNameEl = document.getElementById('start-leader-name')
+  const leaderRealmEl = document.getElementById('start-leader-realm')
   const continueButton = document.getElementById('continue-game')
   const message = document.getElementById('start-message')
   const startButtons = [
@@ -97,11 +122,26 @@
     document.getElementById('start-arena'),
   ]
 
+  function updateLeaderPreview() {
+    const info = LEADERS[realm?.value] || LEADERS.A
+    if (leaderPortrait) {
+      leaderPortrait.src = info.portrait
+      leaderPortrait.alt = 'Porträt · ' + info.name
+    }
+    if (leaderNameEl) leaderNameEl.textContent = info.name
+    if (leaderRealmEl) leaderRealmEl.textContent = info.realm
+  }
+
   function updateDifficultyHint() {
     if (!difficulty || !difficultyHint) return
     const value = DIFFICULTY_HINTS[difficulty.value] ? difficulty.value : HARDEST_DIFFICULTY
     difficulty.value = value
     difficultyHint.textContent = DIFFICULTY_HINTS[value]
+  }
+
+  if (realm) {
+    realm.addEventListener('change', updateLeaderPreview)
+    updateLeaderPreview()
   }
 
   if (difficulty) {
@@ -112,6 +152,7 @@
 
   function showStart(options = {}) {
     realm.value = options.realm || 'A'
+    updateLeaderPreview()
     seed.value = options.seed ?? '19'
     if (difficulty) {
       difficulty.value = options.difficulty && DIFFICULTY_HINTS[options.difficulty]
@@ -145,6 +186,9 @@
     showStart,
     showGame,
     setBusy,
+    leaderInfo(civ) {
+      return LEADERS[civ] || null
+    },
     unitSprite(kind, civ) {
       return UNIT_SPRITES[civ]?.[kind] || null
     },
