@@ -11,6 +11,9 @@
  * 5. Turn end is only unlocked/highlighted once 0 open units remain; while units
  *    are still open, the primary button cycles to the next open unit instead of
  *    ending the turn prematurely.
+ * 6. Keyboard skip (Space) marks the selected open unit as skipped for the turn
+ *    and advances to the next open unit; once nothing stays open the primary
+ *    button switches to "Zug beenden".
  */
 
 export function compareUnitIds(a, b) {
@@ -61,6 +64,48 @@ export function nextOpenUnit(openUnits, afterUnitId = null) {
   if (!afterUnitId) return openUnits[0]
   const next = openUnits.find(([id]) => compareUnitIds(id, afterUnitId) > 0)
   return next || openUnits[0]
+}
+
+/**
+ * Keyboard skip (Space): decides which open unit the current selection would
+ * skip and what stays open afterwards. Pure — the caller feeds `skipped` into
+ * the regular skip/wait path (which adds it to cycle.skippedUnits and triggers
+ * the auto advance) and re-renders. `endTurn` is true when no open unit
+ * remains, i.e. primaryTurnButtonState switches to mode 'end_turn'.
+ * Returns null when the selection is not an open unit of the player.
+ */
+export function skipSelectedUnit(cycle, {
+  units = {},
+  player,
+  options = [],
+  unitRoutes = {},
+  selected = null,
+} = {}) {
+  if (selected === null || selected === undefined) return null
+  const open = openManualUnits({
+    units, player, options,
+    skippedUnits: cycle.skippedUnits,
+    actedUnits: cycle.actedUnits,
+    unitRoutes,
+  })
+  const entry = open.find(([, unit]) => unit.p === selected)
+  if (!entry) return null
+  const [unitId] = entry
+  const skippedUnits = new Set(cycle.skippedUnits)
+  skippedUnits.add(unitId)
+  const remaining = openManualUnits({
+    units, player, options,
+    skippedUnits,
+    actedUnits: cycle.actedUnits,
+    unitRoutes,
+  })
+  const next = nextOpenUnit(remaining, unitId)
+  return {
+    skipped: unitId,
+    next: next ? next[0] : null,
+    remaining: remaining.length,
+    endTurn: remaining.length === 0,
+  }
 }
 
 export function advanceTurnUnitCycle(cycle, {

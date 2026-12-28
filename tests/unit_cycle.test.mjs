@@ -6,6 +6,7 @@ import {
   createUnitCycleState,
   openManualUnits,
   primaryTurnButtonState,
+  skipSelectedUnit,
 } from '../ui/unit-cycle.mjs'
 
 function makeUnits() {
@@ -129,6 +130,88 @@ test('open modal buffers activation and flushes immediately after closing', () =
   assert.equal(cycle.selectedUnitId, 'A1')
   assert.equal(out.selected, 37)
   assert.equal(out.focus, 'soft')
+})
+
+test('space skips the selected unit, advances to the next open unit and ends the turn when none is left', () => {
+  const cycle = createUnitCycleState()
+  const units = makeUnits()
+  const unitRoutes = {A5: {path: [41, 42, 43], target: 43, paused: false}}
+  const turn = () => ({
+    game: 'g1', round: 4, active: 'A', player: 'A', atLiveTurn: true,
+    units, options: makeOptions(units), unitRoutes,
+  })
+  const openCount = () => openManualUnits({
+    units, player: 'A', options: makeOptions(units),
+    skippedUnits: cycle.skippedUnits, actedUnits: cycle.actedUnits, unitRoutes,
+  }).length
+  // Mirrors game.js skipUnit(): the decision is applied to the regular skip path.
+  const pressSpace = selected => {
+    const outcome = skipSelectedUnit(cycle, {
+      units, player: 'A', options: makeOptions(units), unitRoutes, selected,
+    })
+    assert.ok(outcome, 'space must resolve an open unit')
+    cycle.skippedUnits.add(outcome.skipped)
+    cycle.pendingAutoAdvanceFrom = outcome.skipped
+    return outcome
+  }
+
+  // Turn start selects A1 (A4 fortified, A5 on an active route).
+  let out = advanceTurnUnitCycle(cycle, {...turn(), selected: null})
+  assert.equal(cycle.selectedUnitId, 'A1')
+  assert.equal(out.selected, 37)
+  assert.equal(openCount(), 3)
+
+  // Space on A1 skips it and jumps straight to A2 — even though the workshop
+  // anti-loop rule would otherwise keep a Bauarbeiter with a BUILD option active.
+  units.A1.workshop = 'BUILD'
+  let outcome = pressSpace(units.A1.p)
+  assert.deepEqual(outcome, {skipped: 'A1', next: 'A2', remaining: 2, endTurn: false})
+  out = advanceTurnUnitCycle(cycle, {...turn(), selected: units.A1.p})
+  assert.equal(cycle.selectedUnitId, 'A2')
+  assert.equal(out.selected, 38)
+  assert.equal(out.focus, 'soft')
+  delete units.A1.workshop
+  assert.equal(primaryTurnButtonState({
+    human: true, atLiveTurn: true, busy: false, auto: false, openCount: openCount(),
+  }).mode, 'next_unit')
+
+  // Space on A2 skips it and jumps to A3 (last open unit).
+  outcome = pressSpace(units.A2.p)
+  assert.deepEqual(outcome, {skipped: 'A2', next: 'A3', remaining: 1, endTurn: false})
+  out = advanceTurnUnitCycle(cycle, {...turn(), selected: units.A2.p})
+  assert.equal(cycle.selectedUnitId, 'A3')
+  assert.equal(out.selected, 39)
+  assert.equal(primaryTurnButtonState({
+    human: true, atLiveTurn: true, busy: false, auto: false, openCount: openCount(),
+  }).label, 'Nächste Einheit (1 offen)')
+
+  // Space on the last open unit leaves nothing open -> primärer Button wird "Zug beenden".
+  outcome = pressSpace(units.A3.p)
+  assert.deepEqual(outcome, {skipped: 'A3', next: null, remaining: 0, endTurn: true})
+  out = advanceTurnUnitCycle(cycle, {...turn(), selected: units.A3.p})
+  assert.equal(cycle.selectedUnitId, null)
+  assert.equal(out.selected, null)
+  const button = primaryTurnButtonState({
+    human: true, atLiveTurn: true, busy: false, auto: false, openCount: openCount(),
+  })
+  assert.equal(button.mode, 'end_turn')
+  assert.equal(button.label, 'Zug beenden')
+  assert.equal(button.isTurnReady, true)
+})
+
+test('space skip ignores selections that are not open units', () => {
+  const cycle = createUnitCycleState()
+  const units = makeUnits()
+  const ctx = {
+    units, player: 'A', options: makeOptions(units),
+    unitRoutes: {A5: {path: [41, 42], target: 42, paused: false}},
+  }
+  assert.equal(skipSelectedUnit(cycle, {...ctx, selected: null}), null)
+  assert.equal(skipSelectedUnit(cycle, {...ctx, selected: units.A4.p}), null) // verschanzt
+  assert.equal(skipSelectedUnit(cycle, {...ctx, selected: units.B1.p}), null) // fremde Einheit
+  assert.equal(skipSelectedUnit(cycle, {...ctx, selected: 999}), null) // leeres Feld
+  assert.equal(cycle.skippedUnits.size, 0)
+  assert.equal(cycle.pendingAutoAdvanceFrom, null)
 })
 
 test('anti-loop guard prevents repeating an acted unit unless workshop action remains', () => {
