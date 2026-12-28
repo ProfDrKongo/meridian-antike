@@ -122,6 +122,28 @@ class DifficultyTests(unittest.TestCase):
             self.assertIn(str(config_path.resolve()), result.stderr)
             self.assertIn("$.default_level", result.stderr)
 
+    def test_start_screen_defaults_to_lowest_difficulty_named_knecht(self):
+        lowest = LEVEL_NAMES[0]
+        ui = Path(__file__).resolve().parents[1] / "ui"
+        index_html = (ui / "index.html").read_text(encoding="utf-8")
+        screens = (ui / "meridian_screens.js").read_text(encoding="utf-8")
+        game = (ui / "game.js").read_text(encoding="utf-8")
+
+        self.assertEqual(lowest, "serf")
+        self.assertIn(f'<option value="{lowest}" selected>Knecht (Leicht)</option>', index_html)
+        self.assertIn(f'<option value="{lowest}" selected>Knecht</option>', index_html)
+        self.assertNotIn(f'value="{HARDEST_LEVEL}" selected', index_html)
+        self.assertNotIn("Leibeigener", index_html)
+        self.assertNotIn("Leibeigener", screens)
+
+        self.assertIn(f"const LOWEST_DIFFICULTY = '{lowest}'", screens)
+        self.assertIn("difficulty.value = LOWEST_DIFFICULTY", screens)
+        self.assertIn(": LOWEST_DIFFICULTY", screens)
+        self.assertIn("'Knecht · Leicht:", screens)
+        self.assertIn(f"const difficulty = $('difficulty')?.value || '{lowest}'", game)
+        self.assertIn(f"selection.difficulty || '{lowest}'", game)
+        self.assertIn(f"difficulty: $('difficulty')?.value || '{lowest}'", game)
+
     def test_start_screen_and_api_default_to_hardest_difficulty(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             app, "DB", Path(tmp) / "saves/difficulty-api.db"
@@ -131,7 +153,7 @@ class DifficultyTests(unittest.TestCase):
                 self.assertEqual(html.status_code, 200)
                 self.assertIn('id="start-difficulty"', html.text)
                 self.assertIn('id="start-difficulty-hint"', html.text)
-                self.assertIn(f'value="{HARDEST_LEVEL}" selected', html.text)
+                self.assertIn(f'value="{LEVEL_NAMES[0]}" selected>Knecht (Leicht)', html.text)
 
                 default_frame = client.post("/new?mode=human&player=A&seed=19").json()
                 self.assertEqual(default_frame["difficulty"], HARDEST_LEVEL)

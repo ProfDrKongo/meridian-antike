@@ -16,6 +16,9 @@ SPECIAL = {
               effect="+1 Wissen & +1 Gold (+1 Arbeit mit Hügel im Stadtgebiet)"),
 }
 
+# Einzige Quelle der Reichs-IDs: SPECIAL, Engine-Startaufstellung und API-Prüfung.
+CIV_IDS = tuple(SPECIAL)
+
 # work, gold, required tech
 BASIC_BUILDINGS = {
     "Kornspeicher": [10, 3, None],

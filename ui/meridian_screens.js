@@ -98,9 +98,9 @@
       mode: sprite ? 'sprite' : 'vector',
     }
   }
-  const HARDEST_DIFFICULTY = 'emperor'
+  const LOWEST_DIFFICULTY = 'serf'
   const DIFFICULTY_HINTS = Object.freeze({
-    serf: 'Leicht · +25 % Spieler-Ertrag (Zufriedenheit +5), KI defensiv & handelsfreudig.',
+    serf: 'Knecht · Leicht: +25 % Spieler-Ertrag (Zufriedenheit +5), KI defensiv & handelsfreudig.',
     knight: 'Mittel · Ausgewogene Standardregeln, KI neutral in Militär und Diplomatie.',
     duke: 'Gehoben · KI leicht offensiver und anspruchsvoller bei Verträgen.',
     king: 'Schwer · KI offensiv, streng in der Diplomatie & zurückhaltend beim Handel.',
@@ -134,7 +134,7 @@
 
   function updateDifficultyHint() {
     if (!difficulty || !difficultyHint) return
-    const value = DIFFICULTY_HINTS[difficulty.value] ? difficulty.value : HARDEST_DIFFICULTY
+    const value = DIFFICULTY_HINTS[difficulty.value] ? difficulty.value : LOWEST_DIFFICULTY
     difficulty.value = value
     difficultyHint.textContent = DIFFICULTY_HINTS[value]
   }
@@ -145,7 +145,7 @@
   }
 
   if (difficulty) {
-    difficulty.value = HARDEST_DIFFICULTY
+    difficulty.value = LOWEST_DIFFICULTY
     difficulty.addEventListener('change', updateDifficultyHint)
     updateDifficultyHint()
   }
@@ -157,7 +157,7 @@
     if (difficulty) {
       difficulty.value = options.difficulty && DIFFICULTY_HINTS[options.difficulty]
         ? options.difficulty
-        : HARDEST_DIFFICULTY
+        : LOWEST_DIFFICULTY
       updateDifficultyHint()
     }
     continueButton.hidden = !options.canContinue
@@ -209,7 +209,7 @@
       return {
         realm: realm.value,
         seed: seed.value,
-        difficulty: difficulty?.value || HARDEST_DIFFICULTY,
+        difficulty: difficulty?.value || LOWEST_DIFFICULTY,
       }
     },
   }

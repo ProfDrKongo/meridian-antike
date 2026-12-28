@@ -1,6 +1,6 @@
 from engine import resources, contracts
 from rules.antike import (
-    BASIC_BUILDINGS, BUILDINGS, SPECIAL, TRADE_COOLDOWN, WONDERS,
+    BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     catalog, costs, city_hp, next_city_name, tech_catalog,
 )
 from copy import deepcopy
@@ -160,7 +160,7 @@ def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player="A",civ_mod
         for q,terrain in zip([p-N,p-1,p+1,p+N],ring):
             w["tiles"][q]=terrain
         w["tiles"][p]="Aue"
-    civ_ids = "ABCD"[:len(starts)]
+    civ_ids = CIV_IDS[:len(starts)]
     for c,p in zip(civ_ids,starts):
         place_civilization(w, c, p, p + 1)
     for c in civ_ids:
@@ -259,9 +259,9 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
                     open_land.append(q)
         if not land:
             break
-    for c, p in zip("ABCD", starts):
+    for c, p in zip(CIV_IDS, starts):
         place_civilization(w, c, p, p + 1)
-    for c in "ABCD":
+    for c in CIV_IDS:
         remember(w, c)
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
     ensure_diplomacy(w)

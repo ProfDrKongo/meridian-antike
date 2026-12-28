@@ -614,7 +614,7 @@ function controls() {
 async function newGame(mode) {
   autoBlocked = false
   const prev = state
-  const difficulty = $('difficulty')?.value || 'emperor'
+  const difficulty = $('difficulty')?.value || 'serf'
   state = await api(
     'new?mode=' + mode + '&player=' + $('realm').value +
     '&seed=' + encodeURIComponent($('seed').value) +
@@ -2387,14 +2387,14 @@ $('start-human').onclick = () => {
   const selection = window.MeridianScreens.selection()
   $('realm').value = selection.realm
   $('seed').value = selection.seed
-  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'emperor'
+  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'serf'
   start('human')
 }
 $('start-arena').onclick = () => {
   const selection = window.MeridianScreens.selection()
   $('realm').value = selection.realm
   $('seed').value = selection.seed
-  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'emperor'
+  if ($('difficulty')) $('difficulty').value = selection.difficulty || 'serf'
   start('arena')
 }
 $('continue-game').onclick = () => {
@@ -2404,7 +2404,7 @@ $('continue-game').onclick = () => {
 $('menu').onclick = () => window.MeridianScreens.showStart({
   realm: $('realm').value,
   seed: $('seed').value,
-  difficulty: $('difficulty')?.value || 'emperor',
+  difficulty: $('difficulty')?.value || 'serf',
   canContinue: !!state,
 })
 $('go').onclick = handlePrimaryTurnAction

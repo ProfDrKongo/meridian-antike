@@ -153,6 +153,44 @@ class IsraelCivilizationTests(unittest.TestCase):
         self.assertGreaterEqual(bench["round"], 30)
         self.assertLessEqual(bench["round"], 42)
 
+    def test_start_endpoint_accepts_israel_with_start_menu_query(self):
+        """Das Startmenü sendet /new?mode=human&player=D&seed=19&difficulty=emperor."""
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            app, "DB", Path(tmp) / "saves/israel-start.db"
+        ):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                for civ in ("A", "B", "C", "D"):
+                    res = client.post(
+                        f"/new?mode=human&player={civ}&seed=19&difficulty=emperor"
+                    )
+                    self.assertEqual(res.status_code, 200, f"{civ}: {res.text}")
+
+                res = client.post("/new?mode=human&player=D&seed=19&difficulty=emperor")
+                self.assertEqual(res.status_code, 200, res.text)
+                frame = res.json()
+                self.assertEqual(frame["player"], "D")
+                self.assertEqual(frame["mode"], "human")
+                self.assertEqual(frame["difficulty"], "emperor")
+                self.assertEqual(frame["active"], "A")
+                self.assertEqual(verify(frame["game"]), 0)
+
+                _, mode, world, _ = app.load(frame["game"])
+                self.assertEqual(mode, "human")
+                self.assertEqual(world["player"], "D")
+                self.assertEqual(set(world["civs"]), {"A", "B", "C", "D"})
+                self.assertEqual(world["civ_rules"]["D"]["scope"], "player")
+                self.assertEqual(
+                    {c: rule["scope"] for c, rule in world["civ_rules"].items() if c != "D"},
+                    {"A": "ai", "B": "ai", "C": "ai"},
+                )
+
+                for bad in ("E", "israel", ""):
+                    rejected = client.post(
+                        f"/new?mode=human&player={bad}&seed=19&difficulty=emperor"
+                    )
+                    self.assertEqual(rejected.status_code, 400, bad)
+                    self.assertIn("Unbekanntes Reich", rejected.json()["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

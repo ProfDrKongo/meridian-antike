@@ -43,11 +43,11 @@
         </label>
         <label class="start-difficulty-field" for="start-difficulty">Schwierigkeitsgrad
           <select id="start-difficulty">
-            <option value="serf">Leibeigener (Leicht)</option>
+            <option value="serf" selected>Knecht (Leicht)</option>
             <option value="knight">Ritter (Mittel)</option>
             <option value="duke">Herzog (Gehoben)</option>
             <option value="king">König (Schwer)</option>
-            <option value="emperor" selected>Kaiser (Sehr schwer)</option>
+            <option value="emperor">Kaiser (Sehr schwer)</option>
           </select>
           <span id="start-difficulty-hint" class="start-difficulty-hint"></span>
         </label>
@@ -81,11 +81,11 @@
         <option value="D">Salomon · Israel</option>
       </select>
       <select id="difficulty" aria-label="Schwierigkeitsgrad">
-        <option value="serf">Leibeigener</option>
+        <option value="serf" selected>Knecht</option>
         <option value="knight">Ritter</option>
         <option value="duke">Herzog</option>
         <option value="king">König</option>
-        <option value="emperor" selected>Kaiser</option>
+        <option value="emperor">Kaiser</option>
       </select>
       <button id="human">Selbst spielen</button>
       <button id="arena">KI-Arena</button>
@@ -262,8 +262,8 @@
     </div>
   </dialog>
   </div>
-  <script src="meridian_screens.js?v=sprites1"></script>
+  <script src="meridian_screens.js?v=knecht1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=portrait1"></script>
+  <script type="module" src="game.js?v=knecht1"></script>
 </body>
 </html>

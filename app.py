@@ -1,5 +1,5 @@
 from rules.antike import (
-    catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
+    CIV_IDS, catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
     BUILDING_EFFECTS, UNIQUE_BUILDINGS, UNIT_EFFECTS, WONDERS, WONDER_EFFECTS,
 )
 from starlette.responses import Response
@@ -128,9 +128,12 @@ def view(game,n,mode,w,event):
 
 @app.post("/new")
 async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL):
-    if (player not in ("A","B","C","D") or mode not in ("human","arena")
-            or difficulty not in LEVELS):
-        raise HTTPException(400)
+    if player not in CIV_IDS:
+        raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
+    if mode not in ("human","arena"):
+        raise HTTPException(400, f"Unbekannter Modus: {mode!r}. Erlaubt: human, arena.")
+    if difficulty not in LEVELS:
+        raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty,
                 human_player=player if mode=="human" else None)

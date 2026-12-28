@@ -86,7 +86,7 @@ Die Werte gelten in diesem Ticket global; eine Trennung zwischen menschlicher Ci
 
 ## Schwierigkeit: Konfigurationsfundament
 
-`rules/difficulty.json` definiert `serf`, `knight`, `duke`, `king` und `emperor`. Der Loader `difficulty.py` validiert die Datei beim Import und leitet `DEFAULT_RULES` aus `knight` ab. Neue Welten speichern die Civ-Profile und einen tief kopierten `difficulty_snapshot` mit Profil, Pacing und SHA-256 der Konfiguration. `audit.py` prüft, dass Snapshot und Spielzustand während des Replays unverändert bleiben. Der API-Start akzeptiert optional den Parameter `difficulty`; ohne ihn gilt `knight`.
+`rules/difficulty.json` definiert `serf`, `knight`, `duke`, `king` und `emperor`. Der Loader `difficulty.py` validiert die Datei beim Import und leitet `DEFAULT_RULES` aus `knight` ab. Neue Welten speichern die Civ-Profile und einen tief kopierten `difficulty_snapshot` mit Profil, Pacing und SHA-256 der Konfiguration. `audit.py` prüft, dass Snapshot und Spielzustand während des Replays unverändert bleiben. Der API-Start akzeptiert optional den Parameter `difficulty`; ohne ihn gilt `emperor` (`HARDEST_LEVEL`), die Engine-Funktionen `new()` und `new_hex()` fallen auf `DEFAULT_LEVEL` (`knight`) zurück. Das Startmenü wählt beim Laden die niedrigste Stufe `serf` (Anzeigename „Knecht (Leicht)“) vor und sendet sie beim Klick auf „Neues Spiel“ mit.
 
 Dies ist zunächst das Replay- und Konfigurationsfundament: Die rollenbezogenen Spielerwerte und KI-Gewichte in `civ_rules` werden noch nicht auf Einkommen oder KI-Entscheidungen angewandt. Die KI-Felder sind in der Konfiguration ausdrücklich als reserviert markiert. Daher ändern die Level aktuell noch nicht die Spielstärke.
 
