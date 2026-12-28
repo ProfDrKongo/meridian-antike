@@ -158,6 +158,21 @@ Straßen, Handelsrouten und Märkte wirken nur auf Gold, nicht auf Arbeit. Die F
 
 Gold bezahlt weiterhin den laufenden Unterhalt (Gebäude, Einheiten, Übersee, Diplomatie), Handel und Tribute. Optional lässt sich das aktuelle Bauprojekt mit `RUSH_BUY` gegen Gold sofort abschließen; der Preis ist `rush_gold(Restarbeit) = (Restarbeit + 1) // 2`, also 1 Gold je angefangene 2 Restarbeit. Gewinnt ein anderes Reich ein Weltwunder, verfällt die investierte Arbeit des Rivalen ohne Gold-Erstattung. Die Gold-Spalte in `rules/antike.py` bleibt als Balance-Richtwert der Reichsprofile erhalten und wird beim Bau nicht mehr berechnet.
 
+### Defizit und Staatsbankrott
+
+In neuen Partien (`upkeep_version=2`) kosten Bote, Siedler, Bauarbeiter und Han-Pionier keinen Grundunterhalt. Der Auslandszuschlag von 1 Gold trifft nur Militär außerhalb des eigenen Gebiets und mehr als zwei Felder von jeder eigenen Stadt entfernt. Es gilt die Entfernung auf dem jeweiligen Kartentyp. Die Schwierigkeit skaliert den Unterhalt. Auf Knecht erhält die Startstadt bei Seed 19 pro Runde 2 Gold und zahlt 1 für die Wache.
+
+Bei negativem Bestand sind Schnellkauf, Spionage und die Annahme eines Vertrags gegen eigene Goldzahlung gesperrt. Tausch und Verkauf bleiben möglich. Auch bei ausgeglichener Kasse muss der volle Preis gedeckt sein.
+
+| Aufeinanderfolgende eigene Zugenden mit negativem Gold | Forschung nach Abrundung | Weitere Folgen |
+|---|---|---|
+| 1 | 75 % | Ausgabensperre |
+| 2–3 | 50 % | Ab der nächsten Abrechnung ruhen Gebäudeunterhalt und Auslandszuschläge |
+| ab 4 | 50 % | Zusätzlich entfällt je Zug höchstens eine überzählige Militäreinheit |
+
+Die Auswahl bevorzugt Ferntruppen, dann höhere Grundkosten und Einheiten außerhalb der Städte. Bei Gleichstand entscheidet die Einheiten-ID aufsteigend. Die letzte Garnison jeder Stadt, die letzte Militäreinheit des Reichs und alle Zivilisten sind geschützt. Ab 0 Gold werden Zähler, Stufe und Meldung zurückgesetzt, auch bei einer Zahlung zwischen den Zügen. Ältere Spielstände ohne Versionsfeld behalten ihre bisherigen Unterhaltssätze, Entfernungsregeln, reichsweiten Garnisonsschutz und den Reset am Zugende.
+
+
 ## Reichsspezifische Regeln
 
 | Reich | Forschung | Einheit | Gebäude | Werte im Code |

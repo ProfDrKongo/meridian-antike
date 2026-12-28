@@ -146,16 +146,16 @@ class Resources(unittest.TestCase):
                         self.assertEqual(snap["economySummary"], summary)
                         self.assertEqual(snap["cities"][city_id]["income"][2], income(w, city)[2])
                         self.assertEqual(advisor["cities"][0]["gold_income"], income(w, city)[2])
-                        # Baseline: 2 gold income vs 2 upkeep (Wache 1 + Bauarbeiter 1 + Bote 0) => net 0.
+                        # Baseline: 2 gold income vs 1 upkeep (Wache 1, Bote/Bauarbeiter 0) => net +1.
                         self.assertEqual(summary["income"]["total"], 2)
                         self.assertEqual(summary["upkeep"]["units_military"], 1)
-                        self.assertEqual(summary["upkeep"]["units_civil"], 1)
+                        self.assertEqual(summary["upkeep"]["units_civil"], 0)
                         self.assertEqual(summary["upkeep"]["buildings"], 0)
-                        self.assertEqual(summary["upkeep"]["total"], 2)
-                        self.assertEqual(summary["net_per_turn"], 0)
-                        self.assertEqual(summary["treasury"], 10)
+                        self.assertEqual(summary["upkeep"]["total"], 1)
+                        self.assertEqual(summary["net_per_turn"], 1)
+                        self.assertEqual(summary["treasury"], 10 + (_rnd - 1))
                         w = ActionValidator.run(w, player, [END])
-        # Moving the starting scout outside own borders adds +1 overseas upkeep -> immediate deficit (-1/R).
+        # Moving civilian units (Bote, Siedler) outside borders pays NO overseas upkeep.
         w_a = new_hex(19, difficulty="serf", human_player="A", culture=True, disease=False)
         land = borders(w_a)
         scout_out = next(
@@ -164,11 +164,11 @@ class Resources(unittest.TestCase):
         )
         moved = ActionValidator.run(w_a, "A", [scout_out], complete=False)
         after = economy_summary(moved, "A")
-        self.assertEqual(after["upkeep"]["units_overseas"], 1)
-        self.assertEqual(after["net_per_turn"], -1)
+        self.assertEqual(after["upkeep"]["units_overseas"], 0)
+        self.assertEqual(after["net_per_turn"], 1)
 
     def test_tiered_deficit_locks_escalation_disband_priority_reset_and_audit(self):
-        from engine.game import borders, economy_summary, owned
+        from engine.game import borders, distance_on, economy_summary
         w = new_hex(19, difficulty="knight", human_player="A", culture=True, disease=True)
         w["cities"]["37"]["build"] = "Kaserne"
         w["cities"]["37"]["work"] = 0
@@ -180,9 +180,13 @@ class Resources(unittest.TestCase):
         self.assertTrue(any(a["type"] == "DISBAND" and a["unit"] == "A1" for a in opts))
         self.assertTrue(economy_summary(w, "A")["gold_locked"])
 
-        # Add an extra overseas military unit (A99) so Stage 3 has a clear disband priority.
+        # Add a far overseas military unit (A99, dist > 2) so Stage 3 has a clear disband priority.
         land = borders(w)
-        out_cell = next(p for p in range(len(w["tiles"])) if p not in land and w["tiles"][p] == "Aue")
+        city_pos = w["cities"]["37"]["p"]
+        out_cell = next(
+            p for p in range(len(w["tiles"]))
+            if p not in land and w["tiles"][p] == "Aue" and distance_on(w, p, city_pos) > 2
+        )
         w["units"]["A99"] = dict(c="A", p=out_cell, k="Wache", hp=8, used=False, fortified=False)
 
         # Turn 1 in deficit -> Stage 1 (-25 % science)

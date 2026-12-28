@@ -85,19 +85,19 @@ Gegenmittel sind dieselben wie in der Vorschau: Die Stadtwache (`MEASURE wache`)
 
 ## Balance-Messung (30 Seeds)
 
-**Zielkorridor.** Der Zielwert **5–12** aus der Abnahme gilt für **begonnene Krisen je 100 Stadtzüge** (`crises`, `crises_rate` und `crises_in_corridor` in `reports/antike-seuchen-balance.json`), nicht für einzelne Krisenzüge. Eine Krise läuft über drei eigene Züge; Krisenzüge (`crisis_turns`, `rate`) liegen deshalb systematisch bis zum Dreifachen höher und werden nur berichtet. Mit dieser Definition liegen die passiven und die halbherzigen Spielweisen im Korridor (5,83 bis 9,68), während volle Vorsorge mit 0,00 darunter bleibt. Die Festlegung ändert keine Regel und keinen Wert; `balance_seuchen.py` rechnet sie nach, `python balance_seuchen.py --seeds 30 --scenario both --policy all --verify` wiederholt jeden Lauf und meldet jede Abweichung.
+**Zielkorridor.** Der Zielwert **5–12** aus der Abnahme gilt für **begonnene Krisen je 100 Stadtzüge** (`crises`, `crises_rate` und `crises_in_corridor` in `reports/antike-seuchen-balance.json`), nicht für einzelne Krisenzüge. Eine Krise läuft über drei eigene Züge; Krisenzüge (`crisis_turns`, `rate`) liegen deshalb systematisch bis zum Dreifachen höher und werden nur berichtet. Die passiven Szenarien und die Teilmaßnahmen mit Weide liegen im Korridor. Ohne Weide bleiben die Teilmaßnahmen darunter. Die Festlegung ändert keine Regel und keinen Wert; `balance_seuchen.py` rechnet sie nach, `python balance_seuchen.py --seeds 30 --scenario both --policy all --verify` wiederholt jeden Lauf und meldet jede Abweichung.
 
-`python balance_seuchen.py --seeds 30 --scenario both --policy all` spielt die Seeds 1–30 mit Kultur- und Seuchenregeln, Schwierigkeit `knight`, ohne Modellaufrufe und mit festem Skript-Spieler (Forschung Bogen, Archiv, Gilde, Optik, Signal; Gesundheitsbauten und Maßnahmen je nach Spielweise). Ein Lauf dauert rund zwei Minuten je Szenario; `reports/antike-seuchen-balance.json` hält die Werte fest. Die Partien enden mit Signal im Median nach 32 Runden und umfassen 3.723 (ohne Weide) beziehungsweise 3.719 (mit Weide) Stadtzüge. Das Szenario `weide` setzt zu Beginn eine bestehende Weide ins Stadtgebiet jeder Startstadt.
+`python balance_seuchen.py --seeds 30 --scenario both --policy all --variants` spielt die Seeds 1–30 mit Kultur- und Seuchenregeln, Schwierigkeit `knight`, ohne Modellaufrufe und mit festem Skript-Spieler (Forschung Bogen, Archiv, Gilde, Optik, Signal; Gesundheitsbauten und Maßnahmen je nach Spielweise). Ein Lauf dauert rund zwei Minuten je Szenario; `reports/antike-seuchen-balance.json` hält die Werte fest. Die Partien enden mit Signal im Median nach 33,5 Runden und umfassen je Szenario und Spielweise 3.905 Stadtzüge. Das Szenario `weide` setzt zu Beginn eine bestehende Weide ins Stadtgebiet jeder Startstadt.
 
 | Spielweise | Krisenzüge je 100 Stadtzüge (ohne / mit Weide) | begonnene Krisen je 100 (ohne / mit Weide) · **Zielkorridor 5–12** | Ausfall (angewandt) |
 |---|---|---|---|
 | umsichtig (Brunnen, Kanal, Vorsorge, Nothilfe) | 0,00 / 0,00 | 0,00 / 0,00 | keiner |
-| massnahmen (Vorsorge und Nothilfe, keine Bauten) | 0,00 / 16,81 | 0,00 / 6,40 | ohne Weide keiner; mit Weide 54 Nahrung, 18 Gold |
-| bauten (Brunnen und Abwasserkanal) | 0,00 / 15,65 | 0,00 / 6,40 | ohne Weide keiner; mit Weide 28 Arbeit, 14 Gold |
-| brunnen (nur Brunnen) | 3,09 / 15,65 | 1,56 / 6,40 | 9 Nahrung, 3 Gold / 28 Arbeit, 14 Gold |
-| passiv (nichts) | 14,26 / 28,18 | 5,83 / 9,68 | 45 Nahrung, 15 Gold / 27 Nahrung, 48 Arbeit, 33 Gold |
+| massnahmen (Vorsorge und Nothilfe, keine Bauten) | 0,00 / 18,00 | 0,00 / 6,15 | ohne Weide keiner, mit Weide 69 Nahrung, 23 Gold |
+| bauten (Brunnen und Abwasserkanal) | 0,00 / 17,59 | 0,00 / 6,15 | ohne Weide keiner, mit Weide 44 Arbeit, 22 Gold |
+| brunnen (nur Brunnen) | 3,82 / 17,59 | 2,30 / 6,15 | 9 Nahrung, 3 Gold / 44 Arbeit, 22 Gold |
+| passiv (nichts) | 15,65 / 27,66 | 6,09 / 9,22 | 54 Nahrung, 18 Gold / 36 Nahrung, 48 Arbeit, 36 Gold |
 
-Auswertung: Nach der Definition oben treffen die begonnenen Krisen den Korridor: passiv liegt ohne Weide bei 5,83 und mit Weide bei 9,68, die Spielweisen `massnahmen`, `bauten` und `brunnen` liegen mit Weide bei 6,40, `brunnen` ohne Weide bei 1,56 und volle Vorsorge bei 0,00. Die Spalte der Krisenzüge liegt dagegen in jedem Szenario außerhalb von 5–12: zwischen „nur Brunnen“ (3,09) und „passiv“ (14,26) ohne Weide und zwischen 15,65 und 28,18 mit Weide. Das ist strukturell und kein Fehler der Messung: Vorsorge kostet 4 Gold und nimmt einer Leiste 35 Punkte plus vier Züge Schutz, ein Brunnen ist für 12 Arbeit in einer Runde fertig, und die Partie endet mit Signal nach rund 32 Runden, also deutlich vor dem Rundenlimit 60. Wer gar nichts tut, zahlt spürbar: 5,83 begonnene Krisen und 14,26 Krisenzüge je 100 Stadtzüge ohne Weide; im passiven Szenario trägt Reich A mit 19,01 den höchsten Anteil, weil seine Auen die Bevölkerung schneller wachsen lassen. Der Abstand zwischen dem höchsten und dem niedrigsten Reich (A 19,01, B 14,26, C 12,32, D 11,33) bleibt unter 8 Prozentpunkten und wird hier nur berichtet; eine Regeländerung ist daraus nicht abgeleitet, die Messung ändert nichts am Spiel.
+Ohne Vorsorge und ohne Weide entfallen auf Ägypten 18,20 Krisenzüge je 100 Stadtzüge, auf Persien 16,31, auf China 14,89 und auf Israel 13,11. Die Differenz zwischen höchstem und niedrigstem Wert beträgt 5,09 Prozentpunkte. Mit Weide verhindert erst die Kombination aus Bauten und Maßnahmen im Skript alle Krisen.
 
 ### Reichsvarianten-Vergleich (`--variants`, 30 Seeds, `weide/massnahmen`)
 
@@ -105,10 +105,10 @@ Mit dem jeweiligen Sondergebäude (`Nilometer`, `Satrapenpalast`, `Akademie`, `L
 
 | Reich (Sondergebäude) | begonnene Krisen / 100 | Krisenzüge / 100 | Varianten-Einsätze |
 |---|---:|---:|---:|
-| Ägypten / Echnaton (`Nilometer`) | 6,45 | 11,66 | 50 |
-| Persien / Xerxes (`Satrapenpalast`) | 5,30 | 11,36 | 0 *(Skript ohne Diplomatie-Hilfe)* |
-| China / Sunzi (`Akademie`) | 4,29 | 11,36 | 46 |
-| Israel / Salomon (`Lehrhaus`) | 4,11 | 7,71 | 30 |
+| Ägypten / Echnaton (`Nilometer`) | 7,24 | 13,15 | 58 |
+| Persien / Xerxes (`Satrapenpalast`) | 6,07 | 10,92 | 0 *(Skript ohne Diplomatie-Hilfe)* |
+| China / Sunzi (`Akademie`) | 4,73 | 10,92 | 53 |
+| Israel / Salomon (`Lehrhaus`) | 4,00 | 7,49 | 30 |
 
 ## Umsetzung und Abnahme
 

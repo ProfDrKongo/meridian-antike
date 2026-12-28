@@ -53,6 +53,25 @@ class Contracts(unittest.TestCase):
         self.assertEqual(contracts.supply(w, "A"), {"Kupfer": 1})
         self.assertEqual(contracts.supply(w, "B"), {})
 
+    def test_insolvent_buyer_cannot_pay_and_sale_resets_seller_at_zero(self):
+        w = self.w
+        offer = deal("B", take="Gold")
+        w["civs"]["A"].update(gold=-3, deficit_rounds=4, deficit_streak=4,
+                              bankruptcy_level=3, last_bankruptcy_action="alt", economy_notice="alt")
+        w = ActionValidator.run(w, "A", [offer], complete=False)
+        w["active"] = "B"
+        buy = deal("A", take="Gold")
+        w["civs"]["B"]["gold"] = -1
+        self.assertNotIn(buy, legal(w, "B"))
+        with self.assertRaises(ValueError):
+            ActionValidator.run(w, "B", [buy], complete=False)
+        w["civs"]["B"]["gold"] = contracts.GOLD_PRICE
+        paid = ActionValidator.run(w, "B", [buy], complete=False)
+        seller = paid["civs"]["A"]
+        for key in ("gold", "deficit_rounds", "deficit_streak", "bankruptcy_level"):
+            self.assertEqual(seller[key], 0)
+        self.assertEqual((seller["last_bankruptcy_action"], seller["economy_notice"]), ("", ""))
+
     def test_one_payment_no_minting_and_expiry(self):
         w = ActionValidator.run(self.w, "A", [deal("B", take="Gold"), END])
         gold = {c: w["civs"][c]["gold"] for c in ("A", "B")}

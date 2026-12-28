@@ -117,7 +117,7 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
         deficit = max(0, -economy_summary(w, c)["net_per_turn"])
     sick = any(view["remaining"] or view["recovery"] for view in own_views.values())
     gold = w["civs"][c]["gold"]
-    in_deficit = gold < 0 or int(w["civs"][c].get("bankruptcy_level", 0)) >= 1
+    in_deficit = gold < 0
     if kind == "MEASURE":
         t = w["cities"][action["city"]]
         view = own_views[action["city"]]

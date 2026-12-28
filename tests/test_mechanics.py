@@ -125,7 +125,7 @@ class MechanicsTests(unittest.TestCase):
 
         self.assertEqual(
             taxed["civs"]["A"]["gold"],
-            baseline["civs"]["A"]["gold"] - 2,  # Wache und Bauarbeiter
+            baseline["civs"]["A"]["gold"] - 1,  # Nur die Wache kostet Unterhalt
         )
         self.assertEqual(UPKEEP.get("unknown", 0), 0)
 

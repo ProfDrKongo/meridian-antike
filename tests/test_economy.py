@@ -11,12 +11,89 @@ from audit import verify
 from ai.state import StateSerializer
 from engine.game import (
     ActionValidator, borders, economy_advisor, economy_summary, finish, income,
-    legal, new_hex, tile_work_parts, tile_yields, work_breakdown,
+    city, distance_on, legal, new_hex, passable, spawn, tile_work_parts, tile_yields, work_breakdown,
 )
 from rules.catalog import END
 
 
 class EconomyTests(unittest.TestCase):
+    def test_serf_distance_and_suspended_cost_rows(self):
+        w = new_hex(19, difficulty="serf", culture=True)
+        w["cities"]["37"]["buildings"].append("Markt")
+        for radius in (2, 3):
+            p = next(p for p in range(len(w["tiles"])) if passable(w, p)
+                     and p not in borders(w) and distance_on(w, 37, p) == radius)
+            for u in w["units"].values():
+                if u["c"] == "A":
+                    u["p"] = p
+            costs = economy_summary(w, "A")["upkeep"]
+            self.assertEqual(costs["units_overseas"], int(radius == 3))
+            self.assertEqual(costs["units_civil"], 0)
+        self.assertGreater(costs["buildings"], 0)
+        w["civs"]["A"].update(gold=-5, bankruptcy_level=2, deficit_rounds=2)
+        report = economy_summary(w, "A")
+        self.assertEqual(report["upkeep"]["total"], 1)
+        self.assertEqual(sum(row["upkeep"] for row in report["top_cost_units"]), 1)
+        self.assertEqual(economy_advisor(w, "A")["cities"][0]["upkeep"], 0)
+        w.pop("upkeep_version")
+        w["civs"]["A"].update(gold=0, bankruptcy_level=0)
+        legacy = economy_summary(w, "A")["upkeep"]
+        self.assertEqual((legacy["units_overseas"], legacy["units_civil"]), (3, 1))
+
+    def test_bankruptcy_replay_protects_each_city_and_breaks_ties_by_id(self):
+        w = new_hex(19, difficulty="serf")
+        city(w, "A", 54)
+        spawn(w, "A", 54, "Wache")
+        for p in (36, 36, 37):
+            spawn(w, "A", p, "Wache")
+        w["civs"]["A"]["gold"] = -100
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"stages.db"):
+            app.save("stages", 0, "human", w, {})
+            for turn in range(1, 26):
+                c = w["active"]
+                before = set(w["units"])
+                w = ActionValidator.run(w, c, [END])
+                app.save("stages", turn, "human", w, dict(actor=c, actions=[END]))
+                if c == "A":
+                    expected = {13: "A5", 17: "A6", 21: "A1"}.get(turn)
+                    self.assertEqual(before - set(w["units"]), {expected} if expected else set())
+            self.assertEqual(verify("stages"), 25)
+        self.assertEqual({k for k in w["units"] if k.startswith("A")}, {"A2", "A3", "A4", "A7"})
+
+    def test_distant_military_precedes_nearby_unit_and_recovery_restores_charges(self):
+        w = new_hex(19, difficulty="serf")
+        faction = w["civs"]["A"]
+        faction.update(gold=-100, deficit_rounds=3, bankruptcy_level=2)
+        for radius in (2, 3):
+            p = next(p for p in range(len(w["tiles"])) if passable(w, p)
+                     and p not in borders(w) and distance_on(w, 37, p) == radius)
+            spawn(w, "A", p, "Wache")
+        w["cities"]["37"]["buildings"].append("Markt")
+        finish(w, "A")
+        self.assertIn("A4", w["units"])
+        self.assertNotIn("A5", w["units"])
+        self.assertIn("A1", w["units"])
+        self.assertEqual(economy_summary(w, "A")["upkeep"]["buildings"], 0)
+        faction["gold"] = 0
+        self.assertGreater(economy_summary(w, "A")["upkeep"]["buildings"], 0)
+        # A new negative closing balance starts a fresh sequence.
+        w["rules"].update(upkeep_enabled=True, upkeep_mult=100)
+        finish(w, "A")
+        self.assertEqual((faction["bankruptcy_level"], faction["deficit_rounds"]), (1, 1))
+        self.assertIn("A4", w["units"])
+
+    def test_rush_rejected_even_in_preview_until_funded(self):
+        w = new_hex(19)
+        w["cities"]["37"].update(build="Kaserne", work=11)
+        rush = dict(type="RUSH_BUY", city="37")
+        for gold in (-1, 0):
+            w["civs"]["A"]["gold"] = gold
+            self.assertNotIn(rush, legal(w, "A"))
+            with self.assertRaises(ValueError):
+                ActionValidator.run(w, "A", [rush], complete=False)
+        w["civs"]["A"]["gold"] = 1
+        self.assertIn(rush, legal(w, "A"))
+
     def test_income_upkeep_and_net_breakdown_reconcile(self):
         world = new_hex(19)
         city_id, town = next(
@@ -281,7 +358,12 @@ class EconomyTests(unittest.TestCase):
     def test_overseas_supply_and_two_turn_deficit_cascade(self):
         world = new_hex(23)
         territory = borders(world)
-        overseas = next(p for p in range(len(world["tiles"])) if p not in territory)
+        city_pos = next(c["p"] for c in world["cities"].values() if c["c"] == "A")
+        from engine.game import distance_on
+        overseas = next(
+            p for p in range(len(world["tiles"]))
+            if p not in territory and distance_on(world, p, city_pos) > 2
+        )
         baseline = economy_summary(world, "A")["upkeep"]["units_overseas"]
         world["units"]["A1"]["p"] = overseas
         self.assertEqual(

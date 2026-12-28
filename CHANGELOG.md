@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Unterhalt und Staatsbankrott
+
+- Neue Partien berechnen den Auslandszuschlag nur für Militär außerhalb des Reichs ab drei Feldern Entfernung zur nächsten eigenen Stadt. Auf Knecht ergeben sich bei Seed 19 mit dem Startbauarbeiter netto +1 Gold pro Runde.
+- Ruhende Kosten erscheinen auch im Wirtschaftsberater mit 0 Gold. Ab Stufe 3 bleibt die letzte Garnison jeder Stadt erhalten. Zahlungseingänge bis mindestens 0 Gold beenden das Defizit sofort.
+- Tests prüfen Goldsperren, Abrechnung, Garnisonsschutz und Replay über 25 Züge. Zwei vollständige Seuchenmessungen über 30 Seeds einschließlich der Reichsvarianten lieferten identische Ergebnisse.
+
 ## Stadtansicht und Einheitenstapel
 
 - Eigene Einheiten können sich ein Feld teilen. Bis zu fünf Einheiten lassen sich gemeinsam bewegen.

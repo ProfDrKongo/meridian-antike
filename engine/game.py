@@ -4,6 +4,7 @@ from rules.antike import (
     build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
 )
 import json
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 from random import Random
@@ -14,7 +15,9 @@ CELLS = range(N*N)
 HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
 MAX_HP = 8
 BASE_HEAL = 1
-UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 2}
+UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0}
+LEGACY_UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 2}
+OVERSEAS_FREE_RADIUS = 2
 DIPLOMACY_ACTION_TYPES = frozenset({
     "DEAL", "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
     "MAKE_PEACE", "DECLARE_WAR", "FLATTER", "INSULT",
@@ -142,7 +145,7 @@ def city_work_remaining(w, c, town):
     return max(0, build_cost(w, c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles):
-    return dict(seed=seed,tiles=tiles,round=1,active="A",
+    return dict(seed=seed,tiles=tiles,round=1,active="A",upkeep_version=2,
              units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
              rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
              diplomacy={},diplomacy_queue=[],diplomacy_event_serial=0,wonders_built={},
@@ -610,6 +613,7 @@ def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
             amount = min(3, gold)
             w["civs"][player]["gold"] -= amount
             w["civs"][other]["gold"] += amount
+            _recover_if_solvent(w, other)
             _update_diplomacy(w, player, other, 6, f"Tribut von {amount} Gold geleistet.")
             return w, "ACCEPTED", f"Euer Tribut von {amount} Gold wurde angenommen. Unsere Geduld ist vorerst gewahrt."
         if action_kind == "OFFER_TRADE":
@@ -736,6 +740,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             raise ValueError("Mindestens 3 Gold für ein Staatsgeschenk erforderlich.")
         w["civs"][player]["gold"] -= 3
         w["civs"][other]["gold"] += 3
+        _recover_if_solvent(w, other)
         record.pop("flattered_round", None)
         _update_diplomacy(w, player, other, 8, "Staatsgeschenk von 3 Gold überreicht.")
         reply = f"{title} nimmt die 3 Gold dankend an: „Großzügigkeit schafft wahres Vertrauen, {player_name}.“"
@@ -1381,29 +1386,44 @@ def work_breakdown(w, t):
     )
 
 
+def _overseas(w, c, unit, territory, cities):
+    if territory.get(unit["p"], (None, None))[1] == c:
+        return False
+    if w.get("upkeep_version") != 2:
+        return True
+    return unit["k"] not in CIVILIAN_UNITS and all(
+        distance_on(w, unit["p"], town["p"]) > OVERSEAS_FREE_RADIUS
+        for town in cities.values()
+    )
+
+
 def _economy_upkeep(w, c):
     civ = w["civs"][c]
     policy = civ.get("economy_policy", "BALANCED")
     cities = owned(w, c, "cities")
     territory = borders(w)
-    buildings = sum(civic.upkeep(w, t) for t in cities.values())
+    modern = w.get("upkeep_version") == 2
+    suspended = civ.get("bankruptcy_level", 0) >= 2 and (not modern or civ["gold"] < 0)
+    buildings = 0 if suspended else sum(civic.upkeep(w, t) for t in cities.values())
+    rates = UPKEEP if modern else LEGACY_UPKEEP
     scale = _rule_value(w, "upkeep_mult") if _rule_value(w, "upkeep_enabled") else 0
     units_civil = 0
     units_military = 0
     units_overseas = 0
     top_units = []
     for unit_id, unit in owned(w, c, "units").items():
-        base = UPKEEP.get(unit["k"], 1)
+        base = rates.get(unit["k"], 1)
         if unit["k"] in CIVILIAN_UNITS:
             units_civil += base
         else:
             base += int(policy == "WAR_ECONOMY")
             units_military += base
-        overseas = int(territory.get(unit["p"], (None, None))[1] != c)
-        units_overseas += overseas
+        overseas = _overseas(w, c, unit, territory, cities)
+        surcharge = 0 if suspended else int(overseas)
+        units_overseas += surcharge
         top_units.append(dict(
             id=unit_id, name=unit["k"],
-            upkeep=int(round((base + overseas) * scale)),
+            upkeep=int(round((base + surcharge) * scale)),
             overseas=bool(overseas),
         ))
     diplomacy = sum(
@@ -1412,11 +1432,6 @@ def _economy_upkeep(w, c):
     )
     if civic.enabled(w) and units_military:
         units_military = max(0, units_military + civic.government(w, c)[2])
-    bankruptcy_level = int(civ.get("bankruptcy_level", 0))
-    if bankruptcy_level >= 2:
-        # Stufe 2+: optionaler Gebäude- und Auslands-Zuschlag ruhen im Bankrott.
-        buildings = 0
-        units_overseas = 0
     values = {
         "buildings": int(round(buildings * scale)),
         "units_civil": int(round(units_civil * scale)),
@@ -1426,7 +1441,7 @@ def _economy_upkeep(w, c):
     }
     top_cities = [
         dict(id=city_id, name=town.get("name", city_id),
-             upkeep=int(round(civic.upkeep(w, town) * scale)))
+             upkeep=0 if suspended else int(round(civic.upkeep(w, town) * scale)))
         for city_id, town in cities.items()
     ]
     return values, top_cities, top_units
@@ -1504,7 +1519,8 @@ def _bankruptcy_disband_candidate(w, c):
     or the last remaining military defender of the realm's cities.
     """
     territory = borders(w)
-    city_tiles = {t["p"] for t in owned(w, c, "cities").values()}
+    cities = owned(w, c, "cities")
+    city_tiles = {t["p"] for t in cities.values()}
     military = [
         (uid, u) for uid, u in owned(w, c, "units").items()
         if u["k"] not in CIVILIAN_UNITS
@@ -1512,13 +1528,15 @@ def _bankruptcy_disband_candidate(w, c):
     if len(military) <= 1:
         # Letzte eigene Verteidigungseinheit niemals automatisch auflösen.
         return None
-    defenders_on_cities = sum(1 for _, u in military if u["p"] in city_tiles)
+    defenders = Counter(u["p"] for _, u in military if u["p"] in city_tiles)
+    legacy_total = sum(defenders.values())
+    for_city = w.get("upkeep_version") == 2
     candidates = []
     for uid, u in military:
         in_city = u["p"] in city_tiles
-        if in_city and defenders_on_cities <= 1:
+        if in_city and (defenders[u["p"]] if for_city else legacy_total) <= 1:
             continue
-        overseas = int(territory.get(u["p"], (None, None))[1] != c)
+        overseas = _overseas(w, c, u, territory, cities)
         cost = UPKEEP.get(u["k"], 1) + overseas
         candidates.append((overseas, cost, -int(in_city), uid, u))
     if not candidates:
@@ -1564,7 +1582,20 @@ def economy_advisor(w, c):
     return dict(cities=cities, rounds_to_zero=rounds_to_zero)
 
 
+def _reset_deficit(faction):
+    faction.update(deficit_rounds=0, deficit_streak=0, bankruptcy_level=0,
+                   last_bankruptcy_action="", economy_notice="")
+
+
+def _recover_if_solvent(w, c):
+    faction = w["civs"][c]
+    if w.get("upkeep_version") == 2 and faction["gold"] >= 0 and (
+            faction.get("bankruptcy_level") or faction.get("deficit_streak") or faction.get("deficit_rounds")):
+        _reset_deficit(faction)
+
+
 def _record_economy_receipt(w, c, kind, amount):
+    _recover_if_solvent(w, c)
     events = w.setdefault("economy_events", {}).setdefault(c, dict(trade=0, loot=0))
     events[kind] = events.get(kind, 0) + amount
 
@@ -1614,6 +1645,7 @@ def _complete_city_project(w, c, city_id, town):
     return False
 
 def finish(w,c):
+    _recover_if_solvent(w, c)
     f = w["civs"][c]
     f["economy_notice"] = ""
     ledger = economy_summary(w, c)
@@ -1719,11 +1751,7 @@ def finish(w,c):
                 f"Staatsbankrott (Stufe 3, Runde {deficit_rounds}): Forschung −50 %. {action_text}"
             )
     else:
-        f["deficit_rounds"] = 0
-        f["deficit_streak"] = 0
-        f["bankruptcy_level"] = 0
-        f["last_bankruptcy_action"] = ""
-        f["economy_notice"] = ""
+        _reset_deficit(f)
     f["science"] += science_earned
     w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
     remember(w, c)
@@ -1832,6 +1860,7 @@ def apply(w,c,a):
     elif k=="GIFT":
         f["gold"] -= 3
         w["civs"][a["other"]]["gold"] += 3
+        _recover_if_solvent(w, a["other"])
         _update_diplomacy(w, c, a["other"], 5, "Ein Geschenk von 3 Gold wurde übergeben.")
     elif k=="OPEN_BORDERS":
         _update_diplomacy(

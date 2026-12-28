@@ -624,6 +624,14 @@ class DiseaseSpionage(unittest.TestCase):
         scout(self.w, "B", "B98", self.town["p"])
         self.w = ActionValidator.run(self.w, "A", [END])  # B ist am Zug
 
+    def test_spy_blocked_in_debt_with_other_requirements_met(self):
+        mission = dict(type="SPY", target=self.target)
+        self.assertIn(mission, legal(self.w, "B"))
+        self.w["civs"]["B"]["gold"] = -1
+        self.assertNotIn(mission, legal(self.w, "B"))
+        with self.assertRaises(ValueError):
+            ActionValidator.run(self.w, "B", [mission], complete=False)
+
     def test_mission_costs_eight_gold_sets_pest_60_and_imposes_embargo(self):
         mission = dict(type="SPY", target=self.target)
         self.assertIn(mission, legal(self.w, "B"))
