@@ -295,7 +295,8 @@ class EconomyTests(unittest.TestCase):
         world["units"]["A1"].update(hp=8, used=True)
         finish(world, "A")
         self.assertEqual(world["civs"]["A"]["deficit_streak"], 1)
-        self.assertFalse(world["civs"]["A"]["economy_notice"])
+        self.assertEqual(world["civs"]["A"]["bankruptcy_level"], 1)
+        self.assertIn("Stufe 1", world["civs"]["A"]["economy_notice"])
         science_before = world["civs"]["A"]["science"]
         normal_science = sum(
             income(world, city)[3]
@@ -303,12 +304,12 @@ class EconomyTests(unittest.TestCase):
         )
         finish(world, "A")
         self.assertEqual(world["civs"]["A"]["deficit_streak"], 2)
+        self.assertEqual(world["civs"]["A"]["bankruptcy_level"], 2)
         self.assertEqual(
             world["civs"]["A"]["science"] - science_before,
             normal_science // 2,
         )
-        self.assertLess(world["units"]["A1"]["hp"], 8)
-        self.assertIn("Forschung halbiert", world["civs"]["A"]["economy_notice"])
+        self.assertIn("Forschung −50 %", world["civs"]["A"]["economy_notice"])
 
     def test_rush_buy_and_policy_replay_after_json_roundtrip(self):
         world = new_hex(31)

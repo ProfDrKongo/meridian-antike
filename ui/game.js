@@ -2624,7 +2624,17 @@ function renderTreasury(summary, faction, advisor) {
     'Ausgaben: −' + summary.upkeep.total + ' Gold/Runde',
     'Netto: ' + signedGold(net) + ' Gold/Runde',
   ]
-  if (net < 0) {
+  const deficitRounds = summary.deficit_rounds ?? summary.deficit_streak ?? 0
+  const bankruptcyLevel = summary.bankruptcy_level ?? 0
+  if (summary.treasury < 0 || bankruptcyLevel > 0) {
+    tooltip.push('Defizit-Runden: ' + deficitRounds + ' · Stufe ' + bankruptcyLevel)
+    if (summary.gold_locked) {
+      tooltip.push('Sperren aktiv: Kein Beschleunigen, keine Spionage, keine Gold-Geschenke')
+    }
+    if (summary.last_bankruptcy_action) {
+      tooltip.push('Letzte Maßnahme: ' + summary.last_bankruptcy_action)
+    }
+  } else if (net < 0) {
     tooltip.push(rounds > 0
       ? 'Schatzkammer leer in ' + rounds + (rounds === 1 ? ' Runde' : ' Runden')
       : 'Schatzkammer leer – Defizit frisst die Reserve')

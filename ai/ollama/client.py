@@ -117,6 +117,7 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
         deficit = max(0, -economy_summary(w, c)["net_per_turn"])
     sick = any(view["remaining"] or view["recovery"] for view in own_views.values())
     gold = w["civs"][c]["gold"]
+    in_deficit = gold < 0 or int(w["civs"][c].get("bankruptcy_level", 0)) >= 1
     if kind == "MEASURE":
         t = w["cities"][action["city"]]
         view = own_views[action["city"]]
@@ -136,7 +137,7 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
             done = t.get("work", 0) + income(w, t)[1] >= build_cost(w, t["c"], build)
             return None if done else (2, action["city"])
         if name == rules.VORSORGE:
-            if action["bar"] != view["focus"]:
+            if in_deficit or action["bar"] != view["focus"]:
                 return None
             cost = disease.vorsorge_cost(w, t)
             if view["phase"] == "warning":
@@ -157,9 +158,9 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
         return None
     if kind == "SPY":
         spy_reserve = max(TREASURY_RESERVE, rules.SPY_COST + deficit)
-        return None if gold < spy_reserve or sick else (7, action["target"])
+        return None if in_deficit or gold < spy_reserve or sick else (7, action["target"])
     if kind == "HELP":
-        if any(c in link for link in w.get("wars", ())):
+        if in_deficit or any(c in link for link in w.get("wars", ())):
             return None
         target_owner = w["cities"][action["target"]]["c"]
         relation = (

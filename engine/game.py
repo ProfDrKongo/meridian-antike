@@ -1166,7 +1166,7 @@ def legal(w,c):
     for j,t in owned(w,c,"cities").items():
         if t["build"]:
             remaining = city_work_remaining(w, c, t)
-            if remaining and f["gold"] >= rush_gold(remaining):
+            if remaining and f["gold"] >= 0 and f["gold"] >= rush_gold(remaining):
                 opts.append(dict(type="RUSH_BUY", city=j))
             if not modern or len(t.get("queue", ())) >= 4:
                 continue
@@ -1412,6 +1412,11 @@ def _economy_upkeep(w, c):
     )
     if civic.enabled(w) and units_military:
         units_military = max(0, units_military + civic.government(w, c)[2])
+    bankruptcy_level = int(civ.get("bankruptcy_level", 0))
+    if bankruptcy_level >= 2:
+        # Stufe 2+: optionaler Gebäude- und Auslands-Zuschlag ruhen im Bankrott.
+        buildings = 0
+        units_overseas = 0
     values = {
         "buildings": int(round(buildings * scale)),
         "units_civil": int(round(units_civil * scale)),
@@ -1483,8 +1488,44 @@ def economy_summary(w, c):
         top_cost_cities=top_cities[:5],
         top_cost_units=top_units[:5],
         deficit_streak=int(civ.get("deficit_streak", 0)),
+        deficit_rounds=int(civ.get("deficit_rounds", civ.get("deficit_streak", 0))),
+        bankruptcy_level=int(civ.get("bankruptcy_level", 0)),
+        last_bankruptcy_action=civ.get("last_bankruptcy_action", ""),
+        gold_locked=int(civ.get("gold", 0)) < 0,
         notice=civ.get("economy_notice", ""),
     )
+
+
+def _bankruptcy_disband_candidate(w, c):
+    """Select the highest-priority expendable military unit to disband at Stage 3.
+
+    Priority: overseas (outside own borders) before home garrison, highest upkeep,
+    then deterministic unit ID. Never selects civilian units (Siedler/Bauarbeiter)
+    or the last remaining military defender of the realm's cities.
+    """
+    territory = borders(w)
+    city_tiles = {t["p"] for t in owned(w, c, "cities").values()}
+    military = [
+        (uid, u) for uid, u in owned(w, c, "units").items()
+        if u["k"] not in CIVILIAN_UNITS
+    ]
+    if len(military) <= 1:
+        # Letzte eigene Verteidigungseinheit niemals automatisch auflösen.
+        return None
+    defenders_on_cities = sum(1 for _, u in military if u["p"] in city_tiles)
+    candidates = []
+    for uid, u in military:
+        in_city = u["p"] in city_tiles
+        if in_city and defenders_on_cities <= 1:
+            continue
+        overseas = int(territory.get(u["p"], (None, None))[1] != c)
+        cost = UPKEEP.get(u["k"], 1) + overseas
+        candidates.append((overseas, cost, -int(in_city), uid, u))
+    if not candidates:
+        return None
+    # Sort descending by overseas, cost, not-in-city; ascending by uid for determinism.
+    candidates.sort(key=lambda item: (-item[0], -item[1], -item[2], item[3]))
+    return candidates[0][3], candidates[0][4]
 
 
 def economy_advisor(w, c):
@@ -1638,18 +1679,51 @@ def finish(w,c):
                     civic.advance(t)
     sickness.prune_offers(w)
     f["gold"] -= ledger["upkeep"]["total"]
-    f["deficit_streak"] = f.get("deficit_streak", 0) + 1 if f["gold"] < 0 else 0
     if c == "C" and w["round"] % 4 == 0:
         science_earned += 1
-    if f["deficit_streak"] >= 2 and f["gold"] <= -5:
-        science_earned //= 2
-        for unit in owned(w, c, "units").values():
-            if unit["k"] not in CIVILIAN_UNITS:
-                unit["hp"] = max(1, unit["hp"] - 1)
-        f["economy_notice"] = (
-            "Anhaltendes Defizit: Forschung halbiert, militärische Versorgung "
-            "verursacht 1 LP Schaden."
-        )
+    if f["gold"] < 0:
+        deficit_rounds = int(f.get("deficit_rounds", f.get("deficit_streak", 0))) + 1
+        f["deficit_rounds"] = deficit_rounds
+        f["deficit_streak"] = deficit_rounds
+        if deficit_rounds == 1:
+            f["bankruptcy_level"] = 1
+            science_earned = max(0, (science_earned * 3) // 4)
+            f["last_bankruptcy_action"] = "Stufe 1: Forschung −25 %, Gold-Ausgaben gesperrt."
+            f["economy_notice"] = (
+                "Defizit (Stufe 1, Runde 1): Forschung −25 %, Gold-Ausgaben "
+                "(Beschleunigen, Spionage, Geschenke) sind gesperrt."
+            )
+        elif deficit_rounds <= 3:
+            f["bankruptcy_level"] = 2
+            science_earned = max(0, science_earned // 2)
+            f["last_bankruptcy_action"] = (
+                f"Stufe 2 (Runde {deficit_rounds}): Forschung −50 %, optionaler "
+                "Gebäude-/Auslands-Unterhalt ruht."
+            )
+            f["economy_notice"] = (
+                f"Anhaltendes Defizit (Stufe 2, Runde {deficit_rounds}): Forschung −50 %, "
+                "optionaler Gebäude- und Auslands-Unterhalt ruht."
+            )
+        else:
+            f["bankruptcy_level"] = 3
+            science_earned = max(0, science_earned // 2)
+            picked = _bankruptcy_disband_candidate(w, c)
+            if picked is not None:
+                uid, unit = picked
+                del w["units"][uid]
+                action_text = f"{unit['k']} ({uid}) wegen Zahlungsunfähigkeit aufgelöst."
+            else:
+                action_text = "Keine überzählige Militäreinheit zur Auflösung vorhanden."
+            f["last_bankruptcy_action"] = f"Stufe 3 (Runde {deficit_rounds}): {action_text}"
+            f["economy_notice"] = (
+                f"Staatsbankrott (Stufe 3, Runde {deficit_rounds}): Forschung −50 %. {action_text}"
+            )
+    else:
+        f["deficit_rounds"] = 0
+        f["deficit_streak"] = 0
+        f["bankruptcy_level"] = 0
+        f["last_bankruptcy_action"] = ""
+        f["economy_notice"] = ""
     f["science"] += science_earned
     w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
     remember(w, c)

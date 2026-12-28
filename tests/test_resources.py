@@ -166,3 +166,64 @@ class Resources(unittest.TestCase):
         after = economy_summary(moved, "A")
         self.assertEqual(after["upkeep"]["units_overseas"], 1)
         self.assertEqual(after["net_per_turn"], -1)
+
+    def test_tiered_deficit_locks_escalation_disband_priority_reset_and_audit(self):
+        from engine.game import borders, economy_summary, owned
+        w = new_hex(19, difficulty="knight", human_player="A", culture=True, disease=True)
+        w["cities"]["37"]["build"] = "Kaserne"
+        w["cities"]["37"]["work"] = 0
+        w["cities"]["37"]["buildings"].append("Markt")
+        # Force negative gold and verify gold-spending locks vs. free relief.
+        w["civs"]["A"]["gold"] = -10
+        opts = legal(w, "A")
+        self.assertFalse(any(a["type"] in ("RUSH_BUY", "GIFT", "SPY") for a in opts))
+        self.assertTrue(any(a["type"] == "DISBAND" and a["unit"] == "A1" for a in opts))
+        self.assertTrue(economy_summary(w, "A")["gold_locked"])
+
+        # Add an extra overseas military unit (A99) so Stage 3 has a clear disband priority.
+        land = borders(w)
+        out_cell = next(p for p in range(len(w["tiles"])) if p not in land and w["tiles"][p] == "Aue")
+        w["units"]["A99"] = dict(c="A", p=out_cell, k="Wache", hp=8, used=False, fortified=False)
+
+        # Turn 1 in deficit -> Stage 1 (-25 % science)
+        base_sci = w["civs"]["A"]["science"]
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "bankruptcy.db"):
+            app.save("bankrupt-audit", 0, "human", w, {})
+            w1 = ActionValidator.run(w, "A", [END])
+            app.save("bankrupt-audit", 1, "human", w1, {"actor": "A", "actions": [END]})
+            self.assertEqual(verify("bankrupt-audit"), 1)
+        f1 = w1["civs"]["A"]
+        self.assertEqual((f1["deficit_rounds"], f1["bankruptcy_level"]), (1, 1))
+        self.assertLess(f1["science"] - base_sci, 3)
+
+        # Turn 2 in deficit -> Stage 2 (-50 % science, building & overseas upkeep suspended)
+        while w1["active"] != "A":
+            w1 = ActionValidator.run(w1, w1["active"], [END])
+        w2 = ActionValidator.run(w1, "A", [END])
+        f2 = w2["civs"]["A"]
+        self.assertEqual((f2["deficit_rounds"], f2["bankruptcy_level"]), (2, 2))
+        self.assertEqual(economy_summary(w2, "A")["upkeep"]["buildings"], 0)
+        self.assertEqual(economy_summary(w2, "A")["upkeep"]["units_overseas"], 0)
+
+        # Turn 3 in deficit -> still Stage 2
+        while w2["active"] != "A":
+            w2 = ActionValidator.run(w2, w2["active"], [END])
+        w3 = ActionValidator.run(w2, "A", [END])
+        self.assertEqual((w3["civs"]["A"]["deficit_rounds"], w3["civs"]["A"]["bankruptcy_level"]), (3, 2))
+
+        # Turn 4 in deficit -> Stage 3 auto-disbands overseas military A99 before home garrison A1
+        while w3["active"] != "A":
+            w3 = ActionValidator.run(w3, w3["active"], [END])
+        w4 = ActionValidator.run(w3, "A", [END])
+        self.assertEqual((w4["civs"]["A"]["deficit_rounds"], w4["civs"]["A"]["bankruptcy_level"]), (4, 3))
+        self.assertNotIn("A99", w4["units"])
+        self.assertIn("A1", w4["units"])
+        self.assertIn("A99", w4["civs"]["A"]["last_bankruptcy_action"])
+
+        # Returning to gold >= 0 resets deficit_rounds, bankruptcy_level and notice cleanly.
+        while w4["active"] != "A":
+            w4 = ActionValidator.run(w4, w4["active"], [END])
+        w4["civs"]["A"]["gold"] = 50
+        w5 = ActionValidator.run(w4, "A", [END])
+        f5 = w5["civs"]["A"]
+        self.assertEqual((f5["deficit_rounds"], f5["bankruptcy_level"], f5["last_bankruptcy_action"]), (0, 0, ""))
