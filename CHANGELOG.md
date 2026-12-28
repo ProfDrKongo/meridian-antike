@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Stadtansicht und Einheitenstapel
+
+- Eigene Einheiten können sich ein Feld teilen. Bis zu fünf Einheiten lassen sich gemeinsam bewegen.
+- Die Leertaste überspringt eine Einheit. F befestigt sie im Feld oder in der Stadt, X löst sie auf und E repariert Anlagen.
+- Der Test zur Startwirtschaft prüft alle vier Reiche auf Knecht mit und ohne Seuchen. Bei Seed 19 decken 2 Gold pro Runde den Unterhalt von Wache und Bauarbeiter. Verlässt der Bote das eigene Gebiet, kostet er zusätzlich 1 Gold pro Runde.
+
 ## Bauarbeiter ab Runde 1
 
 - Neue Reiche starten zusätzlich mit einem Bauarbeiter auf einem freien Nachbarfeld. Er erhält die dritte Einheiten-ID. Spätere Einheiten beginnen bei Nummer 4. Geladene Partien behalten ihre Einheiten und Nummern.
@@ -38,7 +44,7 @@ Der Entwurf aus [SEUCHEN.md](SEUCHEN.md) ist in der Kampagne umgesetzt. Neue Par
 
 ## Entwicklungsstand v0.7 (`feature/antike-v07-high-cultures`)
 
-- Vier Staatsoberhäupter sind überall einheitlich benannt: Echnaton (Ägypten), Xerxes (Persien), Sunzi (China) und Salomon (Israel). `rules/personas.json` führt je Reich das Feld `leader`, die Engine dieselbe Namenstabelle für Diplomatieantworten.
+- Vier Staatsoberhäupter sind überall einheitlich benannt: Echnaton (Ägypten), Xerxes (Persien), Sunzi (China) und Salomon (Israel). `rules/personas.json` führt je Reich das Feld `leader` als einzige Quelle; die Engine liest daraus ihre Namenstabelle für Diplomatieantworten, API und UI verwenden dieselben Profile. Die Dynastiebezeichnungen (ägyptisches Reich, Achämenidenreich, Han-Dynastie, Königreich Israel) bündelt `DYNASTIES` in `ai/ollama/client.py` für Chat-Prompt und Spielkontext. Ein Test prüft die Übereinstimmung von Engine, Profilen und UI-Modulen sowie die Herrschernamen in den Prompts.
 - Diplomatiechat, Direktaktionen und Hofprotokoll-Fallback sprechen sich gegenseitig mit den Herrschernamen an; der System-Prompt des Chats, der Strategieplan-Prompt und der Zug-Prompt nennen die Namen beider Seiten.
 - Oberfläche: Porträt und Name im Startbildschirm, im Sidebar-Kopf, in der Völkerübersicht, in der Statistik, im Diplomatiefenster (Titel, Begrüßung, Verlauf, Aktions- und Kriegsmeldungen) sowie im Zugprotokoll. Die Porträts stammen aus den vorhandenen Bildern `Pharao (Memphis)`, `Schah (Susa)`, `Han-Kaiser (Chang'an)` und `König Salomo (Jerusalem)`.
 - Herrscherporträts sind in allen Ansichten maßhaltig: Startmenü 84–112 px als Medaillon (`width`/`height` als Attribut-Fallback, `object-fit: cover; object-position: top center`), Seitenleiste 52 px, Völkerkarten 60 px, Diplomatiefenster 96 px (mobil 72 px). Die Stylesheets und das Spielmodul tragen neue Versionsparameter (`?v=portrait1`), damit Browser keine veraltete CSS-Fassung mit ungebremsten Originalbildern (1728×2304 px) weiterverwenden.

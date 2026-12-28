@@ -385,6 +385,20 @@ class DiplomacyChatTests(unittest.TestCase):
         expected = {"A": "Echnaton", "B": "Xerxes", "C": "Sunzi", "D": "Salomon"}
         for civ, leader in expected.items():
             self.assertEqual(ollama_client.PROFILES[civ]["leader"], leader)
+        self.assertEqual(ollama_client.DYNASTIES, {
+            "A": "ägyptisches Reich", "B": "Achämenidenreich",
+            "C": "Han-Dynastie", "D": "Königreich Israel",
+        })
+
+        # Engine, API profiles and UI modules share one ruler-name source.
+        from engine.game import _RULER_NAMES
+        self.assertEqual(_RULER_NAMES, expected)
+        ui = Path(__file__).resolve().parent.parent / "ui"
+        game_js = (ui / "game.js").read_text(encoding="utf-8")
+        screens_js = (ui / "meridian_screens.js").read_text(encoding="utf-8")
+        for leader in expected.values():
+            self.assertIn(leader, game_js)
+            self.assertIn(leader, screens_js)
 
         world = new_hex(19)
         _, result = execute_diplomacy_interaction(world, "A", "B", "FLATTER")
@@ -439,6 +453,8 @@ class DiplomacyChatTests(unittest.TestCase):
         prompt = captured["messages"][0]["content"]
         self.assertIn("Xerxes", prompt)
         self.assertIn("Echnaton", prompt)
+        self.assertIn("Achämenidenreich", prompt)
+        self.assertIn("ägyptisches Reich", prompt)
 
 
 if __name__ == "__main__":

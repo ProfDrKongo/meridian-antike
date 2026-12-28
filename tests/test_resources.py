@@ -127,3 +127,42 @@ class Resources(unittest.TestCase):
             self.assertEqual(after["improvements"][p]["kind"], "ROAD")
             self.assertNotIn("economy_version", after)
             self.assertNotIn("resources", StateSerializer.snapshot(after, "A"))
+
+    def test_serf_start_gold_balance_and_scout_overseas_upkeep(self):
+        """Diagnostic invariance test for Round 1-5 start gold on Knecht (serf)."""
+        from engine.game import borders, economy_advisor, economy_summary, owned
+        for dis in (False, True):
+            for player in ("A", "B", "C", "D"):
+                with self.subTest(player=player, disease=dis):
+                    w = new_hex(19, difficulty="serf", human_player=player, culture=True, disease=dis)
+                    for _rnd in range(1, 6):
+                        while w["active"] != player:
+                            w = ActionValidator.run(w, w["active"], [END])
+                        summary = economy_summary(w, player)
+                        advisor = economy_advisor(w, player)
+                        city_id, city = next(iter(owned(w, player, "cities").items()))
+                        snap = StateSerializer.snapshot(w, player)
+                        # UI/API values match engine calculation exactly.
+                        self.assertEqual(snap["economySummary"], summary)
+                        self.assertEqual(snap["cities"][city_id]["income"][2], income(w, city)[2])
+                        self.assertEqual(advisor["cities"][0]["gold_income"], income(w, city)[2])
+                        # Baseline: 2 gold income vs 2 upkeep (Wache 1 + Bauarbeiter 1 + Bote 0) => net 0.
+                        self.assertEqual(summary["income"]["total"], 2)
+                        self.assertEqual(summary["upkeep"]["units_military"], 1)
+                        self.assertEqual(summary["upkeep"]["units_civil"], 1)
+                        self.assertEqual(summary["upkeep"]["buildings"], 0)
+                        self.assertEqual(summary["upkeep"]["total"], 2)
+                        self.assertEqual(summary["net_per_turn"], 0)
+                        self.assertEqual(summary["treasury"], 10)
+                        w = ActionValidator.run(w, player, [END])
+        # Moving the starting scout outside own borders adds +1 overseas upkeep -> immediate deficit (-1/R).
+        w_a = new_hex(19, difficulty="serf", human_player="A", culture=True, disease=False)
+        land = borders(w_a)
+        scout_out = next(
+            a for a in legal(w_a, "A")
+            if a["type"] == "MOVE" and a["unit"] == "A2" and land.get(a["to"], (None, None))[1] != "A"
+        )
+        moved = ActionValidator.run(w_a, "A", [scout_out], complete=False)
+        after = economy_summary(moved, "A")
+        self.assertEqual(after["upkeep"]["units_overseas"], 1)
+        self.assertEqual(after["net_per_turn"], -1)

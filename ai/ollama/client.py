@@ -18,6 +18,12 @@ ROOT = Path(__file__).parent
 SCHEMA = json.loads((ROOT/"turn.schema.json").read_text(encoding="utf-8"))
 GUARD = Draft202012Validator(SCHEMA)
 PROFILES = json.loads((ROOT.parent.parent/"rules/personas.json").read_text(encoding="utf-8"))
+DYNASTIES = {
+    "A": "ägyptisches Reich",
+    "B": "Achämenidenreich",
+    "C": "Han-Dynastie",
+    "D": "Königreich Israel",
+}
 SYSTEM = (ROOT/"system.txt").read_text(encoding="utf-8")
 MODEL = os.getenv("MODEL","qwen2.5:7b")
 LIMIT = asyncio.Semaphore(max(1,min(3,int(os.getenv("CONCURRENCY","1")))))
@@ -845,7 +851,7 @@ def _diplomacy_context(w, player, other):
     context = dict(
         your_leader=PROFILES[other].get("leader", PROFILES[other]["name"]),
         your_civilization=PROFILES[other]["name"],
-        your_dynasty={"A": "Ägypten", "B": "Achämenidenreich", "C": "Han-Dynastie", "D": "Königreich Israel"}[other],
+        your_dynasty=DYNASTIES.get(other, PROFILES[other]["name"]),
         interlocutor_leader=PROFILES[player].get("leader", PROFILES[player]["name"]),
         interlocutor=PROFILES[player]["name"],
         status_for_you=status,
@@ -882,8 +888,8 @@ async def diplomacy_chat(w, player, other, message, history=(), client=None,
     other_leader = PROFILES[other].get("leader", PROFILES[other]["name"])
     player_leader = PROFILES[player].get("leader", PROFILES[player]["name"])
     prompt = (
-        f"Du bist {other_leader}, Staatsoberhaupt von {PROFILES[other]['name']} ({ {'A':'ägyptisches Reich','B':'Achämenidenreich','C':'chinesisches Reich','D':'Königreich Israel'}[other] }). "
-        f"Du sprichst direkt mit {player_leader} ({PROFILES[player]['name']}) — sprich dein Gegenüber mit „{player_leader}“ an und bleibe als {other_leader} in deiner historischen Rolle. "
+        f"Du bist {other_leader}, Staatsoberhaupt von {PROFILES[other]['name']} ({DYNASTIES.get(other, PROFILES[other]['name'])}). "
+        f"Du sprichst direkt mit {player_leader} ({PROFILES[player]['name']}, {DYNASTIES.get(player, PROFILES[player]['name'])}) — sprich dein Gegenüber mit „{player_leader}“ an und bleibe als {other_leader} in deiner historischen Rolle. "
         f"Dein Stil: {PROFILES[other]['style']} "
         "Antworte auf Deutsch, knapp und höchstens in drei Sätzen. "
         "Berücksichtige den Gesprächsverlauf, den diplomatischen Status (PEACE/WAR/TRUCE), die Relation (-100..100) und den Tonfall. "
