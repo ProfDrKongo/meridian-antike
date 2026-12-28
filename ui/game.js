@@ -14,7 +14,8 @@ import {
   summarizeAiTurn,
 } from './combat-feedback.mjs?v=combat1'
 
-import {createWorld} from './world.js?v=seuchen1'
+import {createWorld} from './world.js?v=terrain1'
+import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen2'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
@@ -38,11 +39,6 @@ function drawWorld(host, data){
 const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
 const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', X: '#c8a878'}
-const terrainColors = {Hügel:'#bd8241', Aue: '#8c9a60', Forst: '#526f55', Salzpfanne: '#d3d0bb', Ruinen: '#9b896d', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3', Sumpf: '#5f7a55'}
-const terrainNotes = {
-  Hügel: 'Erzreiches Hügelland · Bergbau bringt Gold, der Boden liefert keine Nahrung.',
-  Sumpf: 'Sumpfgebiet · Malaria-Auslöser in der Regenzeit (Runden 5–8 je Achterzyklus); Entwässerung senkt ihn um 10.',
-}
 const leaderPortraits = {
   A: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
   B: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
@@ -1352,7 +1348,20 @@ function showMap(focus = false) {
     ? Object.entries(v.units || {}).find(([uid, u]) => u.p === selected && isFreeManualUnit(uid, u))
     : null
   const activePulseCell = activePulseUnit ? activePulseUnit[1].p : null
+  const knownTerrain = new Map([...exploredTiles, ...tiles])
+  function terrainDetails(p) {
+    const kind = knownTerrain.get(p)
+    const label = terrainLabel(v, p, kind)
+    // Remembered variants must not display the unmodified base yield.
+    const values = v.tileYields?.[p] ?? (kind === label ? state.yields[kind] : null)
+    return {label, values}
+  }
   drawWorld($('map'), {
+    delta: v.delta || [], coast: v.coast, ruins: v.ruins || [],
+    terrainTitle(p) {
+      const {label, values} = terrainDetails(p)
+      return values?.some(Boolean) ? label + ' · ' + yields(values) : label
+    },
     grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
     feedback: {seq: feedbackSeq, items: pendingMapFeedback},
@@ -1400,8 +1409,8 @@ function showMap(focus = false) {
   }
   const tile = tiles.find(entry => entry[0] === selected)
   const remembered = !tile ? exploredTiles.find(entry => entry[0] === selected) : null
-  const terrain = tile?.[1] || remembered?.[1]
-  add(info, 'strong', 'Feld ' + selected + ' · ' + (tile ? terrain : remembered ? terrain + ' (erkundet, außer Sicht)' : 'Unbekannt'))
+  const {label, values: tileYields} = terrainDetails(selected)
+  add(info, 'strong', 'Feld ' + selected + ' · ' + label + (remembered ? ' (erkundet, außer Sicht)' : ''))
   const resource = tile && v.resources?.[selected]
   if (resource) {
     const works = (v.resourceWorks?.[resource] || []).map(k=>improvements[k]?.name || k)
@@ -1411,9 +1420,8 @@ function showMap(focus = false) {
   const road = tile && v.roads?.[selected]
   if (road && current?.kind !== 'ROAD') add(info,'strong',road.pillaged ? 'Straße geplündert' : 'Straße vorhanden')
   if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
-  const tileYields = v.tileYields?.[selected] || state.yields[terrain]
   if (tileYields) add(info, 'p', yields(tileYields))
-  if (terrainNotes[terrain]) add(info,'p',terrainNotes[terrain])
+  if (terrainNotes[label]) add(info, 'p', terrainNotes[label])
   for (const piece of pieces.filter(item => item.p === selected)) {
     const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
     const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP' +
@@ -1515,9 +1523,10 @@ function showMap(focus = false) {
 function showTerrainLegend() {
   const legend = $('legend')
   legend.replaceChildren()
-  for (const terrain of Object.keys(state.yields)) {
+  for (const terrain of terrainLegend(state.yields)) {
     const item = add(legend, 'span', undefined, 'terrain-key')
     const dot = add(item, 'span', '', 'terrain-swatch')
+    if (terrain === 'Flussdelta') dot.classList.add('delta-swatch')
     dot.style.backgroundColor = terrainColors[terrain] || '#9e927a'
     dot.setAttribute('aria-hidden', 'true')
     item.append(terrain)
@@ -2193,7 +2202,7 @@ function showRules() {
   add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
   add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
-  add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
+  add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Ein Flussdelta bringt zusätzlich 2 Nahrung und 1 Gold. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
   add(rules, 'p', 'Maurer schaltet Bauarbeiter frei. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
   const stock = [
     ['Geländeausbau', Object.values(improvements).map(({name,bonus}) => [name, bonus])],

@@ -23,7 +23,6 @@ HABITAT = {
     "Aue": ("Weizen", "Gerste", "Rinder", "Pferde", "Schafe", "Seide"),
     "Forst": ("Holz", "Zedernholz", "Seide"),
     "Hügel": ("Stein", "Eisen", "Kupfer", "Zinn", "Edelsteine", "Schafe", "Gold"),
-    "Ruinen": ("Stein", "Kupfer", "Zinn", "Eisen"),
     "Wüste": ("Weihrauch", "Datteln", "Stein", "Gold", "Edelsteine"),
     "Fluss": ("Fische", "Papyrus", "Datteln", "Weizen"),
     "Salzpfanne": ("Salz",),
@@ -40,7 +39,7 @@ def generate(w, starts):
         reserved.update(ring)
         for p in ring:
             terrain = w["tiles"][p]
-            if terrain == "Aue":
+            if terrain == "Aue" and p not in w.get("ruins", ()):
                 result[p] = rng.choice(("Gerste", "Weizen"))
             elif terrain in ("Forst", "Salzpfanne"):
                 result[p] = HABITAT[terrain][0]

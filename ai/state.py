@@ -1,8 +1,8 @@
 from engine.game import (
-    sight, borders, owned, contacts, legal, income, build_cost, tile_yields,
+    sight, borders, owned, contacts, legal, income, build_cost, tile_yields, terrain_features,
     diplomacy_view, city_max_hp, economy_summary,
 )
-from rules.catalog import N, canonical_terrain
+from rules.catalog import N, base_terrain
 from rules.antike import catalog, city_hp
 
 def shortages(city_incomes, balance):
@@ -103,6 +103,12 @@ class StateSerializer:
         else:
             details = {"tileYields": {p: tile_yields(dict(w, improvements=improvements), p)
                                       for p in improvements}}
+        features = terrain_features(w, explored | visible)
+        details.update(features)
+        if w.get("economy_version") != 6:
+            for p in features["ruins"]:
+                if p in visible:
+                    details["tileYields"][p] = tile_yields(w, p)
         wonders = w.get("wonders_built", {})
         if w.get("culture_version") == 7:
             from engine.culture import view, visual
@@ -125,8 +131,8 @@ class StateSerializer:
                     improvements=improvements,
                     **details,
                     cities=cities,units=owned(w,c,"units"),
-                    tiles=[[p,canonical_terrain(w["tiles"][p]),land.get(p,(0,None))[1]] for p in sorted(visible)],
-                    exploredTiles=[[p,canonical_terrain(w["tiles"][p])] for p in sorted(explored - visible)],
+                    tiles=[[p,base_terrain(w["tiles"][p]),land.get(p,(0,None))[1]] for p in sorted(visible)],
+                    exploredTiles=[[p,base_terrain(w["tiles"][p])] for p in sorted(explored - visible)],
                     neighbors=contacts(w,c),wars=[x for x in w["wars"] if c in x],
                     offers=[x for x in w["offers"] if c in x],
                     diplomacy=diplomacy,diplomacyQueue=diplomacy_queue,

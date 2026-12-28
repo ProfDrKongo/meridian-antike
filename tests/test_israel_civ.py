@@ -67,7 +67,7 @@ class IsraelCivilizationTests(unittest.TestCase):
         base = income(world, jerusalem)
 
         # Place a hill on an Aue tile in Jerusalem's border: +1 Gold & +1 Science from highland trait
-        aue_tile = next(q for q in ring if world["tiles"][q] == "Aue")
+        aue_tile = next(q for q in ring if world["tiles"][q] == "Aue" and q not in world["ruins"])
         world["tiles"][aue_tile] = "Hügel"
         with_hill = income(world, jerusalem)
         self.assertEqual(with_hill[3], base[3] + 1)

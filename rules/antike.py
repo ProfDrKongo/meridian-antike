@@ -13,7 +13,7 @@ SPECIAL = {
               effect="+1 Wissen pro Runde"),
     "D": dict(tech="Schriftrollen", unit="Schleuderer", units=["Schleuderer", "Makkabäer"],
               building="Lehrhaus",
-              effect="+1 Wissen & +1 Gold (+1 Arbeit mit Hügel im Stadtgebiet)"),
+              effect="+1 Wissen & +1 Gold (+1 Arbeit mit Hügel oder Gebirge im Stadtgebiet)"),
 }
 
 # Einzige Quelle der Reichs-IDs: SPECIAL, Engine-Startaufstellung und API-Prüfung.
@@ -48,7 +48,7 @@ BUILDING_EFFECTS = {
     "Nilometer": "+2 Arbeit & +1 Wissen mit Aue/Fluss im Stadtgebiet",
     "Satrapenpalast": "+2 Gold pro Runde",
     "Akademie": "+1 Wissen pro Runde",
-    "Lehrhaus": "+1 Wissen & +1 Gold (+1 Arbeit mit Hügel im Stadtgebiet)",
+    "Lehrhaus": "+1 Wissen & +1 Gold (+1 Arbeit mit Hügel oder Gebirge im Stadtgebiet)",
 }
 
 UNIT_EFFECTS = {
@@ -65,7 +65,7 @@ UNIT_EFFECTS = {
     "Königsbote": "Persiens Kurier (2 Felder Bewegung, 3 auf Straßen)",
     "Armbrustschütze": "Chinas Repetierarmbrust (+1 Angriffsschaden, RW 2)",
     "Han-Pionier": "Chinas Baumeister (2 Felder Bewegung, Bau+Zug bis Radius 2 um eigene Städte)",
-    "Schleuderer": "Israels Steinschleuderer (RW 2, schnell auf Hügel/Wüste, +1 Schaden von Hügeln)",
+    "Schleuderer": "Israels Steinschleuderer (RW 2, schnell auf Hügel/Wüste, +1 Schaden bei Angriff von oder auf Hügel)",
     "Makkabäer": "Israels Hochlandkrieger (9 LP, +1 Kampfschaden im eigenen Gebiet oder auf Hügeln)",
 }
 

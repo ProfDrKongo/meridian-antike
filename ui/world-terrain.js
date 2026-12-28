@@ -20,13 +20,13 @@ function noise(x, z) {
 
 export function terrain(T, group, cells, resolution=10) {
   const colors = {
-    Hügel: 0xb69a55, Aue: 0x9cad50, Forst: 0x486736, Gebirge: 0x83684f, Ruinen: 0xaf9e58,
+    Hügel: 0xc28f48, Aue: 0x9cad50, Forst: 0x486736, Gebirge: 0x827973,
     'Wüste': 0xe9ac59, Salzpfanne: 0xe6d7b5, Fluss: 0x71a348, Meer: 0x176d8e, Sumpf: 0x6f7b4a,
   }
   const mist = new T.Color(0x637b93), stone = new T.Color(0x625e61), marsh = new T.Color(0x51603a)
   const snow = new T.Color(0xf6f7f0), beach = new T.Color(0xf7d48e)
   const c = new T.Color()
-  const nodes = cells.map(p => ({...p, tint: p.kind ? new T.Color(colors[p.kind] ?? 0x8eaa55) : mist}))
+  const nodes = cells.map(p => ({...p, tint: p.kind ? new T.Color(p.delta ? 0x79bd54 : colors[p.kind] ?? 0x8eaa55) : mist}))
   // Spatial lookup keeps terrain generation linear in the area of the board.
   const bins = new Map()
   for (const p of nodes) {
@@ -39,26 +39,44 @@ export function terrain(T, group, cells, resolution=10) {
     }
   }
 
-  // The river follows the visible chain of cells. Bend smoothly through
-  // shared endpoints, ending in a spring if the next segment is unknown.
-  const streams = nodes.filter(p => p.kind === 'Fluss').map(p => {
-    const next = nodes.find(q => q.kind === 'Fluss' && q.z > p.z && Math.hypot(p.x-q.x, p.z-q.z) < 1.8)
-    const mouth = nodes.find(q => q.kind === 'Meer' && q.z < p.z && Math.hypot(p.x-q.x, p.z-q.z) < 1.8)
-    return {p, next, mouth}
-  })
+  // Join known neighbours in every direction. Projection onto each channel
+  // also works for east-west runs and mouths along either side of the map.
+  const streams = []
+  function channel(p, q, bend) {
+    const dx = q.x - p.x, dz = q.z - p.z
+    streams.push({p, dx, dz, length: Math.hypot(dx, dz), bend})
+  }
+  for (const p of nodes) {
+    if (p.kind !== 'Fluss') continue
+    const near = bins.get(Math.floor(p.x) + 1024 * Math.floor(p.z))
+      .filter(q => q !== p && Math.hypot(q.x-p.x, q.z-p.z) < 1.8)
+    const mouths = near.filter(q => q.kind === 'Meer')
+    const rivers = near.filter(q => q.kind === 'Fluss')
+    for (const q of rivers) {
+      if (q.z > p.z || (q.z === p.z && q.x > p.x)) channel(p, q, .13 * Math.sin(p.z * 1.7 + p.x))
+    }
+    if (mouths.length) {
+      channel(p, mouths[0], p.delta && mouths.length === 1 ? .35 : 0)
+      if (p.delta) channel(p, mouths[1] ?? mouths[0], mouths.length === 1 ? -.35 : 0)
+    } else if (!rivers.length) {
+      // A lone visible cell still needs a spring without revealing fogged land.
+      channel(p, {x:p.x, z:p.z+.34}, 0)
+    }
+  }
   function river(x, z) {
     let d = 9
-    for (const {p, next, mouth} of streams) {
-      if (Math.abs(z - p.z) > 2.2 || Math.abs(x - p.x) > 2.2) continue
-      const end = z < p.z ? mouth : next
-      const length = end ? end.z - p.z : z < p.z ? -.31 : .31
-      const t = clamp((z - p.z) / length)
-      const bend = .17 * Math.sin(Math.PI * t) * Math.sin(p.z * 1.7)
-      const sx = p.x + ((end?.x ?? p.x) - p.x) * smooth(0, 1, t) + bend
-      d = Math.min(d, Math.hypot(x - sx, z - p.z - t * length))
+    for (const {p, dx, dz, length, bend} of streams) {
+      const u = x - p.x, v = z - p.z
+      if (Math.abs(u) > 2.4 || Math.abs(v) > 2.4) continue
+      const along = (u*dx + v*dz) / length
+      const across = (v*dx - u*dz) / length
+      const t = clamp(along / length)
+      d = Math.min(d, Math.hypot(along - length*t, across - bend*Math.sin(Math.PI*t)))
     }
     return d
   }
+  // Keep the channel bed connected even in the coarse software mesh.
+  const bed = Math.max(.095, .85 / resolution)
   const pad = 5
   const left = Math.min(...nodes.map(p => p.x)) - pad
   const top = Math.min(...nodes.map(p => p.z)) - pad
@@ -76,7 +94,7 @@ export function terrain(T, group, cells, resolution=10) {
     const a = noise(x * .79, z * .79), b = noise(x * 2.3, z * 2.3), grain = noise(x * 7, z * 7)
     const u = x + a * .48 + b * .23 + grain * .06
     const v = z + noise(x * .91 + 50, z) * .49 + noise(z * 3, x * 3) * .18
-    let weight = 0, sea = 0, peaks = 0, hills = 0, desert = 0, swamp = 0, fog = 0, memory = 0, summit = 0, plain = 0
+    let weight = 0, sea = 0, coast = 0, peaks = 0, hills = 0, desert = 0, swamp = 0, fog = 0, memory = 0, summit = 0, plain = 0
     c.setRGB(0, 0, 0)
     const nearby = bins.get(Math.floor(u) + Math.floor(v) * 1024)
     if (nearby) for (const p of nearby) {
@@ -89,8 +107,10 @@ export function terrain(T, group, cells, resolution=10) {
       c.b += p.tint.b * w
       if (p.explored) memory += w
       if (!p.kind) fog += w
-      else if (p.kind === 'Meer') sea += w
-      else if (p.kind === 'Hügel') hills += w * (1 - .24*r2)
+      else if (p.kind === 'Meer') {
+        sea += w
+        if (p.coast) coast += w
+      } else if (p.kind === 'Hügel') hills += w * (1 - .24*r2)
       else if (p.kind === 'Gebirge') {
         peaks += w
         summit += Math.max(0, 1 - Math.sqrt(r2) * .83) * (1.22 + noise(p.x, p.z))
@@ -111,10 +131,10 @@ export function terrain(T, group, cells, resolution=10) {
     const ridge = 1 - Math.abs(coarse * 2 + b * .53 + grain * .21)
     const dune = Math.sin(z * 9 + x * 2.2 + a * 6 + b * 1.2)
     const riverDist = river(x, z)
-    const banks = smooth(.08, .39, riverDist)
+    const banks = smooth(bed, bed + .27, riverDist)
     const shore = smooth(.16, .69, sea)
     let y = .18 + (.18 * a + .055 * b + .02 * grain + desert * dune * .069) * (1 - plain)
-    y += hills * (.58 + .17*coarse + .06*b) * (1 - plain)
+    y += hills * (.67 + .13*coarse + .05*b) * (1 - .72*plain)
     y += (peaks * (.31 + ridge * .6 + grain * .24) + summit) * (1 - plain)
     // Sümpfe bilden flache, nasse Senken knapp über dem Wasserspiegel.
     if (swamp > 0) {
@@ -123,10 +143,10 @@ export function terrain(T, group, cells, resolution=10) {
     }
     y = y * (1 - fog) + fog * (.22 + a * .34 + coarse * .11)
     y = (y + .14) * banks - .14
-    y = y * (1 - shore) - sea * .27
+    y = y * (1 - shore) - sea * (.29 - .18 * coast * inv)
     pos.setY(i, y)
     if (hills>0) {
-      c.lerp(stone, hills*smooth(.22,.7,coarse+b*.5+.32)*.75)
+      c.lerp(stone, hills*smooth(.22,.7,coarse+b*.5+.32)*.36)
       c.multiplyScalar(1+hills*(grain*.22+coarse*.33))
     }
     if (swamp > 0) {

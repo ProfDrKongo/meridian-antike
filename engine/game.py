@@ -6,7 +6,7 @@ from rules.antike import (
 from copy import deepcopy
 from random import Random
 from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_config, make_civ_rules
-from rules.catalog import YIELDS, UNITS, TECH, END, N, LEGACY_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
+from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
 
 CELLS = range(N*N)
 HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
@@ -180,17 +180,26 @@ def place_civilization(w, c, p, scout):
     spawn(w,c,p,"Wache")
     spawn(w,c,scout,"Bote")
 
+def start_ring(w, rng, terrain, center, cells):
+    # The second floodplain carries a site instead of a second grain deposit.
+    ring = ["Aue", "Forst", "Salzpfanne", None] + ["Wüste"] * (len(cells) - 4)
+    rng.shuffle(ring)
+    terrain[center] = "Aue"
+    for q, kind in zip(cells, ring):
+        if kind is None:
+            w["ruins"].append(q)
+            kind = "Aue"
+        terrain[q] = kind
+
+
 def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
-    w = initial_world(seed, rng.choices(LEGACY_TERRAINS,k=N*N))
+    w = initial_world(seed, rng.choices(LAND_TERRAINS,k=N*N))
     # Same starting yields. Keep the rest of the map seed-dependent.
+    w["ruins"] = []
     for p in starts:
-        ring = list(LEGACY_TERRAINS)
-        rng.shuffle(ring)
-        for q,terrain in zip([p-N,p-1,p+1,p+N],ring):
-            w["tiles"][q]=terrain
-        w["tiles"][p]="Aue"
+        start_ring(w, rng, w["tiles"], p, [p-N, p-1, p+1, p+N])
     civ_ids = CIV_IDS[:len(starts)]
     for c,p in zip(civ_ids,starts):
         place_civilization(w, c, p, p + 1)
@@ -203,7 +212,7 @@ def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player="A",civ_mod
 def hex_map(w, rng, starts):
     width, height = w["grid"]["width"], w["grid"]["height"]
     cells = range(width * height)
-    terrain = rng.choices(LEGACY_TERRAINS, weights=(4, 4, 2, 2), k=len(cells))
+    terrain = rng.choices(LAND_TERRAINS, weights=(4, 4, 2, 2), k=len(cells))
     west = east = 1
     for row in range(height):
         west = max(1, min(2, west + rng.choice((-1, 0, 0, 1))))
@@ -220,17 +229,17 @@ def hex_map(w, rng, starts):
                 terrain[p] = feature
 
     # On each row a river step can stay in its column or follow the offset diagonal.
+    # Trace upstream from a guaranteed mouth on the northern coastline.
     col = 10
+    mouth = width + col
     for row in range(1, height):
         terrain[row * width + col] = "Fluss"
         col = max(10, min(11, col + rng.choice((0, 1 if row % 2 else -1))))
 
+    # Keep the original science and food budget of each opening ring.
+    w["ruins"] = []
     for p in starts:
-        ring = [*LEGACY_TERRAINS, "Wüste", "Wüste"]
-        rng.shuffle(ring)
-        terrain[p] = "Aue"
-        for q, feature in zip(neighbors(w, p), ring):
-            terrain[q] = feature
+        start_ring(w, rng, terrain, p, neighbors(w, p))
 
     start_area = {cell for start in starts for cell in (start, *neighbors(w, start))}
     salt_sources = [
@@ -261,12 +270,15 @@ def hex_map(w, rng, starts):
         terrain[source], terrain[target] = terrain[target], terrain[source]
     # Foothills use the existing mountains as anchors. Preserve start rings,
     # waterways and salt deposits without advancing the map generator's RNG.
-    candidates = [p for p in cells if p not in start_area and terrain[p] in ("Aue", "Forst", "Ruinen")]
+    candidates = [p for p in cells if p not in start_area and terrain[p] in ("Aue", "Forst", "Hügel")]
     placement_rng.shuffle(candidates)
     slopes = {p: sum(terrain[q] == "Gebirge" for q in neighbors(w,p)) for p in candidates}
     candidates.sort(key=slopes.get, reverse=True)
     for p in candidates[:min(10, max(5, sum(bool(v) for v in slopes.values())))]:
         terrain[p] = "Hügel"
+    if terrain[mouth] != "Fluss" or not any(terrain[q] == "Meer" for q in neighbors(w, mouth)):
+        raise ValueError("Flussmündung ohne Meeresanschluss")
+    w["delta"] = [mouth]
     return terrain
 
 def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False, disease=False):
@@ -304,7 +316,26 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, c
     return w
 
 def passable(w, p):
-    return not w.get("grid") or w["tiles"][p] not in IMPASSABLE
+    """Land movement, spawning and founding. No current unit crosses peaks or
+    either sea depth. Future unit exceptions belong in _destinations only.
+    """
+    return w["tiles"][p] not in IMPASSABLE
+
+
+def ruin_at(w, p, terrain):
+    return terrain == "Ruinen" or (terrain == "Aue" and p in w.get("ruins", ()))
+
+
+def terrain_features(w, known):
+    """Static overlays for discovered cells only. Depth never changes movement."""
+    cells = sorted(known)
+    tiles = w["tiles"]
+    return dict(
+        delta=[p for p in w.get("delta", ()) if p in known and tiles[p] == "Fluss"],
+        coast=[p for p in cells if tiles[p] == "Meer"
+               and any(tiles[q] != "Meer" for q in neighbors(w, p))],
+        ruins=[p for p in cells if ruin_at(w, p, canonical_terrain(tiles[p]))],
+    )
 
 def owned(w,c,key):
     return {i:o for i,o in w[key].items() if o["c"]==c}
@@ -816,9 +847,18 @@ def _fresh_water_near(w, p):
     return False
 
 
+def terrain_yields(w, p):
+    terrain = canonical_terrain(w["tiles"][p])
+    if ruin_at(w, p, terrain):
+        return RUIN_YIELD
+    if terrain == "Fluss" and p in w.get("delta", ()):
+        return [a + b for a, b in zip(YIELDS[terrain], DELTA_BONUS)]
+    return YIELDS[terrain]
+
+
 def tile_yields(w, p):
     """Tile production before city, faction and happiness modifiers."""
-    result = list(YIELDS[canonical_terrain(w["tiles"][p])])
+    result = list(terrain_yields(w, p))
     kind = improvement_at(w, p)
     if kind == "FARM":
         result[0] += 1
@@ -849,7 +889,7 @@ def tile_work_parts(w, p):
     The sum always equals ``tile_yields(w, p)[1]`` because the improvement
     part is derived from that same function.
     """
-    terrain = YIELDS[canonical_terrain(w["tiles"][p])][1]
+    terrain = terrain_yields(w, p)[1]
     return terrain, tile_yields(w, p)[1] - terrain
 
 

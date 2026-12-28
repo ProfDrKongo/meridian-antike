@@ -4,9 +4,9 @@ import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js'
-import {terrain} from './world-terrain.js?v=seuchen1'
+import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=seuchen1'
-import {nature} from './world-nature.js?v=seuchen1'
+import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
 
 const clamp = T.MathUtils.clamp
@@ -525,15 +525,19 @@ export function createWorld(host, fallback, forceCPU=false) {
         zoom=2.55
       }
     }
-    const key=JSON.stringify([data.game,data.tiles,data.exploredTiles,[...cities].sort()])
+    const key=JSON.stringify([data.game,data.tiles,data.exploredTiles,data.coast,data.delta,data.ruins,[...cities].sort()])
     if(key!==landKey){
       release(land)
       const visible=new Map(data.tiles.map(t=>[t[0],t]))
       const memory=new Map(data.exploredTiles)
+      const coast=new Set(data.coast), delta=new Set(data.delta), ruins=new Set(data.ruins)
       cells=Array.from({length:data.grid.width*data.grid.height},(_,i)=>{
         const row=Math.floor(i/data.grid.width), tile=visible.get(i)
+        const kind=tile?.[1]??memory.get(i)
+        const ruin=kind==='Ruinen' || kind==='Glas' || (kind==='Aue' && ruins.has(i))
         return {x:step*(i%data.grid.width+(square?0:.5*(row%2))),z:(square?step:1.5)*row,
-          kind:tile?.[1]??memory.get(i),owner:tile?.[2],explored:!tile&&memory.has(i),city:cities.has(i)}
+          kind:ruin?'Aue':kind,ruin,coast:kind==='Meer' && coast.has(i),delta:kind==='Fluss' && delta.has(i),
+          owner:tile?.[2],explored:!tile&&memory.has(i),city:cities.has(i)}
       })
       ground=terrain(T,land,cells,cpu?4:10)
       forestKey=null
@@ -741,7 +745,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     hover=i
     const target=data.targets.find(t=>t.cell===i)
     frame.querySelector('output').textContent=cells[i]?
-      [target?.label || cells[i].kind || 'Unerforscht', !cells[i].explored && cells[i].kind ? data.resources?.[i] : null,
+      [target?.label, data.terrainTitle?.(i) || cells[i].kind || 'Unerforscht', !cells[i].explored && cells[i].kind ? data.resources?.[i] : null,
         data.improvementTypes?.[data.improvements?.[i]?.kind]?.name,
         data.roads?.[i] && data.improvements?.[i]?.kind !== 'ROAD' ? 'Straße' : null, i].filter(v=>v!=null).join(' · '):''
     dirty=true

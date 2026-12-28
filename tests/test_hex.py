@@ -1,8 +1,8 @@
 import unittest
 from itertools import combinations
 
-from engine.game import ActionValidator, borders, distance_on, finish, legal, neighbors, new, new_hex, passable, sight, spawn, tile_yields
-from rules.catalog import IMPASSABLE, LEGACY_TERRAINS, YIELDS
+from engine.game import ActionValidator, borders, distance_on, finish, legal, neighbors, new, new_hex, passable, sight, spawn, tile_yields, terrain_features, income, work_breakdown
+from rules.catalog import IMPASSABLE, LAND_TERRAINS, YIELDS
 
 
 def connected_cells(world, candidates):
@@ -24,6 +24,42 @@ class HexMap(unittest.TestCase):
         self.assertEqual(tile_yields(world, p), [0, 2, 3, 0])
         world.setdefault("improvements", {})[str(p)] = {"kind": "MINE", "built_round": 1}
         self.assertEqual(tile_yields(world, p), [0, 3, 4, 0])
+
+    def test_mouth_depth_and_discovery(self):
+        for seed in range(32):
+            w = new_hex(seed, disease=True)
+            tiles = w["tiles"]
+            sea = {p for p, kind in enumerate(tiles) if kind == "Meer"}
+            river = [p for p, kind in enumerate(tiles) if kind == "Fluss"]
+            mouth, = w["delta"]
+            self.assertEqual(mouth, river[0])
+            self.assertTrue(all(b in neighbors(w, a) for a, b in zip(river, river[1:])))
+            shore = {p for p in sea if set(neighbors(w, p)) - sea}
+            self.assertTrue(shore.intersection(neighbors(w, mouth)))
+            self.assertTrue(sea - shore)
+            self.assertEqual(terrain_features(w, sea)["coast"], sorted(shore))
+            self.assertEqual(terrain_features(w, sea)["delta"], [])
+            self.assertTrue(all(not passable(w, p) for p in sea))
+            self.assertEqual(tile_yields(w, mouth), [4, 1, 2, 0])
+            self.assertEqual(tile_yields(w, river[1]), [2, 1, 1, 0])
+            self.assertEqual(len(w["ruins"]), 4)
+            for p in w["ruins"]:
+                self.assertEqual(tiles[p], "Aue")
+                self.assertEqual(tile_yields(w, p), [1, 1, 0, 2])
+
+    def test_city_uses_delta_and_hill_work(self):
+        w = new_hex(19)
+        t = w["cities"]["37"]
+        p = t["p"]
+        w["tiles"][p] = "Fluss"
+        before = income(w, t, base=True)
+        w["delta"] = [p]
+        after = income(w, t, base=True)
+        self.assertEqual([a-b for a, b in zip(after, before)], [2, 0, 1, 0])
+        work = work_breakdown(w, t)["terrain"]
+        w["tiles"][p] = "Hügel"
+        self.assertEqual(work_breakdown(w, t)["terrain"], work + 1)
+        self.assertEqual(work_breakdown(w, t)["total"], income(w, t)[1])
 
     def test_seed_and_terrain(self):
         self.assertEqual(new_hex(19), new_hex(19))
@@ -88,7 +124,7 @@ class HexMap(unittest.TestCase):
         world = new(19)
         self.assertNotIn("grid", world)
         self.assertEqual(len(world["tiles"]), 81)
-        self.assertEqual(set(world["tiles"]), set(LEGACY_TERRAINS))
+        self.assertEqual(set(world["tiles"]), set(LAND_TERRAINS))
         self.assertEqual(neighbors(world, 10), [1, 9, 11, 19])
         self.assertEqual(distance_on(world, 10, 0), 2)
 
@@ -139,6 +175,8 @@ class HexRules(unittest.TestCase):
         world = self.world
         spawn(world, "A", 0, "Siedler")
         settle = {"type": "FOUND_CITY", "unit": "A3"}
+        self.assertNotIn(settle, legal(world, "A"))
+        world["tiles"][0] = "Gebirge"
         self.assertNotIn(settle, legal(world, "A"))
         world["tiles"][0] = "Wüste"
         self.assertIn(settle, legal(world, "A"))

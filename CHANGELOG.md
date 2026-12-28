@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## Gelände und Gewässer
+
+- Neue Karten haben Fundstellen auf Auen im Startring (1 Nahrung, 1 Arbeit, 2 Wissen). Alte Ruinen- und Glasfelder behalten ihre Erträge und bisherigen Bauregeln.
+- Hügel liefern 2 Arbeit und 3 Gold, können Erze enthalten und sind begehbar. Gebirge sperren Bewegung und Stadtgründung. Flache Küste grenzt an Land, Hochsee nicht. Beide bleiben für Landeinheiten gesperrt.
+- Der Fluss mündet im Norden über ein verzweigtes Delta (+2 Nahrung, +1 Gold). Mit Seuchen entstehen dort je Stadt und Zug 5 Malariarisikopunkte, außer mit Entwässerung oder Abwasserkanal. Bei Sumpf gilt nur dessen Risiko. Bestehende Spielstände erhalten kein nachträgliches Delta.
+- Karte, Legende und Feldinfo unterscheiden Relief, Mündung und Wassertiefe.
+
 ## Seuchen in der Kampagne · v0.8 (Branch `feature/antike-v07-high-cultures`, lokal, nicht gepusht)
 
 Der Entwurf aus [SEUCHEN.md](SEUCHEN.md) ist in der Kampagne umgesetzt. Neue Partien schalten die Regeln im Startmenü ein; alte Spielstände bleiben ohne Seuchen.

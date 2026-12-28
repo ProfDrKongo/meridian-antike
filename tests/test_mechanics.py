@@ -65,17 +65,20 @@ class MechanicsTests(unittest.TestCase):
         json.dumps(hex_world)
 
     def test_terrain_renames_keep_legacy_saves_replayable(self):
-        self.assertEqual(YIELDS["Ruinen"], [1, 1, 0, 2])
+        self.assertNotIn("Ruinen", YIELDS)
         self.assertEqual(YIELDS["Salzpfanne"], [1, 1, 2, 0])
         self.assertNotIn("Glas", YIELDS)
         self.assertNotIn("Salz", YIELDS)
         for world in (new(19), new_hex(19)):
             self.assertNotIn("Glas", world["tiles"])
             self.assertNotIn("Salz", world["tiles"])
-            self.assertIn("Ruinen", world["tiles"])
+            self.assertNotIn("Ruinen", world["tiles"])
             self.assertIn("Salzpfanne", world["tiles"])
 
         legacy = new_hex(19)
+        legacy.pop("delta")
+        legacy.pop("ruins")
+        legacy["tiles"][37] = "Ruinen"
         modern = copy.deepcopy(legacy)
         for position, terrain in enumerate(legacy["tiles"]):
             if terrain == "Ruinen":
@@ -88,7 +91,9 @@ class MechanicsTests(unittest.TestCase):
                          income(modern, modern["cities"][town_key]))
         snapshot = StateSerializer.snapshot(legacy, "A")
         shown_terrains = [tile[1] for tile in snapshot["tiles"] + snapshot["exploredTiles"]]
-        self.assertIn("Ruinen", shown_terrains)
+        self.assertNotIn("Ruinen", shown_terrains)
+        self.assertIn(37, snapshot["ruins"])
+        self.assertEqual(snapshot["tileYields"][37], [1, 1, 0, 2])
         self.assertIn("Salzpfanne", shown_terrains)
         self.assertNotIn("Glas", shown_terrains)
         self.assertNotIn("Salz", shown_terrains)

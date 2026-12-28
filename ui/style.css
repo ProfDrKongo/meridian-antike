@@ -137,6 +137,7 @@ main {
   border: 1px solid #ffe8b859;
   box-shadow: 0 1px 2px #000a;
 }
+.delta-swatch { background-image: linear-gradient(60deg, transparent 39%, #155b83 40% 60%, transparent 61%) }
 .timeline { padding-top: 9px; margin-top: 9px; border-top: 1px solid #48412f; font-size: .82rem; color: var(--muted) }
 .timeline span { margin-right: 4px; font-family: var(--serif); color: #d8caa9 }
 #slider { flex: 1; min-width: 70px; padding: 0; accent-color: var(--gold) }

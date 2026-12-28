@@ -122,8 +122,8 @@ export function nature(T, group, cells, height, library) {
     if (!kind || kind === 'Meer') return
     state = Math.imul(index+1, 0x9e3779b1)
     memory = cell.explored
-    if (kind === 'Ruinen') ruins(cell)
-    const field = kind === 'Aue' && random()<.48
+    if (cell.ruin) ruins(cell)
+    const field = !cell.ruin && kind === 'Aue' && random()<.48
     if (field) crops(cell)
     if (kind==='Hügel') {
       // Broken outcrop with a thin, warm vein on the downhill face.
@@ -141,12 +141,12 @@ export function nature(T, group, cells, height, library) {
       }
     }
     const woodland = library?.has('CommonTree_5') && kind==='Forst'
-    const count = woodland ? 12 : {Forst:23,Hügel:5,Aue:6,Fluss:7,Wüste:4,Gebirge:12,Ruinen:9,Salzpfanne:4,Sumpf:9}[kind] || 0
+    const count = woodland ? 12 : cell.delta ? 13 : {Forst:23,Hügel:5,Aue:6,Fluss:7,Wüste:4,Gebirge:12,Salzpfanne:4,Sumpf:9}[kind] || 0
     for (let i=0;i<count;i++) {
       // Golden-angle distribution with jitter avoids rectangular rows and repeated silhouettes.
       const a = i*2.4+random()*.85
       const r = .86*Math.sqrt((i+random())/count)
-      if ((cell.occupied && r<.52) || ((kind==='Fluss'||field||kind==='Ruinen') && r<.55)) continue
+      if ((cell.occupied && r<.52) || ((kind==='Fluss'||field||cell.ruin) && r<.55)) continue
       const x = cell.x+r*Math.cos(a), z = cell.z+r*Math.sin(a)
       const y = height(x,z)
       if (y<.016) continue
@@ -158,15 +158,15 @@ export function nature(T, group, cells, height, library) {
         if(!plant(model,x,y,z,(pine ? .82 : .76)*scale,a,memory,shade)) tree(x,y,z,scale,pine)
       }
       else if (kind==='Forst') tree(x,y,z,scale,random()<.22)
-      else if (kind==='Fluss' || (kind==='Wüste' && i===3 && random()<.23)) palm(x,y,z,scale)
-      else if ((kind==='Aue' || kind==='Ruinen') && i%3===0) tree(x,y,z,scale*.86,true)
+      else if ((kind==='Fluss' && (!cell.delta || i%3===0)) || (kind==='Wüste' && i===3 && random()<.23)) palm(x,y,z,scale)
+      else if (kind==='Aue' && i%3===0) tree(x,y,z,scale*.86,true)
       else if (kind==='Salzpfanne') {
         for (let j=0;j<5;j++) {
           const angle = j*tau/5
           place(shard,pick([0xfef5e7,0xa6e3ec,0xffefda]),x+.054*Math.cos(angle),y+.025,z-.054*Math.sin(angle),
             .049,.07+random()*.115,.045,angle,0,-.48)
         }
-      } else if (kind==='Sumpf') {
+      } else if (kind==='Sumpf' || cell.delta) {
         // Schilfbüschel: dünne Halme mit schmalen Blättern, tief im feuchten Grund.
         const tuft = 4+Math.floor(random()*3)
         for (let j=0;j<tuft;j++) {
@@ -185,7 +185,7 @@ export function nature(T, group, cells, height, library) {
         }
       }
     }
-    if (!library || !['Forst','Aue','Fluss','Ruinen','Sumpf'].includes(kind)) return
+    if (!library || !['Forst','Aue','Fluss','Sumpf'].includes(kind)) return
     // Edge plantings leave space for cities, ruins, crops and selectable figures.
     const n = kind==='Forst' ? 13 : 10
     for(let i=0;i<n;i++) {

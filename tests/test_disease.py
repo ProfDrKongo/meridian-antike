@@ -921,7 +921,7 @@ class DiseaseBalance(unittest.TestCase):
         passive = balance_seuchen.search([19], "base", "passiv")
         again = balance_seuchen.search([19], "base", "passiv")
         self.assertEqual(passive, again)
-        self.assertEqual(passive["city_turns"], 121)  # 31 Runden bis Signal, vier Reiche
+        self.assertEqual(passive["city_turns"], 123)  # Signal für C in Runde 31, Feld 35 ist jetzt Hügel
         self.assertEqual(passive["city_turns"],
                          sum(row["city_turns"] for row in passive["by_civ"].values()))
         self.assertLessEqual(passive["crisis_turns"], passive["city_turns"])

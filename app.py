@@ -16,13 +16,13 @@ from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer, disease_chronicle
 from engine import culture, disease, resources
 from engine.game import (
-    new_hex, ActionValidator, borders, income, build_cost, tile_yields,
+    new_hex, ActionValidator, borders, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
     economy_summary, economy_advisor, execute_diplomacy_interaction,
 )
 from difficulty import DEFAULT_LEVEL, HARDEST_LEVEL, LEVELS
-from rules.catalog import END, YIELDS, canonical_terrain
+from rules.catalog import END, YIELDS, base_terrain
 
 ROOT = Path(__file__).parent
 DB = ROOT/"saves/antike.db"
@@ -95,7 +95,7 @@ def view(game,n,mode,w,event):
         land = borders(w)
         cooldowns = {k: r - w["round"] for k, r in w.get("trades", {}).items() if r > w["round"]}
         diplomacy, diplomacy_queue = diplomacy_view(w, viewer)
-        v = dict(tiles=[[p,canonical_terrain(t),land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
+        v = dict(tiles=[[p,base_terrain(t),land.get(p,(0,None))[1]] for p,t in enumerate(w["tiles"])],
                  cities={
                      k:dict(
                          t,
@@ -112,6 +112,9 @@ def view(game,n,mode,w,event):
                  diplomacyQueue=diplomacy_queue,
                  wondersBuilt=w.get("wonders_built", {}),
                  economySummary=economy_summary(w, viewer))
+        v.update(terrain_features(w, range(len(w["tiles"]))))
+        for p in v["ruins"]:
+            v["tileYields"][p] = tile_yields(w, p)
         v.update(resources.view(w, viewer, range(len(w['tiles']))))
         if disease.enabled(w):
             # Beobachtersicht desselben Reichs, das gerade am Zug ist.

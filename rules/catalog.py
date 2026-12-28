@@ -1,9 +1,17 @@
 # food, work, gold, knowledge
-LEGACY_TERRAINS = ("Aue", "Forst", "Salzpfanne", "Ruinen")
+LAND_TERRAINS = ("Aue", "Forst", "Salzpfanne", "Hügel")
+RUIN_YIELD = (1, 1, 0, 2)
+DELTA_BONUS = (2, 0, 1, 0)
 LEGACY_TERRAIN_ALIASES = {"Glas": "Ruinen", "Salz": "Salzpfanne"}
-YIELDS = {"Hügel":[0,2,3,0],"Aue":[3,1,0,0],"Forst":[1,3,0,0],"Salzpfanne":[1,1,2,0],"Ruinen":[1,1,0,2],
+YIELDS = {"Hügel":[0,2,3,0],"Aue":[3,1,0,0],"Forst":[1,3,0,0],"Salzpfanne":[1,1,2,0],
           "Meer":[0,0,0,0],"Gebirge":[0,0,0,0],"Wüste":[0,1,0,0],"Fluss":[2,1,1,0],"Sumpf":[1,0,0,1]}
 IMPASSABLE = frozenset(("Meer", "Gebirge"))
+
+
+def base_terrain(terrain):
+    """Old save tokens remain intact internally for replaying historical actions."""
+    kind = canonical_terrain(terrain)
+    return "Aue" if kind == "Ruinen" else kind
 
 
 def canonical_terrain(terrain):

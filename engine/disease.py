@@ -144,6 +144,10 @@ def triggers(w, t):
     if swamp:
         malaria = max(0, rules.STEP * (1 + int(rainy(w["round"])))
                       - rules.DRAIN_CUT * (rules.DRAIN in buildings))
+    elif (rules.DRAIN not in buildings and rules.SEWER not in buildings
+          and any(p in cells and w["tiles"][p] == "Fluss" for p in w.get("delta", ()))):
+        # Delta statt Sumpf: halber Schritt je Stadt, auch in der Regenzeit.
+        malaria = rules.STEP // 2
     return dict(pest=pest, malaria=malaria, cholera=cholera(hygiene(t)))
 
 
