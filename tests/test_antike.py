@@ -22,9 +22,8 @@ class Antike(unittest.TestCase):
         w=new(19)
         w["active"]="B"
         a=dict(type="PRODUCE",city="16",item="Siedler")
-        w["civs"]["B"]["gold"]=5
-        self.assertNotIn(a,legal(w,"B"))
-        w["civs"]["B"]["gold"]=6
+        w["civs"]["B"]["gold"]=0
+        self.assertIn(a,legal(w,"B"))
         v=ActionValidator.run(w,"B",[a,END])
         self.assertEqual(
             v["civs"]["B"]["gold"],

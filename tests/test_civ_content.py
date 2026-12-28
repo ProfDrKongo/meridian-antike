@@ -85,10 +85,10 @@ class CivContentTests(unittest.TestCase):
         self.assertIn(wonder, world["wonders_built"])
         self.assertEqual(world["wonders_built"][wonder]["civ"], "A")
         self.assertIn(wonder, world["cities"][city_a_id]["wonders"])
-        # Rival city build was canceled and refunded
+        # Rival city build was canceled without gold refund (build orders cost work only)
         self.assertIsNone(world["cities"][city_b_id]["build"])
         self.assertEqual(world["cities"][city_b_id]["work"], 0)
-        self.assertEqual(world["civs"]["B"]["gold"], gold_b_before + WONDERS[wonder][1])
+        self.assertEqual(world["civs"]["B"]["gold"], gold_b_before)
         # Second completion is no longer legal for B
         b_opts = legal(world, "B")
         self.assertFalse(any(a.get("item") == wonder for a in b_opts if a["type"] == "PRODUCE"))

@@ -114,6 +114,10 @@ class StrategyExpansion(unittest.TestCase):
     def test_every_mode_can_pass_when_no_action_is_possible(self):
         world = new_hex(19)
         world["civs"]["A"].update(gold=0, goal="Bogen")
+        for town in world["cities"].values():
+            if town["c"] == "A":
+                # A running order blocks free production; 0 gold blocks rush-buy.
+                town.update(build="Wache", work=0)
         for unit in world["units"].values():
             unit["used"] = True
         available = legal(world, "A")

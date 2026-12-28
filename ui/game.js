@@ -444,7 +444,7 @@ function dispatchUnitRoutes() {
   if (actions.length) preview([...plan, ...actions], true)
   else if (changed) render()
 }
-const cost = ([work, gold]) => work + ' Arbeit · ' + gold + ' Gold'
+const cost = ([work]) => work + ' Arbeit'
 const yields = values => values.map((value, i) => value + ' ' + ['Nahrung', 'Arbeit', 'Gold', 'Wissen'][i]).join(' · ')
 const prereq = names => names.length ? ' · Voraussetzung ' + names.join(', ') : ''
 const musicTracks = {
@@ -831,6 +831,20 @@ function productionRequirement(city) {
   return requirement ? requirement[0] : 0
 }
 
+function cityWorkPerTurn(city) {
+  return Math.max(0, city.income?.[1] || 0)
+}
+
+function productionRounds(work, workPerTurn) {
+  if (!work) return 0
+  return workPerTurn > 0 ? Math.ceil(work / workPerTurn) : null
+}
+
+function roundsText(rounds) {
+  if (rounds === null) return 'keine Produktion pro Runde'
+  return rounds + (rounds === 1 ? ' Runde' : ' Runden')
+}
+
 function productionText(city) {
   if (!city.build) return 'Produktion frei'
   const target = productionRequirement(city)
@@ -914,7 +928,7 @@ function renderCityProductionOptions(cityId, city) {
   const faction = state.v.civs?.[city.c] ||
     (city.c === state.player ? state.v.economy : undefined)
   const techs = faction?.tech || []
-  const gold = faction?.gold || 0
+  const workPerTurn = cityWorkPerTurn(city)
   const wondersBuilt = state.v.wondersBuilt || state.wondersBuilt || {}
   const unitCatalog = state.catalogs?.[city.c]?.units || {}
   const specialBuilding = state.special?.[city.c]?.building
@@ -959,9 +973,14 @@ function renderCityProductionOptions(cityId, city) {
     for (const entry of entries) {
       const row = add(list, 'article', undefined, 'city-menu-build')
       const detail = add(row, 'div', undefined, 'city-menu-build-detail')
+      const workCost = entry.definition[0]
+      const rounds = productionRounds(workCost, workPerTurn)
+      const costText = workCost + ' Arbeit · ' + roundsText(rounds) +
+        ' (+' + workPerTurn + ' Arbeit/Runde)'
+      row.title = entry.item + ' · ' + costText + ' · kein Gold beim Bau'
       add(detail, 'strong', entry.icon + ' ' + entry.item)
-      add(detail, 'span', entry.kind + ' · ' + entry.definition[0] + ' Arbeit · ' +
-        entry.definition[1] + ' Gold' + (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
+      add(detail, 'span', entry.kind + ' · ' + costText +
+        (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
       if (entry.effect) add(detail, 'small', entry.effect, 'city-menu-build-effect')
       const reasons = []
       if ((entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude') && city.buildings?.includes(entry.item)) {
@@ -975,7 +994,6 @@ function renderCityProductionOptions(cityId, city) {
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
-      if (entry.definition[1] > gold) reasons.push('Zu wenig Gold (' + gold + '/' + entry.definition[1] + ')')
       if (!atLiveTurn()) reasons.push('Nicht dein aktiver Zug')
       if (plan.length >= 8) reasons.push('Zugplan voll')
       const action = options().find(item =>
@@ -985,6 +1003,8 @@ function renderCityProductionOptions(cityId, city) {
 
       if (action && !reasons.length) {
         const button = add(row, 'button', 'Bauen')
+        button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
+          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold'
         button.dataset.action = ''
         button.onclick = () => {
           const currentAction = options().find(item =>
@@ -1015,9 +1035,9 @@ function renderCityMenu(cityId) {
     ? Math.ceil(Math.max(0, foodTarget - city.food) / income[0])
     : null
   const productionCostValue = productionRequirement(city)
-  const workPerTurn = Math.max(0, income[1] || 0)
+  const workPerTurn = cityWorkPerTurn(city)
   const remainingWork = Math.max(0, productionCostValue - (city.work || 0))
-  const productionTurns = workPerTurn > 0 ? Math.ceil(remainingWork / workPerTurn) : null
+  const productionTurns = productionRounds(remainingWork, workPerTurn)
 
   $('city-menu-title').textContent = cityName(city)
   $('city-menu-meta').textContent =
@@ -1057,6 +1077,24 @@ function renderCityMenu(cityId) {
         productionTurns === 0 ? 'Diese Runde fertig' :
           productionTurns + (productionTurns === 1 ? ' Runde verbleibend' : ' Runden verbleibend'),
       'city-menu-production-turns')
+    const rushAction = options().find(item => item.type === 'RUSH_BUY' && item.city === cityId)
+    if (rushAction) {
+      const advisorRow = state.v.economyAdvisor?.cities?.find(row => row.id === cityId)
+      const rushCost = advisorRow?.rush_cost ?? Math.ceil(remainingWork / 2)
+      const rush = add(active, 'button', 'Beschleunigen · ' + rushCost + ' Gold')
+      rush.title = 'Restliche ' + (advisorRow?.work_remaining ?? remainingWork) +
+        ' Arbeit mit Gold sofort abschließen'
+      rush.onclick = () => {
+        const current = options().find(item => item.type === 'RUSH_BUY' && item.city === cityId)
+        if (!current || busy || !atLiveTurn()) {
+          write('msg', 'Beschleunigen ist nicht mehr verfügbar.')
+          renderCityMenu(cityId)
+          return
+        }
+        preview([...plan, current])
+        dismissCityMenu()
+      }
+    }
   } else {
     add(active, 'strong', 'Produktion frei')
     if (cityMenuWasQueued && cityMenuId === cityId) {
@@ -1274,7 +1312,7 @@ function showMap(focus = false) {
   info.replaceChildren()
   if (selected === null) {
     add(info, 'p', canCommand
-      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, Enter Zug/Nächste Einheit.'
+      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
       : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
@@ -1448,7 +1486,7 @@ function showCities() {
   const cities = Object.entries(state.v.cities || {})
   if (!cities.length) return
   const production = options().filter(action => action.type === 'PRODUCE')
-  const {building, unit} = state.special?.[viewer()] || {}
+  const {building} = state.special?.[viewer()] || {}
   add(section, 'h3', 'Städte')
   for (const [id, city] of cities) {
     const card = add(section, 'article', undefined, 'city')
@@ -1480,15 +1518,18 @@ function showCities() {
     const actions = production.filter(action => action.city === id)
     if (actions.length) {
       const row = add(card, 'div', undefined, 'action-row')
+      const workPerTurn = cityWorkPerTurn(city)
       for (const action of actions) {
         const name = action.item
         const catalog = state.units[name] || state.buildings?.[name] || state.wonders?.[name]
-        actionButton(row, action, (name === building ? 'Bauen: ' : '') + name + ' · ' + cost(catalog))
+        const workCost = catalog?.[0] || 0
+        const rounds = productionRounds(workCost, workPerTurn)
+        const button = actionButton(row, action, (name === building ? 'Bauen: ' : '') + name + ' · ' +
+          workCost + ' Arbeit · ' + roundsText(rounds))
+        button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
+          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold beim Start'
       }
     }
-    const stalled = [building, unit].filter(name => name && economy()?.tech.includes(state.special[viewer()].tech)
-      && !city.buildings?.includes(name) && !actions.some(action => action.item === name))
-    if (stalled.length) add(card, 'p', 'Zu wenig Gold für ' + stalled.join(' und ') + '.', 'muted')
   }
 }
 
@@ -2051,7 +2092,7 @@ function showRules() {
   rules.replaceChildren()
   add(rules, 'p', 'Signal erforschen oder als letztes Reich übrig bleiben. Remis nach Runde 60.')
   add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
-  add(rules, 'p', 'Wirtschaft: Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
+  add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag; Bevölkerung, gute Felder, Bergwerke und Steinbrüche verkürzen die Bauzeit. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
   add(rules, 'p', 'Maurer schaltet Bauarbeiter frei. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
@@ -2106,26 +2147,56 @@ const economyPolicyDetails = {
   WAR_ECONOMY: ['Kriegswirtschaft', '+1 Arbeit je Stadt; +1 Militärunterhalt je Einheit.'],
 }
 
+function signedGold(value) {
+  const sign = value > 0 ? '+' : value < 0 ? '−' : ''
+  return sign + Math.abs(value)
+}
+
+function renderTreasury(summary, faction, advisor) {
+  const button = $('treasury-button')
+  const balance = $('treasury-balance')
+  const delta = $('treasury-delta')
+  const tip = $('treasury-tip')
+  if (!summary) {
+    balance.textContent = (faction.gold ?? 0) + ' Gold'
+    delta.textContent = ''
+    button.classList.remove('is-positive', 'is-neutral', 'is-negative', 'is-low')
+    button.setAttribute('aria-label', 'Schatzkammer · Wirtschaftsberater öffnen')
+    if (tip) tip.textContent = ''
+    return
+  }
+  const net = summary.net_per_turn
+  const deficit = net < 0 || summary.treasury < 0
+  balance.textContent = summary.treasury + ' Gold'
+  delta.textContent = signedGold(net) + '/R'
+  button.classList.toggle('is-negative', deficit)
+  button.classList.toggle('is-positive', !deficit && net > 0)
+  button.classList.toggle('is-neutral', !deficit && net === 0)
+  button.classList.toggle('is-low', summary.treasury >= 0 && summary.treasury < 15)
+  const rounds = advisor?.rounds_to_zero || 0
+  const tooltip = [
+    'Einnahmen: +' + summary.income.total + ' Gold/Runde',
+    'Ausgaben: −' + summary.upkeep.total + ' Gold/Runde',
+    'Netto: ' + signedGold(net) + ' Gold/Runde',
+  ]
+  if (net < 0) {
+    tooltip.push(rounds > 0
+      ? 'Schatzkammer leer in ' + rounds + (rounds === 1 ? ' Runde' : ' Runden')
+      : 'Schatzkammer leer – Defizit frisst die Reserve')
+  }
+  tooltip.push('Klick oder Taste G: Wirtschaftsberater öffnen')
+  if (tip) tip.textContent = tooltip.join('\n')
+  button.setAttribute('aria-label', 'Schatzkammer ' + summary.treasury + ' Gold, Netto ' +
+    signedGold(net) + ' Gold pro Runde · Wirtschaftsberater öffnen')
+}
+
 function renderFinance() {
   if (!state) return
   const summary = state.v.economySummary
+  const advisor = state.v.economyAdvisor
   const civ = viewer()
   const faction = state.v.economy || state.v.civs?.[civ] || {}
-  const treasuryButton = $('treasury-button')
-  if (summary) {
-    const net = summary.net_per_turn
-    $('treasury-balance').textContent = summary.treasury + ' Gold'
-    $('treasury-delta').textContent = (net > 0 ? '+' : '') + net + '/R'
-    treasuryButton.classList.toggle('is-negative', net < 0 || summary.treasury < 0)
-    treasuryButton.classList.toggle('is-low', summary.treasury >= 0 && summary.treasury < 15)
-    treasuryButton.title = 'Einnahmen ' + summary.income.total + ' − Unterhalt ' +
-      summary.upkeep.total + ' = ' + (net > 0 ? '+' : '') + net + ' Gold/Runde. Finanzministerium öffnen.'
-  } else {
-    $('treasury-balance').textContent = (faction.gold ?? 0) + ' Gold'
-    $('treasury-delta').textContent = ''
-    treasuryButton.classList.remove('is-negative')
-    treasuryButton.title = 'Finanzministerium öffnen'
-  }
+  renderTreasury(summary, faction, advisor)
   const stock = $('stock-strip')
   const listing = $('stock-list')
   stock.hidden = listing.hidden = !state.v.supply
@@ -2134,7 +2205,6 @@ function renderFinance() {
     stock.textContent = 'Rohstoffe · ' + (goods.slice(0,4).map(([k,n])=>(resources[k] || '◆')+n).join(' ') || '–') +
       (goods.length>4 ? ' +' + (goods.length-4) : '')
     const text = goods.map(([k,n])=>resourceName(k)+' × '+n).join(' · ') || 'Noch keine Rohstoffe verfügbar'
-    treasuryButton.title += ' ' + text
     listing.replaceChildren()
     add(listing,'strong','Verfügbar im Reich')
     add(listing,'p',text)
@@ -2146,55 +2216,78 @@ function renderFinance() {
   }
   if (!$('finance-menu').open || !summary) return
 
+  const net = summary.net_per_turn
+  const rounds = advisor?.rounds_to_zero || 0
   const kpis = $('finance-kpis')
   kpis.replaceChildren()
-  const net = summary.net_per_turn
   const entries = [
-    ['Schatzkammer', summary.treasury + ' Gold'],
-    ['Einnahmen', '+' + summary.income.total + ' / R'],
-    ['Unterhalt', '−' + summary.upkeep.total + ' / R'],
-    ['Netto / Runde', (net > 0 ? '+' : '') + net + ' Gold'],
-    ['Defizit-Serie', summary.deficit_streak + (summary.deficit_streak === 1 ? ' Runde' : ' Runden')],
+    ['Schatzkammer', summary.treasury + ' Gold', summary.treasury < 0 ? 'is-negative' : ''],
+    ['Einnahmen / Runde', '+' + summary.income.total + ' Gold', ''],
+    ['Ausgaben / Runde', '−' + summary.upkeep.total + ' Gold', ''],
+    ['Netto / Runde', signedGold(net) + ' Gold', net < 0 ? 'is-negative' : net > 0 ? 'is-positive' : 'is-neutral'],
+    ['Defizit-Serie', summary.deficit_streak + (summary.deficit_streak === 1 ? ' Runde' : ' Runden'), ''],
   ]
-  for (const [label, value] of entries) {
-    const card = add(kpis, 'div', undefined, 'finance-kpi')
+  if (net < 0) {
+    entries.splice(4, 0, ['Bis 0 Gold', rounds > 0
+      ? (rounds === 1 ? 'noch 1 Runde' : 'noch ' + rounds + ' Runden')
+      : 'Schatzkammer leer', 'is-negative'])
+  }
+  for (const [label, value, tone] of entries) {
+    const card = add(kpis, 'div', undefined, ('finance-kpi ' + tone).trim())
     add(card, 'span', label)
     add(card, 'strong', value)
   }
-  $('finance-notice').textContent = summary.notice ||
-    (summary.treasury < 0 ? 'Defizit: Bei mindestens 2 Runden und −5 Gold greift die Versorgungskaskade.' : '')
-  $('finance-notice').classList.toggle('is-warning', summary.treasury < 0 || !!summary.notice)
+  const warnings = []
+  if (summary.notice) warnings.push(summary.notice)
+  if (summary.treasury < 0) {
+    warnings.push('Die Schatzkammer ist im Minus (' + summary.treasury + ' Gold). Ausgaben senken oder Einnahmen steigern.')
+  } else if (summary.treasury === 0) {
+    warnings.push('Die Schatzkammer ist leer. Jede Ausgabe muss in dieser Runde gedeckt sein.')
+  } else if (net < 0) {
+    warnings.push((rounds > 0
+      ? 'Defizit: In ' + rounds + (rounds === 1 ? ' Runde' : ' Runden') + ' ist die Schatzkammer leer.'
+      : 'Defizit: Die Schatzkammer schrumpft jede Runde.') +
+      ' Ab 2 Runden Defizit und −5 Gold greift die Versorgungskaskade.')
+  }
+  $('finance-notice').textContent = warnings.join(' ')
+  $('finance-notice').classList.toggle('is-warning', warnings.length > 0)
 
   const breakdown = $('finance-breakdown')
   breakdown.replaceChildren()
-  const rows = [
-    ['Einnahmen', [
-      ['Gelände & Grundwerte', summary.income.tiles],
+  const routes = summary.road_routes || []
+  const ledgers = [
+    ['Einnahmen', '+' + summary.income.total + ' / R', [
+      ['Gelände & Modernisierungen', summary.income.tiles],
       ['Gebäude', summary.income.buildings],
       ['Handel & Politik', summary.income.trade],
-      ['  ↳ davon Straßen-Handelsrouten' + ((summary.road_routes?.length || 0) ? ' (' + summary.road_routes.length + ')' : ''), summary.road_trade_income || 0],
-      ['Weltwunder', summary.income.wonders],
-      ['Beute', summary.income.loot],
+      ['Straßen-Handelsrouten (' + routes.length + (routes.length === 1 ? ' Route' : ' Routen') + ')',
+        summary.road_trade_income || 0, 'finance-sub', 'Ist in „Handel & Politik“ enthalten'],
+      ['Weltwunder & Sonderboni', summary.income.wonders],
+      ['Plünderung & Einmaliges', summary.income.loot],
     ]],
-    ['Unterhalt', [
-      ['Gebäude', -summary.upkeep.buildings],
+    ['Ausgaben', '−' + summary.upkeep.total + ' / R', [
+      ['Gebäude-Unterhalt', -summary.upkeep.buildings],
       ['Zivile Einheiten', -summary.upkeep.units_civil],
-      ['Militär', -summary.upkeep.units_military],
-      ['Auslandsversorgung', -summary.upkeep.units_overseas],
-      ['Diplomatie', -summary.upkeep.diplomacy],
+      ['Militärische Einheiten', -summary.upkeep.units_military],
+      ['Übersee-Versorgung', -summary.upkeep.units_overseas],
+      ['Diplomatie & Tribute', -summary.upkeep.diplomacy],
     ]],
   ]
-  for (const [heading, items] of rows) {
-    add(breakdown, 'h4', heading)
-    for (const [label, amount] of items) {
-      const row = add(breakdown, 'div', undefined, 'finance-line')
+  for (const [heading, total, items] of ledgers) {
+    const column = add(breakdown, 'div', undefined, 'finance-ledger')
+    const head = add(column, 'div', undefined, 'finance-ledger-head')
+    add(head, 'h4', heading)
+    add(head, 'span', total, 'finance-ledger-total')
+    for (const [label, amount, kind, note] of items) {
+      const row = add(column, 'div', undefined, ('finance-line ' + (kind || '')).trim())
       add(row, 'span', label)
-      add(row, 'strong', (amount > 0 ? '+' : '') + amount)
+      add(row, 'strong', signedGold(amount))
+      if (note) row.title = note
     }
   }
   const netRow = add(breakdown, 'div', undefined, 'finance-line finance-net')
-  add(netRow, 'span', 'Netto / Runde')
-  add(netRow, 'strong', (net > 0 ? '+' : '') + net + ' Gold')
+  add(netRow, 'span', 'Netto pro Runde')
+  add(netRow, 'strong', signedGold(net) + ' Gold')
 
   const costs = $('finance-costs')
   costs.replaceChildren()
@@ -2206,9 +2299,10 @@ function renderFinance() {
     }
     for (const item of items) {
       const row = add(costs, 'div', undefined, 'finance-cost-row')
-      add(row, 'span', item.name + ' · ' + item.upkeep + ' Gold/R')
+      add(row, 'span', item.name + ' · ' + item.upkeep + ' Gold/R' + (item.overseas ? ' · Übersee' : ''))
       const jump = add(row, 'button', 'Auf Karte')
       jump.type = 'button'
+      jump.title = kind === 'city' ? 'Stadt auf der Karte zeigen' : 'Einheit auf der Karte zeigen'
       jump.onclick = () => focusFinanceTarget(kind, item.id)
     }
   }
@@ -2233,31 +2327,60 @@ function renderFinance() {
     button.onclick = () => preview([...plan, action])
   }
 
-  const cityList = $('finance-cities')
-  cityList.replaceChildren()
-  for (const [cityId, city] of Object.entries(state.v.cities || {})
-    .filter(([, town]) => town.c === civ)) {
-    const row = add(cityList, 'article', undefined, 'finance-city')
-    const detail = add(row, 'div')
-    add(detail, 'strong', cityName(city))
-    add(detail, 'span', city.build
-      ? city.build + ' · ' + Math.max(0, productionRequirement(city) - (city.work || 0)) + ' Arbeit offen'
-      : 'Kein aktiver Bauauftrag', 'muted')
-    if (!city.build) continue
-    const action = options().find(option => option.type === 'RUSH_BUY' && option.city === cityId)
-    const remaining = Math.max(0, productionRequirement(city) - (city.work || 0))
-    const price = Math.ceil(remaining / 2)
-    const button = add(row, 'button', 'Beschleunigen · ' + price + ' Gold')
-    button.type = 'button'
-    button.disabled = !action || busy || plan.length >= 8
-    button.title = action ? 'Bauauftrag sofort abschließen' : 'Nicht genug Gold oder nicht dein aktiver Zug'
-    button.onclick = () => preview([...plan, action])
+  const cityTable = $('finance-city-table')
+  cityTable.replaceChildren()
+  const cityRows = advisor?.cities || []
+  if (!cityRows.length) {
+    add(cityTable, 'p', advisor
+      ? 'Keine Städte in diesem Reich.'
+      : 'Städtetabelle benötigt den aktuellen Serverstand (Server neu starten).', 'muted')
+    return
+  }
+  const scroll = add(cityTable, 'div', undefined, 'finance-table-scroll')
+  const table = add(scroll, 'table', undefined, 'finance-table')
+  const headRow = add(add(table, 'thead'), 'tr')
+  for (const label of ['Stadt', 'Bevölkerung', 'Gold-Ertrag', 'Unterhalt', 'Saldo', 'Bauprojekt', 'Aktion']) {
+    const cell = add(headRow, 'th', label)
+    cell.scope = 'col'
+  }
+  const body = add(table, 'tbody')
+  for (const row of cityRows) {
+    const tr = add(body, 'tr')
+    const name = add(tr, 'th', row.name)
+    name.scope = 'row'
+    add(tr, 'td', String(row.population), 'finance-num')
+    add(tr, 'td', signedGold(row.gold_income), 'finance-num')
+    add(tr, 'td', row.upkeep ? '−' + row.upkeep : '0', 'finance-num')
+    add(tr, 'td', signedGold(row.balance), 'finance-num ' +
+      (row.balance > 0 ? 'finance-ink-positive' : row.balance < 0 ? 'finance-ink-negative' : ''))
+    add(tr, 'td', row.project
+      ? row.project + ' · ' + row.work_remaining + ' Arbeit' +
+        (row.rounds_remaining > 0
+          ? ' · noch ' + row.rounds_remaining + (row.rounds_remaining === 1 ? ' Runde' : ' Runden')
+          : row.work_remaining > 0 ? ' · diese Runde fertig' : '')
+      : 'Kein Bauprojekt', row.project ? 'finance-project' : 'finance-project muted')
+    const actions = add(tr, 'td', undefined, 'finance-row-actions')
+    const jump = add(actions, 'button', 'Auf Karte')
+    jump.type = 'button'
+    jump.title = 'Stadt auf der Karte zeigen'
+    jump.onclick = () => focusFinanceTarget('city', row.id)
+    if (row.project) {
+      const action = options().find(option => option.type === 'RUSH_BUY' && option.city === row.id)
+      const rush = add(actions, 'button', 'Beschleunigen · ' + row.rush_cost + ' Gold')
+      rush.type = 'button'
+      rush.disabled = !action || busy || plan.length >= 8
+      rush.title = action
+        ? 'Restliche ' + row.work_remaining + ' Arbeit für ' + row.rush_cost + ' Gold sofort abschließen'
+        : 'Nicht genug Gold oder nicht dein aktiver Zug'
+      rush.onclick = () => preview([...plan, action])
+    }
   }
 }
 
 function focusFinanceTarget(kind, id) {
   const object = kind === 'city' ? state.v.cities?.[id] : state.v.units?.[id]
   if (!object) return
+  if ($('finance-menu').open) $('finance-menu').close()
   selected = object.p
   showMap(true)
   $('map').scrollIntoView({block: 'nearest'})
@@ -2266,7 +2389,7 @@ function focusFinanceTarget(kind, id) {
 }
 
 function openFinanceMenu() {
-  if (!state || !state.v.economySummary) return
+  if (!state || !state.v.economySummary || $('finance-menu').open) return
   $('finance-menu').showModal()
   renderFinance()
   $('finance-close').focus()
@@ -2325,6 +2448,9 @@ function render() {
 $('debug').onclick = () => $('modal').showModal()
 $('treasury-button').onclick = openFinanceMenu
 $('finance-close').onclick = () => $('finance-menu').close()
+$('finance-menu').addEventListener('click', event => {
+  if (event.target === $('finance-menu')) $('finance-menu').close()
+})
 $('city-menu-close').onclick = dismissCityMenu
 $('diplomacy-close').onclick = dismissDiplomacyModal
 $('diplomacy-modal').addEventListener('cancel', event => {
@@ -2421,6 +2547,20 @@ document.addEventListener('keydown', event => {
   event.stopImmediatePropagation()
   if (atLiveTurn() && freeManualUnits().length > 0) focusNextOpenUnit()
   else step()
+}, true)
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
+  if (event.key.toLowerCase() !== 'g') return
+  const target = event.target
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable="false"])'
+  )) return
+  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
+      !$('start-screen').hidden || $('game-shell').hidden || busy || !state ||
+      $('treasury-button').disabled || !state.v.economySummary) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  openFinanceMenu()
 }, true)
 const WORKER_HOTKEYS = {
   r: 'ROAD',

@@ -16,7 +16,7 @@ resources zeigt sichtbare Vorkommen, supply deine Versorgung, shortages Engpäss
 lastTurn zeigt deinen Plan der Vorrunde (reason/actions): führe mehrzügige Siedler- oder Armeemärsche konsequent fort, sofern die Lage stabil bleibt.
 income und Erträge=[Nahrung,Arbeit,Gold,Wissen]. Einheiten=[Arbeit,Gold,Schaden,Reichweite,Voraussetzung].
 Technik=[Wissen,Voraussetzungen]. Archiv +2 Wissen, Gilde +2 Gold pro Stadt.
-actualUnitCosts enthält die echten Einheitenwerte deines Reichs. economySummary zeigt Einnahmen, Unterhalt und Nettobilanz. Wirtschaftspolitik: MERCANTILISM tauscht Nahrung gegen Gold, WAR_ECONOMY Arbeit gegen Militärunterhalt. RUSH_BUY kostet Gold und schließt einen laufenden Auftrag ab. Nutze diese Optionen nur, wenn sie in options angeboten werden. Gebäude=[Arbeit,Gold,Technik].
+actualUnitCosts enthält die echten Einheitenwerte deines Reichs. economySummary zeigt Einnahmen, Unterhalt und Nettobilanz. Wirtschaftspolitik: MERCANTILISM tauscht Nahrung gegen Gold, WAR_ECONOMY Arbeit gegen Militärunterhalt. PRODUCE kostet kein Gold, sondern nur die Arbeitskraft der Stadt: Jede Runde fließt ihr gesamter Arbeits-Ertrag (Bevölkerung, Felder, Minen, Steinbrüche) in den Auftrag, größere Städte bauen also schneller. Gold bezahlt Unterhalt, Handel und RUSH_BUY, das einen laufenden Auftrag gegen Gold sofort abschließt (1 Gold je angefangene 2 Restarbeit). Nutze diese Optionen nur, wenn sie in options angeboten werden. Gebäude=[Arbeit,Gold,Technik]; das Gold-Feld ist kein Baupreis mehr.
 Die eigene Spezialtechnik nach Bogen ist freiwillig. Sie öffnet eine Einheit und ein Gebäude.
 PRODUCE nutzt denselben Bauplatz für Einheiten und Gebäude. Gebäude wirken ab dem Folgezug.
 @WORKER_RULES@Regeln: @RULES@@DIFFICULTY@

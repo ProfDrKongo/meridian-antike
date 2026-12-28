@@ -40,12 +40,17 @@ class Game(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(w,dict(move,to=81))
 
-    def test_gold(self):
+    def test_production_costs_work_only(self):
         w = new(2)
         city(w,"A",30)
-        w["civs"]["A"]["gold"]=5
-        with self.assertRaises(ValueError):
-            run(w,*[dict(type="PRODUCE",city=i,item="Siedler") for i in ("10","30")])
+        w["civs"]["A"]["gold"]=0
+        actions = [dict(type="PRODUCE",city=i,item="Siedler") for i in ("10","30")]
+        for action in actions:
+            self.assertIn(action, legal(w, "A"))
+        queued = ActionValidator.run(w, "A", actions, complete=False)
+        self.assertEqual(queued["civs"]["A"]["gold"], 0)
+        self.assertEqual(queued["cities"]["10"]["build"], "Siedler")
+        self.assertEqual(queued["cities"]["30"]["build"], "Siedler")
 
     def test_settle(self):
         w = new(1)

@@ -126,6 +126,25 @@ def catalog(c):
     foreign = foreign_unique_units(c)
     return {k:costs(c,k) for k in UNITS if k not in foreign}
 
+# Bauaufträge (Einheiten, Gebäude, Weltwunder) kosten ausschließlich Arbeit der Stadt.
+# Die Gold-Spalte der Kostentabellen bleibt als Balance-Richtwert und Reichsprofil
+# erhalten, wird aber beim Starten oder Fortführen eines Bauauftrags nicht mehr
+# abgezogen. Gold bezahlt nur noch laufenden Unterhalt, Handel/Diplomatie und das
+# optionale Beschleunigen (Rush-Buy).
+
+def build_work(c, k):
+    """Arbeitskosten eines Bauauftrags (Weltwunder, Gebäude oder Einheit)."""
+    if k in WONDERS:
+        return WONDERS[k][0]
+    if k in BUILDINGS:
+        return BUILDINGS[k][0]
+    return costs(c, k)[0]
+
+def rush_gold(remaining):
+    """Goldpreis zum sofortigen Fertigstellen: 1 Gold je angefangene 2 Restarbeit."""
+    remaining = max(0, int(remaining))
+    return (remaining + 1) // 2
+
 def tech_catalog(c):
     foreign_tech = {special["tech"] for side,special in SPECIAL.items() if side!=c}
     return {k:tech for k,tech in TECH.items() if k not in foreign_tech}

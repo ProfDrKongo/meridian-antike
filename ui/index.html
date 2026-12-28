@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian · Antike</title>
-  <link rel="stylesheet" href="style.css?v=portrait1">
+  <link rel="stylesheet" href="style.css?v=buildwork1">
   <link rel="stylesheet" href="meridian_screens.css?v=portrait1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
 </head>
@@ -67,10 +67,12 @@
       <h1>Meridian <span>Antike</span></h1>
     </div>
     <button id="treasury-button" class="treasury-button" type="button"
-            aria-haspopup="dialog" aria-controls="finance-menu">
-      <span>Schatzkammer</span><strong id="treasury-balance">–</strong>
+            aria-haspopup="dialog" aria-controls="finance-menu"
+            aria-label="Schatzkammer" aria-describedby="treasury-tip">
+      <span class="treasury-label">Schatzkammer</span><strong id="treasury-balance">–</strong>
       <small id="treasury-delta"></small>
       <small id="stock-strip" hidden></small>
+      <span id="treasury-tip" class="treasury-tip" role="tooltip"></span>
     </button>
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
@@ -237,10 +239,10 @@
     <div class="finance-shell">
       <header class="finance-header">
         <div>
-          <h2 id="finance-title">Finanzministerium</h2>
-          <p class="muted">Schatzkammer, Einnahmen und laufende Verpflichtungen</p>
+          <h2 id="finance-title">Wirtschaftsberater</h2>
+          <p class="muted">Schatzkammer, Einnahmen und Ausgaben pro Runde – alle Werte aus der Engine</p>
         </div>
-        <button id="finance-close" type="button" aria-label="Finanzmenü schließen">×</button>
+        <button id="finance-close" type="button" aria-label="Wirtschaftsberater schließen">×</button>
       </header>
       <section id="finance-kpis" class="finance-kpis" aria-label="Wirtschaftskennzahlen"></section>
       <section id="stock-list" hidden aria-label="Rohstoffe und Lieferverträge"></section>
@@ -249,21 +251,25 @@
         <section>
           <h3>Einnahmen und Ausgaben pro Runde</h3>
           <div id="finance-breakdown" class="finance-breakdown"></div>
-          <h3>Kostentreiber</h3>
-          <div id="finance-costs" class="finance-costs"></div>
         </section>
         <section>
-          <h3>Wirtschaftspolitik</h3>
-          <div id="finance-policies" class="finance-policies"></div>
-          <h3>Städte &amp; Bauaufträge</h3>
-          <div id="finance-cities" class="finance-cities"></div>
+          <h3>Größte Kostentreiber</h3>
+          <div id="finance-costs" class="finance-costs"></div>
         </section>
       </div>
+      <section>
+        <h3>Städte &amp; Bauprojekte</h3>
+        <div id="finance-city-table" class="finance-city-table"></div>
+      </section>
+      <section>
+        <h3>Wirtschaftspolitik</h3>
+        <div id="finance-policies" class="finance-policies"></div>
+      </section>
     </div>
   </dialog>
   </div>
   <script src="meridian_screens.js?v=knecht1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=knecht1"></script>
+  <script type="module" src="game.js?v=buildwork1"></script>
 </body>
 </html>

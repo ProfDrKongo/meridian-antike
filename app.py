@@ -19,7 +19,7 @@ from engine.game import (
     new_hex, ActionValidator, borders, income, production_cost, tile_yields,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
-    economy_summary, execute_diplomacy_interaction,
+    economy_summary, economy_advisor, execute_diplomacy_interaction,
 )
 from difficulty import DEFAULT_LEVEL, HARDEST_LEVEL, LEVELS
 from rules.catalog import END, YIELDS, canonical_terrain
@@ -113,6 +113,9 @@ def view(game,n,mode,w,event):
                  wondersBuilt=w.get("wonders_built", {}),
                  economySummary=economy_summary(w, viewer))
         v.update(resources.view(w, viewer, range(len(w['tiles']))))
+    # UI-only advisor rows; kept out of the AI prompt snapshot.
+    if v:
+        v["economyAdvisor"] = economy_advisor(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],

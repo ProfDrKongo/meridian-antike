@@ -1,7 +1,7 @@
 from engine import resources, contracts
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
-    catalog, costs, city_hp, next_city_name, tech_catalog,
+    build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
 )
 from copy import deepcopy
 from random import Random
@@ -102,11 +102,23 @@ def remember(w, c):
         w["civs"][c]["explored"] = sorted(set(w["civs"][c].get("explored", ())) | sight(w, c))
 
 def production_cost(c,k):
+    """Work requirement plus legacy gold reference of a build order.
+
+    Only the work element is charged; starting or continuing an order never
+    deducts gold. The second element stays as balance reference for callers
+    that display the rules tables."""
     if k in WONDERS:
         return WONDERS[k][:2]
     if k in BUILDINGS:
         return BUILDINGS[k][:2]
     return costs(c,k)[:2]
+
+def city_work_remaining(w, c, town):
+    """Missing work on a city's active build order (0 without an order)."""
+    item = town.get("build")
+    if not item:
+        return 0
+    return max(0, build_work(c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles):
     return dict(seed=seed,tiles=tiles,round=1,active="A",
@@ -1011,21 +1023,21 @@ def legal(w,c):
     wonders_in_progress = {t["build"] for t in owned(w,c,"cities").values() if t["build"] in WONDERS}
     for j,t in owned(w,c,"cities").items():
         if t["build"]:
-            remaining = max(0, production_cost(c, t["build"])[0] - t.get("work", 0))
-            rush_cost = (remaining + 1) // 2
-            if remaining and f["gold"] >= rush_cost:
+            remaining = city_work_remaining(w, c, t)
+            if remaining and f["gold"] >= rush_gold(remaining):
                 opts.append(dict(type="RUSH_BUY", city=j))
             continue
-        for k,(_,gold,_,_,need) in unit_catalog.items():
-            if gold<=f["gold"] and (not need or need in f["tech"]):
+        # Regular build orders cost city work only; gold is never a prerequisite.
+        for k,(_,_gold,_,_,need) in unit_catalog.items():
+            if not need or need in f["tech"]:
                 opts.append(dict(type="PRODUCE",city=j,item=k))
-        for bname,(bwork,bgold,btech) in {**BASIC_BUILDINGS, special_building: BUILDINGS[special_building]}.items():
-            if (bname not in t.get("buildings",()) and bgold<=f["gold"]
+        for bname,(_bwork,_bgold,btech) in {**BASIC_BUILDINGS, special_building: BUILDINGS[special_building]}.items():
+            if (bname not in t.get("buildings",())
                     and (not btech or btech in f["tech"])):
                 opts.append(dict(type="PRODUCE",city=j,item=bname))
-        for wname,(_,wgold,wtech) in WONDERS.items():
+        for wname,(_wwork,_wgold,wtech) in WONDERS.items():
             if (wname not in wonders_built and wname not in wonders_in_progress
-                    and wgold<=f["gold"] and (not wtech or wtech in f["tech"])):
+                    and (not wtech or wtech in f["tech"])):
                 opts.append(dict(type="PRODUCE",city=j,item=wname))
     for k,(_,deps) in tech_catalog(c).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
@@ -1247,6 +1259,41 @@ def economy_summary(w, c):
     )
 
 
+def economy_advisor(w, c):
+    """City rows and treasury projection for the advisor modal.
+
+    Read-only companion of economy_summary built from the same helpers, so the
+    UI shows exactly these numbers instead of recomputing income or upkeep.
+    """
+    summary = economy_summary(w, c)
+    _, city_rows, _ = _economy_upkeep(w, c)
+    upkeep_by_city = {row["id"]: row["upkeep"] for row in city_rows}
+    cities = []
+    for city_id, town in owned(w, c, "cities").items():
+        project = town.get("build")
+        remaining = city_work_remaining(w, c, town)
+        city_income = income(w, town)
+        gold_income = city_income[2]
+        work_per_turn = city_income[1]
+        upkeep = upkeep_by_city.get(city_id, 0)
+        cities.append(dict(
+            id=city_id, name=town.get("name", city_id),
+            population=int(town.get("pop", 0)),
+            gold_income=gold_income, upkeep=upkeep, balance=gold_income - upkeep,
+            project=project, work_remaining=remaining,
+            work_per_turn=work_per_turn,
+            rounds_remaining=(remaining + work_per_turn - 1) // work_per_turn
+            if project and remaining > 0 and work_per_turn > 0 else 0,
+            rush_cost=rush_gold(remaining) if project else 0,
+        ))
+    cities.sort(key=lambda item: (-item["upkeep"], -item["gold_income"], item["id"]))
+    net = summary["net_per_turn"]
+    rounds_to_zero = 0
+    if net < 0 and summary["treasury"] > 0:
+        rounds_to_zero = (summary["treasury"] + -net - 1) // -net
+    return dict(cities=cities, rounds_to_zero=rounds_to_zero)
+
+
 def _record_economy_receipt(w, c, kind, amount):
     events = w.setdefault("economy_events", {}).setdefault(c, dict(trade=0, loot=0))
     events[kind] = events.get(kind, 0) + amount
@@ -1266,10 +1313,9 @@ def _complete_city_project(w, c, city_id, town):
                     own_city["hp"] = min(city_max_hp(w, own_city), own_city["hp"] + 4)
             for other_city in w["cities"].values():
                 if other_city is not town and other_city.get("build") == item:
-                    w["civs"][other_city["c"]]["gold"] += production_cost(other_city["c"], item)[1]
+                    # The rival loses the invested work; no gold changes hands
+                    # because build orders are paid with work only.
                     other_city.update(build=None, work=0)
-        else:
-            w["civs"][c]["gold"] += production_cost(c, item)[1]
         town.update(build=None, work=0)
         return True
     if item in BUILDINGS:
@@ -1340,6 +1386,8 @@ def finish(w,c):
             t["pop"] += 1
         k = t["build"]
         if k:
+            # Every round adds the city's full work yield: population, fertile
+            # tiles, mines, quarries and lumber camps shorten the build time.
             t["work"] += work
             _complete_city_project(w, c, city_id, t)
     f["gold"] -= ledger["upkeep"]["total"]
@@ -1409,8 +1457,8 @@ def apply(w,c,a):
         f["economy_policy_changed_round"] = w["round"]
     elif k == "RUSH_BUY":
         town = w["cities"][a["city"]]
-        remaining = max(0, production_cost(c, town["build"])[0] - town.get("work", 0))
-        w["civs"][c]["gold"] -= (remaining + 1) // 2
+        remaining = city_work_remaining(w, c, town)
+        w["civs"][c]["gold"] -= rush_gold(remaining)
         town["work"] += remaining
         _complete_city_project(w, c, a["city"], town)
     elif k in ("FORTIFY", "UNFORTIFY"):
@@ -1419,8 +1467,8 @@ def apply(w,c,a):
         if k == "FORTIFY":
             u["used"] = True
     elif k=="PRODUCE":
+        # Build orders are paid with the city's work over the following turns.
         w["cities"][a["city"]]["build"] = a["item"]
-        f["gold"] -= production_cost(c,a["item"])[1]
     elif k=="DIPLOMACY":
         _apply_diplomacy_offer(w, c, a["other"], a["mode"])
     elif k=="GREET":

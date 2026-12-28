@@ -72,19 +72,18 @@ class EmpireFeatures(unittest.TestCase):
                 self.assertIn(unit, catalog(empire))
                 self.assertIn("Schütze", catalog(empire))
 
-    def test_gold_and_work_costs_in_shared_production_queue(self):
+    def test_work_only_production_queue_and_completion(self):
         for empire, (city_id, tech, unit, building) in EMPIRES.items():
             for item, price in ((unit, costs(empire, unit)), (building, BUILDINGS[building])):
                 with self.subTest(empire=empire, item=item):
                     world = new(19)
                     world["active"] = empire
                     world["civs"][empire]["tech"] = ["Bogen", tech]
-                    work_cost, gold_cost = price[:2]
+                    work_cost, _gold_reference = price[:2]
                     action = production(city_id, item)
-                    if gold_cost > 0:
-                        world["civs"][empire]["gold"] = gold_cost - 1
-                        self.assertNotIn(action, legal(world, empire))
-                    world["civs"][empire]["gold"] = gold_cost
+                    # Build orders never require or consume gold.
+                    world["civs"][empire]["gold"] = 0
+                    self.assertIn(action, legal(world, empire))
                     queued = ActionValidator.run(world, empire, [action], complete=False)
                     target = queued["cities"][city_id]
                     self.assertEqual(queued["civs"][empire]["gold"], 0)
@@ -110,7 +109,6 @@ class EmpireFeatures(unittest.TestCase):
                         self.assertFalse(created)
                         self.assertEqual(target["buildings"], [building])
                         queued["active"] = empire
-                        queued["civs"][empire]["gold"] = 100
                         self.assertNotIn(action, legal(queued, empire))
                         city(queued, empire, 40)
                         self.assertIn(production("40", item), legal(queued, empire))
@@ -125,13 +123,13 @@ class EmpireFeatures(unittest.TestCase):
                 economy["gold"] = 100
                 target = world["cities"][city_id]
                 base = income(world, target)
-                work_cost, gold_cost = BUILDINGS[building][:2]
+                work_cost, _gold_reference = BUILDINGS[building][:2]
                 target["work"] = max(0, work_cost - base[1])
                 result = ActionValidator.run(world, empire, [production(city_id, building), END])
                 upkeep = economy_summary(world, empire)["upkeep"]["total"]
                 self.assertEqual(
                     result["civs"][empire]["gold"],
-                    100 - gold_cost + base[2] - upkeep,
+                    100 + base[2] - upkeep,
                 )
                 self.assertEqual(result["civs"][empire]["science"], base[3])
                 finished = result["cities"][city_id]

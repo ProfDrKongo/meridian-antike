@@ -10,7 +10,8 @@ import app
 from audit import verify
 from ai.state import StateSerializer
 from engine.game import (
-    ActionValidator, borders, economy_summary, finish, income, legal, new_hex,
+    ActionValidator, borders, economy_advisor, economy_summary, finish, income,
+    legal, new_hex,
 )
 from rules.catalog import END
 
@@ -53,6 +54,127 @@ class EconomyTests(unittest.TestCase):
         )
         self.assertEqual(summary["top_cost_cities"][0]["id"], city_id)
         self.assertEqual(StateSerializer.snapshot(world, "A")["economySummary"], summary)
+
+    def test_advisor_city_rows_and_deficit_projection(self):
+        world = new_hex(19)
+        city_id, town = next(
+            (key, city) for key, city in world["cities"].items() if city["c"] == "A"
+        )
+        town["buildings"] = ["Markt", "Kornspeicher"]
+        town.update(build="Kornspeicher", work=2)
+        before = deepcopy(world)
+        summary = economy_summary(world, "A")
+        advisor = economy_advisor(world, "A")
+        self.assertEqual(world, before)
+        self.assertEqual(
+            sum(row["upkeep"] for row in advisor["cities"]),
+            summary["upkeep"]["buildings"],
+        )
+        row = next(item for item in advisor["cities"] if item["id"] == city_id)
+        self.assertEqual(row["gold_income"], income(world, town)[2])
+        self.assertEqual(row["balance"], row["gold_income"] - row["upkeep"])
+        self.assertEqual(row["project"], "Kornspeicher")
+        self.assertEqual(row["rush_cost"], (row["work_remaining"] + 1) // 2)
+        self.assertEqual(row["work_per_turn"], income(world, town)[1])
+        self.assertEqual(
+            row["rounds_remaining"],
+            (row["work_remaining"] + row["work_per_turn"] - 1) // row["work_per_turn"],
+        )
+        self.assertEqual(advisor["rounds_to_zero"], 0)
+
+        world["rules"].update(upkeep_enabled=True, upkeep_mult=100)
+        world["civs"]["A"]["gold"] = 40
+        deficit = economy_advisor(world, "A")
+        net = economy_summary(world, "A")["net_per_turn"]
+        self.assertLess(net, 0)
+        self.assertEqual(deficit["rounds_to_zero"], (40 + -net - 1) // -net)
+        world["civs"]["A"]["gold"] = 0
+        self.assertEqual(economy_advisor(world, "A")["rounds_to_zero"], 0)
+
+    def test_advisor_modal_and_treasury_hud_wired(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        js = (root / "ui" / "game.js").read_text(encoding="utf-8")
+        css = (root / "ui" / "style.css").read_text(encoding="utf-8")
+        self.assertIn("Wirtschaftsberater", html)
+        self.assertIn('id="treasury-tip"', html)
+        self.assertIn('id="finance-city-table"', html)
+        self.assertNotIn("finance-cities", html)
+        for label in (
+            "Einnahmen: ", "Ausgaben: ", "Netto: ", "state.v.economyAdvisor",
+            "Straßen-Handelsrouten", "Weltwunder & Sonderboni",
+            "Plünderung & Einmaliges", "Gebäude-Unterhalt", "Zivile Einheiten",
+            "Militärische Einheiten", "Diplomatie & Tribute", "Bevölkerung",
+            "Bauprojekt", "event.key.toLowerCase() !== 'g'", "signedGold",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(label, js)
+        for rule in (
+            ".treasury-button.is-positive", ".treasury-button.is-neutral",
+            ".treasury-button.is-negative", ".treasury-tip", ".finance-ledger",
+            ".finance-table",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, css)
+
+    def test_city_menu_shows_work_cost_rounds_and_rush_buy(self):
+        root = Path(__file__).resolve().parents[1]
+        js = (root / "ui" / "game.js").read_text(encoding="utf-8")
+        self.assertNotIn("Zu wenig Gold", js)
+        self.assertNotIn("definition[1]", js)
+        for needle in (
+            "cityWorkPerTurn(", "roundsText(", "Arbeit · ' + roundsText(rounds)",
+            "'Beschleunigen · '", "RUSH_BUY", "kein Gold", "Arbeit/Runde",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, js)
+
+    def test_work_only_build_orders_and_build_time_scaling(self):
+        world = new_hex(19)
+        city_id, town = next(
+            (key, city) for key, city in world["cities"].items() if city["c"] == "A"
+        )
+        world["civs"]["A"]["gold"] = 0
+        world["civs"]["A"]["tech"] = ["Maurer"]
+        action = {"type": "PRODUCE", "city": city_id, "item": "Große Pyramiden"}
+        self.assertIn(action, legal(world, "A"))
+        queued = ActionValidator.run(world, "A", [action], complete=False)
+        self.assertEqual(queued["civs"]["A"]["gold"], 0)
+        self.assertEqual(queued["cities"][city_id]["build"], "Große Pyramiden")
+
+        def rounds_until_done(source):
+            trial = deepcopy(source)
+            trial["cities"][city_id].update(build="Große Pyramiden", work=0)
+            for round_number in range(1, 40):
+                finish(trial, "A")
+                if not trial["cities"][city_id]["build"]:
+                    return round_number
+            raise AssertionError("Weltwunder wurde nicht fertiggestellt")
+
+        def work_after_one_round(source):
+            trial = deepcopy(source)
+            trial["cities"][city_id].update(build="Große Pyramiden", work=0)
+            finish(trial, "A")
+            return trial["cities"][city_id]["work"]
+
+        base_work = income(world, town)[1]
+        base_rounds = rounds_until_done(world)
+
+        # More productive fields shorten the deterministic build time.
+        hills = deepcopy(world)
+        for p, (center, _) in borders(hills).items():
+            if center == town["p"] and p != town["p"]:
+                hills["tiles"][p] = "Hügel"
+        self.assertGreater(income(hills, hills["cities"][city_id])[1], base_work)
+        self.assertGreater(work_after_one_round(hills), work_after_one_round(world))
+        self.assertLess(rounds_until_done(hills), base_rounds)
+
+        # A mine on an owned tile adds one work point each round.
+        mined = deepcopy(world)
+        tile = next(p for p, (center, _) in borders(mined).items() if center == town["p"])
+        mined["improvements"][tile] = {"kind": "MINE", "built_round": 1}
+        self.assertEqual(income(mined, mined["cities"][city_id])[1], base_work + 1)
+        self.assertEqual(work_after_one_round(mined), work_after_one_round(world) + 1)
 
     def test_overseas_supply_and_two_turn_deficit_cascade(self):
         world = new_hex(23)
