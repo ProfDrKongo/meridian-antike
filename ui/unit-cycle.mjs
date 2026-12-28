@@ -1,0 +1,184 @@
+/**
+ * Deterministic sequential unit-activation state machine for Meridian - Antike.
+ *
+ * Guarantees:
+ * 1. Turn start deterministically activates Unit 1 (sorted by numeric unit ID).
+ * 2. Completing a unit (move/attack/build/found/fortify/skip/route) advances
+ *    1 -> 2 -> ... -> last unit without loops.
+ * 3. Fortified units and active multi-turn routes are excluded from auto-cycling
+ *    (remaining manually selectable).
+ * 4. Open modals defer activation and flush immediately upon closing.
+ * 5. Turn end is only unlocked/highlighted once 0 open units remain; while units
+ *    are still open, the primary button cycles to the next open unit instead of
+ *    ending the turn prematurely.
+ */
+
+export function compareUnitIds(a, b) {
+  return String(a).localeCompare(String(b), undefined, {numeric: true})
+}
+
+export function createUnitCycleState() {
+  return {
+    turnKey: null,
+    skippedUnits: new Set(),
+    actedUnits: new Set(),
+    selectedUnitId: null,
+    pendingAutoAdvanceFrom: null,
+    pendingAutoSelect: false,
+  }
+}
+
+export function isUnitOpenForManualControl({
+  unitId,
+  unit,
+  player,
+  options = [],
+  skippedUnits = new Set(),
+  actedUnits = new Set(),
+  unitRoutes = {},
+}) {
+  if (!unit || unit.c !== player) return false
+  if (unit.used) return false
+  if (unit.fortified === true) return false
+  if (skippedUnits.has(unitId)) return false
+  // Anti-loop guard: once acted this turn, skip unless the unit has an active
+  // complementary workshop action (e.g. Bauarbeiter / Han-Pionier near own city).
+  if (actedUnits.has(unitId) && !unit.workshop) return false
+  const route = unitRoutes[unitId]
+  if (route && !route.paused) return false
+  return options.some(action => action.unit === unitId && action.type !== 'UNFORTIFY')
+}
+
+export function openManualUnits(ctx) {
+  const {units = {}} = ctx
+  return Object.entries(units)
+    .filter(([unitId, unit]) => isUnitOpenForManualControl({...ctx, unitId, unit}))
+    .sort(([a], [b]) => compareUnitIds(a, b))
+}
+
+export function nextOpenUnit(openUnits, afterUnitId = null) {
+  if (!openUnits.length) return null
+  if (!afterUnitId) return openUnits[0]
+  const next = openUnits.find(([id]) => compareUnitIds(id, afterUnitId) > 0)
+  return next || openUnits[0]
+}
+
+export function advanceTurnUnitCycle(cycle, {
+  game,
+  round,
+  active,
+  player,
+  atLiveTurn,
+  busy = false,
+  modalOpen = false,
+  units = {},
+  options = [],
+  unitRoutes = {},
+  selected = null,
+}) {
+  // Keyed on (game, round, active) — NOT head — so mid-turn diplomacy frames
+  // never wipe skippedUnits / actedUnits.
+  const turnKey = [game, round, active].join(':')
+  if (cycle.turnKey !== turnKey) {
+    cycle.turnKey = turnKey
+    cycle.skippedUnits.clear()
+    cycle.actedUnits.clear()
+    cycle.selectedUnitId = null
+    cycle.pendingAutoAdvanceFrom = null
+    cycle.pendingAutoSelect = Boolean(atLiveTurn)
+  }
+
+  if (!atLiveTurn || busy) {
+    return {selected, focus: false, changed: false}
+  }
+
+  // Defer auto-selection / advance while any modal is open.
+  if (modalOpen) {
+    if (cycle.pendingAutoAdvanceFrom) cycle.pendingAutoSelect = true
+    return {selected, focus: false, changed: false}
+  }
+
+  const open = openManualUnits({
+    units, player, options,
+    skippedUnits: cycle.skippedUnits,
+    actedUnits: cycle.actedUnits,
+    unitRoutes,
+  })
+
+  // Case 1: Turn start or deferred selection after closing a modal.
+  if (cycle.pendingAutoSelect) {
+    cycle.pendingAutoSelect = false
+    const afterId = cycle.pendingAutoAdvanceFrom
+    cycle.pendingAutoAdvanceFrom = null
+    const picked = nextOpenUnit(open, afterId)
+    if (picked) {
+      cycle.selectedUnitId = picked[0]
+      return {selected: picked[1].p, focus: 'soft', changed: true}
+    }
+    cycle.selectedUnitId = null
+    return {selected: null, focus: false, changed: selected !== null}
+  }
+
+  // Case 2: Auto-Advance after a unit completed an action, skip, fortify, or route.
+  if (cycle.pendingAutoAdvanceFrom) {
+    const finishedId = cycle.pendingAutoAdvanceFrom
+    cycle.pendingAutoAdvanceFrom = null
+    const finishedUnit = units[finishedId]
+    // Keep unit active if it still has a complementary workshop action (e.g. Bauarbeiter).
+    if (finishedUnit && finishedUnit.workshop && !finishedUnit.used &&
+        !cycle.skippedUnits.has(finishedId) &&
+        !(unitRoutes[finishedId] && !unitRoutes[finishedId].paused) &&
+        options.some(action => action.unit === finishedId && action.type !== 'UNFORTIFY')) {
+      cycle.selectedUnitId = finishedId
+      return {selected: finishedUnit.p, focus: 'soft', changed: true}
+    }
+    cycle.actedUnits.add(finishedId)
+    const remaining = openManualUnits({
+      units, player, options,
+      skippedUnits: cycle.skippedUnits,
+      actedUnits: cycle.actedUnits,
+      unitRoutes,
+    })
+    const picked = nextOpenUnit(remaining, finishedId)
+    if (picked) {
+      cycle.selectedUnitId = picked[0]
+      return {selected: picked[1].p, focus: 'soft', changed: true}
+    }
+    cycle.selectedUnitId = null
+    return {selected: null, focus: false, changed: true}
+  }
+
+  // Case 3: Subsequent re-renders must NOT overwrite the player's current selection.
+  if (selected !== null) {
+    const entry = Object.entries(units).find(([, u]) => u.p === selected && u.c === player)
+    cycle.selectedUnitId = entry ? entry[0] : null
+  } else {
+    cycle.selectedUnitId = null
+  }
+  return {selected, focus: false, changed: false}
+}
+
+export function primaryTurnButtonState({human, atLiveTurn, busy, auto, openCount}) {
+  if (atLiveTurn && openCount > 0) {
+    return {
+      mode: 'next_unit',
+      label: `Nächste Einheit (${openCount} offen)`,
+      isTurnReady: false,
+      isUnitsPending: true,
+    }
+  }
+  if (atLiveTurn && openCount === 0) {
+    return {
+      mode: 'end_turn',
+      label: 'Zug beenden',
+      isTurnReady: !busy && !auto,
+      isUnitsPending: false,
+    }
+  }
+  return {
+    mode: 'ai_turn',
+    label: human ? 'Zug beenden' : 'KI-Zug',
+    isTurnReady: false,
+    isUnitsPending: false,
+  }
+}

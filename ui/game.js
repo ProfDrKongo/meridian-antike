@@ -1,5 +1,13 @@
-import {adjacentCells, extendPath, findPath, selectPathMove} from './unit-routes.mjs?v=routes1'
+import {adjacentCells, extendPath, findPath, hexStepByNumpad, NUMPAD_HEX_DIRECTIONS, selectPathMove} from './unit-routes.mjs?v=routes2'
 import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
+import {
+  advanceTurnUnitCycle,
+  createUnitCycleState,
+  isUnitOpenForManualControl,
+  nextOpenUnit,
+  openManualUnits,
+  primaryTurnButtonState,
+} from './unit-cycle.mjs?v=cycle1'
 
 import {createWorld} from './world.js?v=economy6'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
@@ -64,9 +72,8 @@ let diplomacyTrackingGame = null, seenDiplomacyEvents = new Set()
 let diplomacyChats = new Map(), diplomacySuggestions = new Map()
 let activeDiplomacyCiv = null, activeDiplomacyEvent = null
 let closingDiplomacyEventId = null, diplomacyChatBusy = false, diplomacyEventScheduled = false
-let skippedUnits = new Set(), autoSelectTurnKey = null
-let selectedUnitId = null, pendingAutoAdvanceFrom = null
-let pendingAutoSelect = false, pendingSoftFocus = false
+const unitCycle = createUnitCycleState()
+let pendingSoftFocus = false
 const ROUTE_STORAGE_KEY = 'antike.unit-routes'
 const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
 const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
@@ -95,117 +102,89 @@ function hasActiveUnitRoute(unitId) {
 }
 
 function isFreeManualUnit(unitId, unit = state?.v?.units?.[unitId]) {
-  if (!state || !atLiveTurn() || !unit) return false
-  if (unit.c !== state.player) return false
-  if (unit.used) return false
-  if (unit.fortified === true) return false
-  if (skippedUnits.has(unitId)) return false
-  if (hasActiveUnitRoute(unitId)) return false
-  return options().some(action =>
-    action.unit === unitId && action.type !== 'UNFORTIFY'
-  )
+  if (!state || !atLiveTurn()) return false
+  return isUnitOpenForManualControl({
+    unitId,
+    unit,
+    player: state.player,
+    options: options(),
+    skippedUnits: unitCycle.skippedUnits,
+    actedUnits: unitCycle.actedUnits,
+    unitRoutes,
+  })
 }
 
 function freeManualUnits() {
   if (!state || !atLiveTurn()) return []
-  return Object.entries(state.v.units || {})
-    .filter(([unitId, unit]) => isFreeManualUnit(unitId, unit))
-    .sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true}))
-}
-
-function pickNextFreeManualUnit(afterUnitId = null) {
-  const free = freeManualUnits()
-  if (!free.length) return null
-  if (!afterUnitId) return free[0]
-  const next = free.find(([id]) => id.localeCompare(afterUnitId, undefined, {numeric: true}) > 0)
-  return next || free[0]
+  return openManualUnits({
+    units: state.v.units || {},
+    player: state.player,
+    options: options(),
+    skippedUnits: unitCycle.skippedUnits,
+    actedUnits: unitCycle.actedUnits,
+    unitRoutes,
+  })
 }
 
 function selectUnitById(unitId, softFocus = true) {
   const unit = state?.v?.units?.[unitId]
   if (!unit) return false
   selected = unit.p
-  selectedUnitId = unitId
+  unitCycle.selectedUnitId = unitId
   if (softFocus) pendingSoftFocus = true
   return true
 }
 
+function focusNextOpenUnit() {
+  if (!state || !atLiveTurn() || busy) return false
+  const open = freeManualUnits()
+  if (!open.length) return false
+  const picked = nextOpenUnit(open, unitCycle.selectedUnitId)
+  if (!picked) return false
+  selectUnitById(picked[0], true)
+  render()
+  return true
+}
+
+function handlePrimaryTurnAction() {
+  if (!state || busy || auto) return
+  if (atLiveTurn() && freeManualUnits().length > 0) {
+    focusNextOpenUnit()
+    return
+  }
+  step()
+}
+
 function skipUnit(unitId) {
   if (!unitId || !state?.v?.units?.[unitId]) return
-  skippedUnits.add(unitId)
-  pendingAutoAdvanceFrom = unitId
+  unitCycle.skippedUnits.add(unitId)
+  unitCycle.pendingAutoAdvanceFrom = unitId
   write('msg', unitId + ' für diese Runde übersprungen.')
   render()
 }
 
 function syncAutoUnitSelection() {
   if (!state) return
-  const turnKey = [state.game, state.round, state.active, head].join(':')
-  const turnChanged = autoSelectTurnKey !== turnKey
-  if (turnChanged) {
-    autoSelectTurnKey = turnKey
-    skippedUnits.clear()
-    selectedUnitId = null
-    pendingAutoAdvanceFrom = null
-    pendingAutoSelect = atLiveTurn()
-  }
-
-  if (!atLiveTurn() || busy) return
-
-  // If a modal is open, keep auto-selection/advance pending until it closes.
-  if (hasOpenModal()) {
-    if (pendingAutoAdvanceFrom) pendingAutoSelect = true
-    return
-  }
-
-  // Case 1: New turn / deferred auto-selection after closing a modal.
-  if (pendingAutoSelect) {
-    pendingAutoSelect = false
-    const afterId = pendingAutoAdvanceFrom
-    pendingAutoAdvanceFrom = null
-    const next = pickNextFreeManualUnit(afterId)
-    if (next) {
-      selectUnitById(next[0], true)
-    } else {
-      selected = null
-      selectedUnitId = null
-    }
-    return
-  }
-
-  // Case 2: Auto-Advance after a unit action, skip, fortify, or route assignment.
-  if (pendingAutoAdvanceFrom) {
-    const finishedId = pendingAutoAdvanceFrom
-    pendingAutoAdvanceFrom = null
-    if (isFreeManualUnit(finishedId)) {
-      // e.g. Bauarbeiter still has its complementary Workshop action this turn
-      selectUnitById(finishedId, true)
-      return
-    }
-    const next = pickNextFreeManualUnit(finishedId)
-    if (next) {
-      selectUnitById(next[0], true)
-    } else {
-      selected = null
-      selectedUnitId = null
-    }
-    return
-  }
-
-  // Keep selectedUnitId synchronized with the currently selected cell.
-  if (selected !== null) {
-    const unitEntry = Object.entries(state.v.units || {}).find(([, u]) =>
-      u.p === selected && u.c === state.player
-    )
-    selectedUnitId = unitEntry ? unitEntry[0] : null
-  } else {
-    selectedUnitId = null
-  }
+  const outcome = advanceTurnUnitCycle(unitCycle, {
+    game: state.game,
+    round: state.round,
+    active: state.active,
+    player: state.player,
+    atLiveTurn: atLiveTurn(),
+    busy,
+    modalOpen: hasOpenModal(),
+    units: state.v.units || {},
+    options: options(),
+    unitRoutes,
+    selected,
+  })
+  selected = outcome.selected
+  if (outcome.focus) pendingSoftFocus = true
 }
 
 function flushPendingAutoSelection() {
   if (!state || !atLiveTurn() || busy || hasOpenModal()) return
-  if (!pendingAutoSelect && !pendingAutoAdvanceFrom) return
+  if (!unitCycle.pendingAutoSelect && !unitCycle.pendingAutoAdvanceFrom) return
   render()
 }
 
@@ -374,7 +353,7 @@ function setUnitRoute(unitId, path, invalid = false) {
   }
   unitRoutes[unitId] = {path: route, target: destination, lastPosition: unit.p, paused: false}
   routeBatchBlocked = false
-  pendingAutoAdvanceFrom = unitId
+  unitCycle.pendingAutoAdvanceFrom = unitId
   selected = unit.p
   saveUnitRoutes()
   write('msg', 'Route nach Feld ' + destination + ' geplant.')
@@ -609,10 +588,18 @@ function controls() {
   $('undo').hidden = !human()
   $('auto').hidden = state.mode !== 'arena'
   if ($('autoki-wrap')) $('autoki-wrap').hidden = state.mode !== 'human'
-  const allManualDone = atLiveTurn() && !busy && !auto && freeManualUnits().length === 0
-  $('go').classList.toggle('is-turn-ready', allManualDone)
+  const openCount = freeManualUnits().length
+  const goState = primaryTurnButtonState({
+    human: human(),
+    atLiveTurn: atLiveTurn(),
+    busy,
+    auto,
+    openCount,
+  })
+  $('go').classList.toggle('is-turn-ready', goState.isTurnReady)
+  $('go').classList.toggle('is-units-pending', goState.isUnitsPending)
   write('auto', auto ? 'Pause' : 'Automatik')
-  write('go', human() ? 'Zug beenden' : 'KI-Zug')
+  write('go', goState.label)
 }
 
 async function newGame(mode) {
@@ -683,7 +670,7 @@ function actionButton(parent, action, label) {
   button.dataset.action = ''
   button.dataset.conflict = String(!!action.other && plan.some(item => item.other === action.other))
   button.onclick = () => {
-    if (action.unit) pendingAutoAdvanceFrom = action.unit
+    if (action.unit) unitCycle.pendingAutoAdvanceFrom = action.unit
     preview([...plan, action])
   }
   return button
@@ -691,6 +678,10 @@ function actionButton(parent, action, label) {
 
 function undoLastAction() {
   const action = plan[plan.length - 1]
+  if (action?.unit) {
+    unitCycle.actedUnits.delete(action.unit)
+    unitCycle.skippedUnits.delete(action.unit)
+  }
   if (action?.type === 'MOVE' && unitRoutes[action.unit]) {
     unitRoutes[action.unit].paused = true
     unitRoutes[action.unit].pauseReason = 'undo'
@@ -1157,8 +1148,12 @@ function showMap(focus = false) {
       }
     })
   ]
+  const activePulseUnit = (selected !== null && atLiveTurn())
+    ? Object.entries(v.units || {}).find(([uid, u]) => u.p === selected && isFreeManualUnit(uid, u))
+    : null
+  const activePulseCell = activePulseUnit ? activePulseUnit[1].p : null
   drawWorld($('map'), {
-    grid, tiles, exploredTiles, pieces, selected, colors, game: state.game, focus,
+    grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
     resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
@@ -1171,8 +1166,8 @@ function showMap(focus = false) {
     onSelect(index, activate = false, forceSelect = false) {
       const direct = directTargets.get(index)
       if (activate && direct && !busy && plan.length < 8) {
-        pendingAutoAdvanceFrom = direct.action.unit
-        selected = direct.action.type === 'MOVE' && v.units[direct.action.unit].k === 'Bauarbeiter' ? index : null
+        unitCycle.pendingAutoAdvanceFrom = direct.action.unit
+        selected = direct.action.type === 'MOVE' && (v.units[direct.action.unit].k === 'Bauarbeiter' || v.units[direct.action.unit].k === 'Han-Pionier') ? index : null
         preview([...plan, direct.action])
         return
       }
@@ -1188,7 +1183,7 @@ function showMap(focus = false) {
       const chosen = selected !== null
         ? Object.entries(v.units || {}).find(([, u]) => u.p === selected && u.c === state.player)
         : null
-      selectedUnitId = chosen ? chosen[0] : null
+      unitCycle.selectedUnitId = chosen ? chosen[0] : null
       showMap()
       showOrders()
       controls()
@@ -1198,7 +1193,7 @@ function showMap(focus = false) {
   info.replaceChildren()
   if (selected === null) {
     add(info, 'p', canCommand
-      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Leertaste wählt, F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, Enter Zug beenden.'
+      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, Enter Zug/Nächste Einheit.'
       : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
@@ -1225,7 +1220,9 @@ function showMap(focus = false) {
     const sprite = window.MeridianScreens?.unitSprite(piece.k, piece.c)
     if (sprite) {
       const token = add(info, 'div', undefined, 'unit-token')
+      const pieceUnitId = piece.id?.startsWith('units:') ? piece.id.slice('units:'.length) : null
       token.classList.toggle('is-selected', piece.c === viewer())
+      token.classList.toggle('is-active-pulse', Boolean(pieceUnitId && isFreeManualUnit(pieceUnitId)))
       token.classList.toggle('is-used', Boolean(piece.used))
       token.classList.toggle('is-fortified', Boolean(piece.fortified))
       token.setAttribute('aria-label', unitDescription)
@@ -2314,7 +2311,7 @@ $('menu').onclick = () => window.MeridianScreens.showStart({
   difficulty: $('difficulty')?.value || 'emperor',
   canContinue: !!state,
 })
-$('go').onclick = step
+$('go').onclick = handlePrimaryTurnAction
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.repeat || event.isComposing) return
@@ -2326,7 +2323,8 @@ document.addEventListener('keydown', event => {
       $('game-shell').hidden || $('go').disabled) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  step()
+  if (atLiveTurn() && freeManualUnits().length > 0) focusNextOpenUnit()
+  else step()
 }, true)
 const WORKER_HOTKEYS = {
   r: 'ROAD',
@@ -2378,7 +2376,47 @@ document.addEventListener('keydown', event => {
   if (!action) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  pendingAutoAdvanceFrom = action.unit
+  unitCycle.pendingAutoAdvanceFrom = action.unit
+  preview([...plan, action])
+}, true)
+document.addEventListener('keydown', event => {
+  const code = event.code
+  const isNumpadMove = Object.prototype.hasOwnProperty.call(NUMPAD_HEX_DIRECTIONS, code)
+  const isNumpadWait = code === 'Numpad5'
+  if (!isNumpadMove && !isNumpadWait) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
+  const target = event.target
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])'
+  )) return
+  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
+      !$('start-screen').hidden || $('game-shell').hidden ||
+      busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
+
+  const unitEntry = Object.entries(state.v.units || {}).find(([uid, u]) =>
+    u.p === selected && isFreeManualUnit(uid, u)
+  )
+  if (!unitEntry) return
+  const [unitId, unit] = unitEntry
+
+  if (isNumpadWait) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    skipUnit(unitId)
+    return
+  }
+
+  const destCell = hexStepByNumpad(routeGrid(), unit.p, code)
+  if (destCell === null) return
+  const action = options().find(item =>
+    item.unit === unitId &&
+    (item.type === 'MOVE' || item.type === 'ATTACK') &&
+    resolveTargetCell(item) === destCell
+  )
+  if (!action) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  unitCycle.pendingAutoAdvanceFrom = unitId
   preview([...plan, action])
 }, true)
 $('undo').onclick = undoLastAction

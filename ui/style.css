@@ -173,6 +173,22 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
 #go:hover:not(:disabled) {
   background: linear-gradient(180deg, #f8e0ab 0%, #d5ab5a 100%);
 }
+@keyframes active-unit-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px #ffe27a80, 0 0 10px #f0cb7544 }
+  50% { box-shadow: 0 0 0 2px #ffefaaee, 0 0 18px #ffe27a99 }
+}
+.unit-token.is-active-pulse {
+  border-color: #ffe27a;
+  animation: active-unit-pulse 1.25s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit-token.is-active-pulse { animation: none; box-shadow: 0 0 0 2px #ffe27acc }
+}
+#go.is-units-pending:not(:disabled) {
+  border-color: #7ca8c9;
+  background: linear-gradient(180deg, #273847, #1c2833);
+  color: #e2f1ff;
+}
 #go.is-turn-ready:not(:disabled) {
   box-shadow: 0 0 0 2px #f7dfa8d9, 0 0 18px #f4c868a6, inset 0 1px 0 #fff8df88;
   animation: go-pulse 1.8s ease-in-out infinite;

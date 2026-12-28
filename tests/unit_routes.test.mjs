@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {adjacentCells, extendPath, findPath, selectPathMove} from '../ui/unit-routes.mjs'
+import {adjacentCells, extendPath, findPath, hexStepByNumpad, selectPathMove} from '../ui/unit-routes.mjs'
 
 test('odd-r neighbors match the engine offsets and stay within map edges', () => {
   const grid = {width: 17, height: 13, layout: 'odd-r'}
@@ -33,4 +33,25 @@ test('route move picks the furthest legal waypoint and routes around a blocked n
     cell === 14 ? [14, 12, 13] : null
   )
   assert.deepEqual(detour, {action: blockedStep, path: [10, 14, 12, 13], distance: 3})
+})
+
+test('numpad hex movement maps all 6 pointy-top odd-r neighbors accurately and ignores 8/2', () => {
+  const grid = {width: 17, height: 13, layout: 'odd-r'}
+  // Even row (row 2, col 3 = 37)
+  const even = 2 * 17 + 3
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad7'), 19) // NW
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad9'), 20) // NE
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad4'), 36) // W
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad6'), 38) // E
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad1'), 53) // SW
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad3'), 54) // SE
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad8'), null)
+  assert.equal(hexStepByNumpad(grid, even, 'Numpad2'), null)
+
+  // Odd row (row 1, col 3 = 20)
+  const odd = 1 * 17 + 3
+  const oddResults = ['Numpad7', 'Numpad9', 'Numpad4', 'Numpad6', 'Numpad1', 'Numpad3']
+    .map(code => hexStepByNumpad(grid, odd, code))
+    .sort((a, b) => a - b)
+  assert.deepEqual(oddResults, adjacentCells(grid, odd))
 })

@@ -5,7 +5,7 @@ import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js'
 import {terrain} from './world-terrain.js?v=flight'
-import {models} from './world-models.js?v=6'
+import {models} from './world-models.js?v=high7'
 import {nature} from './world-nature.js?v=flight'
 import {loadGrove} from './world-grove.js?v=flight'
 
@@ -93,6 +93,8 @@ export function createWorld(host, fallback, forceCPU=false) {
   const daylight=preference('light','Tageszeit',{day:'Tag',dawn:'Morgengrauen',dusk:'Abendrot',night:'Nacht',auto:'Wechselnd'})
   const season=preference('season','Jahreszeit',{summer:'Sommer',autumn:'Herbst',winter:'Winter',spring:'Frühling',auto:'Wechselnd'})
   const weather=preference('weather','Wetter',{clear:'Klar',rain:'Regen',snow:'Schnee',auto:'Wechselnd'})
+  const detail=preference('detail','Effekte',{auto:'Automatisch',low:'Sparsam',full:'Voll'})
+  const spare=()=>detail.value==='low'||(detail.value==='auto'&&cpu)
   function atmosphere(t){
     const r=Math.max(0,(data.round||1)-1)
     const period=season.value==='auto'?['summer','autumn','winter','spring'][Math.floor(r/6)%4]:season.value
@@ -239,7 +241,22 @@ export function createWorld(host, fallback, forceCPU=false) {
     if(width>1) line('#091419ab',width+2)
     line(color,width)
   }
-  function overlayMap(){
+  function tintTerritory(c){
+    // Use current visible ownership. Never project claims onto remembered land.
+    const color=data.colors[c.owner]
+    if(!color || !c.kind || c.explored) return
+    ctx.save()
+    ctx.beginPath()
+    for(const [a,b] of square?squareOffsets:offsets){
+      ctx.lineTo(...point(c.x+.96*a,c.z+.96*b,.035))
+    }
+    ctx.closePath()
+    ctx.fillStyle=color
+    ctx.globalAlpha=.32
+    ctx.fill()
+    ctx.restore()
+  }
+  function overlayMap(t = 0){
     ctx.clearRect(0,0,w,h)
     if(flight) return
     ctx.lineCap=ctx.lineJoin='round'
@@ -273,13 +290,14 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.restore()
     }
     for(const c of cells){
+      if(showCulture) tintTerritory(c)
       if(grid) outline(c,'#f8eaca55',.8)
-      if(data.colors[c.owner]) outline(c,data.colors[c.owner],1.7,.96,c.owner)
+      if(data.colors[c.owner]) outline(c,data.colors[c.owner],showCulture?3:1.7,.96,c.owner)
     }
     for(const t of data.targets){
       outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',found:'#ffcf52'}[t.kind],2.7,.84)
     }
-    if(showResources && data.resources){
+    if(showResources && !showCulture && data.resources){
       ctx.save()
       const r=clamp(scale*.34,8,15)
       ctx.textAlign='center'
@@ -302,7 +320,27 @@ export function createWorld(host, fallback, forceCPU=false) {
       }
       ctx.restore()
     }
-    if(cells[data.selected]) outline(cells[data.selected],'#ffda67',3)
+    const pulseCell = data.activePulseCell != null ? cells[data.activePulseCell] : null
+    if(cells[data.selected]){
+      if(pulseCell && data.activePulseCell === data.selected){
+        const wave = reduced.matches ? 0.65 : (0.5 + 0.5 * Math.sin(t * (Math.PI * 2 / 1.25)))
+        ctx.save()
+        ctx.globalAlpha = 0.28 + 0.58 * wave
+        outline(pulseCell, '#ffe98a', 2.4 + 2.4 * wave, 1.0 + 0.04 * wave)
+        ctx.globalAlpha = 0.92
+        outline(pulseCell, '#ffda67', 2.4)
+        const [px, py] = point(pulseCell.x, pulseCell.z, .12)
+        ctx.beginPath()
+        ctx.arc(px, py, Math.max(10, scale * (0.28 + 0.09 * wave)), 0, Math.PI * 2)
+        ctx.strokeStyle = '#ffe98a'
+        ctx.lineWidth = 2.2
+        ctx.globalAlpha = 0.22 + 0.45 * wave
+        ctx.stroke()
+        ctx.restore()
+      }else{
+        outline(cells[data.selected],'#ffda67',3)
+      }
+    }
     if(cells[hover]) outline(cells[hover],'#fff9de',1.3,.93)
     ctx.textAlign='center'
     ctx.font='bold 13px Georgia'
@@ -316,12 +354,14 @@ export function createWorld(host, fallback, forceCPU=false) {
       const base=y+(city ? .56 : -.68)*scale
       let length=18
       if(city){
-        const text=(p.name || 'Stadt')+(p.pop ? ' · '+p.pop : '')
+        const town=data.culture?.towns?.[p.p]
+        const suffix=showCulture && town?' · ♜ '+town.culture+' (+'+town.rate+')':p.pop?' · '+p.pop:''
+        const text=(p.golden?'☀ ':p.festival?'✦ ':'')+(p.name || 'Stadt')+suffix
         length=ctx.measureText(text).width+16
         ctx.fillStyle='#061521ed'
         ctx.fillRect(x-length/2,base-10,length,20)
-        ctx.strokeStyle=color
-        ctx.lineWidth=1
+        ctx.strokeStyle=p.golden?'#ffcd56':color
+        ctx.lineWidth=p.golden?2:1
         ctx.strokeRect(x-length/2,base-10,length,20)
         ctx.fillStyle=color
         ctx.fillText(text,x,base+4)
@@ -345,7 +385,9 @@ export function createWorld(host, fallback, forceCPU=false) {
   function tick(now){
     loop=requestAnimationFrame(tick)
     if(!w || !h || !frame.isConnected || document.hidden) return
-    if(!dirty && ((reduced.matches && !flight) || now-last<(cpu?125:32))) return
+    const hasPulse = !flight && !reduced.matches && data?.activePulseCell != null && Boolean(cells[data.activePulseCell])
+    if(!dirty && !hasPulse && ((reduced.matches && !flight) || now-last<(cpu?125:spare()?65:32))) return
+    if(!dirty && hasPulse && now-last<(cpu?90:32)) return
     try {
       last=now
       const t=reduced.matches?0:now/1000
@@ -359,10 +401,10 @@ export function createWorld(host, fallback, forceCPU=false) {
       }
       const light=atmosphere(t)
       flora?.(t,zoom,camera,currentSeason)
-      actors?.(t,shifts,light)
+      actors?.(t,shifts,light,spare())
       travel?.(t)
       renderer.render(scene,camera)
-      if(dirty) overlayMap()
+      if(dirty || hasPulse) overlayMap(t)
       dirty=false
     } catch(e){pause();fallback(e)}
   }
@@ -375,6 +417,8 @@ export function createWorld(host, fallback, forceCPU=false) {
     hover=-1
     frame.querySelector('output').textContent=''
     resourceButton.hidden=!data.resources
+    cultureButton.hidden=!data.culture
+    if(!data.culture) cultureMode(false)
     if(fresh){stopFlight();reset();cursor=hover=-1}
     else if(turnChanged && next.selected==null) cursor=next.focusCells?.[0]??0
     const occupied=new Set(data.pieces.map(p=>p.p))
@@ -499,10 +543,19 @@ export function createWorld(host, fallback, forceCPU=false) {
   })
   let showResources=true
   const resourceButton=button('🌾','Rohstoffsymbole ein- oder ausblenden',()=>{
-    showResources=!showResources
+    if(showCulture){cultureMode(false);showResources=true}
+    else showResources=!showResources
     resourceButton.setAttribute('aria-pressed',String(showResources))
   })
   resourceButton.setAttribute('aria-pressed','true')
+  let showCulture=false
+  const cultureButton=button('♜','Kulturkarte · Grenzen, Stadtpunkte und Zuwachs',()=>cultureMode(!showCulture))
+  function cultureMode(on){
+    showCulture=on
+    cultureButton.setAttribute('aria-pressed',String(on))
+    resourceButton.setAttribute('aria-pressed',String(!on && showResources))
+  }
+  cultureMode(false)
   button('↶','Nach links drehen',()=>angle-=Math.PI/6)
   button('↷','Nach rechts drehen',()=>angle+=Math.PI/6)
   button('−','Verkleinern',()=>magnify(.75))

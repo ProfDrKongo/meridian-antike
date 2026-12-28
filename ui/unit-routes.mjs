@@ -23,6 +23,47 @@ export function adjacentCells(grid, index) {
   return adjacent.sort((a, b) => a - b)
 }
 
+export const NUMPAD_HEX_DIRECTIONS = Object.freeze({
+  Numpad9: 'NE',
+  Numpad6: 'E',
+  Numpad3: 'SE',
+  Numpad1: 'SW',
+  Numpad4: 'W',
+  Numpad7: 'NW',
+})
+
+/**
+ * Resolve the single neighbor cell for a pointy-top hex (odd-r) or square grid
+ * from a KeyboardEvent.code (Numpad 7/9/4/6/1/3). Numpad8 & Numpad2 return null.
+ */
+export function hexStepByNumpad(grid, index, code) {
+  const dir = NUMPAD_HEX_DIRECTIONS[code]
+  if (!dir || !grid || !Number.isInteger(index)) return null
+  const {width, height, layout} = grid
+  const row = Math.floor(index / width)
+  const col = index % width
+  let nr = row
+  let nc = col
+  if (layout === 'odd-r') {
+    const odd = row % 2 !== 0
+    if (dir === 'E') nc = col + 1
+    else if (dir === 'W') nc = col - 1
+    else if (dir === 'NE') { nr = row - 1; nc = odd ? col + 1 : col }
+    else if (dir === 'NW') { nr = row - 1; nc = odd ? col : col - 1 }
+    else if (dir === 'SE') { nr = row + 1; nc = odd ? col + 1 : col }
+    else if (dir === 'SW') { nr = row + 1; nc = odd ? col : col - 1 }
+  } else {
+    if (dir === 'E') nc = col + 1
+    else if (dir === 'W') nc = col - 1
+    else if (dir === 'NE') { nr = row - 1; nc = col + 1 }
+    else if (dir === 'NW') { nr = row - 1; nc = col - 1 }
+    else if (dir === 'SE') { nr = row + 1; nc = col + 1 }
+    else if (dir === 'SW') { nr = row + 1; nc = col - 1 }
+  }
+  if (nr < 0 || nr >= height || nc < 0 || nc >= width) return null
+  return nr * width + nc
+}
+
 export function findPath(grid, start, goal, canEnter) {
   const size = grid.width * grid.height
   if (!Number.isInteger(start) || !Number.isInteger(goal) ||
