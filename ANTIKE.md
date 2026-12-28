@@ -45,7 +45,22 @@ Im Menschenmodus zeigt der Nebel aktuell sichtbares Gelände in voller Farbe, be
 
 ## Bauaufträge, Arbeit und Gold
 
-Gebäude, Einheiten und Weltwunder werden ausschließlich mit der Arbeit ihrer Stadt gebaut. `PRODUCE` setzt den Auftrag, ohne Gold abzuziehen; `legal()` prüft für reguläre Bauaufträge nur noch Technikvoraussetzung, freien Bauplatz und Weltwunder-Eindeutigkeit. Am Ende jedes eigenen Zuges fließt der gesamte Arbeits-Ertrag der Stadt (`income(...)[1]`: Bevölkerung, Felder, Bergwerke, Steinbrüche, Holzfällerlager und Boni) in den laufenden Auftrag, bis `build_work` erreicht ist. Größere Städte und ertragreiche Felder bauen dadurch deterministisch schneller; überschüssige Arbeit verfällt. Die Bauzeit in Runden entspricht `ceil(Restarbeitskraft / Arbeits-Ertrag je Runde)` und wird in Stadtmenü und Wirtschaftsberater angezeigt.
+Gebäude, Einheiten und Weltwunder werden ausschließlich mit der Arbeit ihrer Stadt gebaut. `PRODUCE` setzt den Auftrag, ohne Gold abzuziehen; `legal()` prüft für reguläre Bauaufträge nur noch Technikvoraussetzung, freien Bauplatz und Weltwunder-Eindeutigkeit. Am Ende jedes eigenen Zuges fließt der gesamte Arbeits-Ertrag der Stadt (`income(...)[1]`, aufgeschlüsselt in `work_breakdown(w, t)`) in den laufenden Auftrag, bis `build_work` erreicht ist. Größere Städte und ertragreiche Felder bauen dadurch deterministisch schneller; überschüssige Arbeit verfällt. Die Bauzeit in Runden entspricht `ceil(Restarbeitskraft / Arbeits-Ertrag je Runde)` und wird in Stadtmenü und Wirtschaftsberater angezeigt.
+
+`work_breakdown(w, t)` bildet den Arbeits-Zweig von `income()` exakt nach; `total` stimmt immer mit `income(w, t)[1]` überein und ist damit genau die Arbeit, die Bauaufträge vorantreibt. `economy_advisor` liefert die Aufschlüsselung je Stadt als `work_factors` (nur HTTP-Ansicht, nicht im KI-Snapshot; `economy_summary` bleibt unverändert). Stadtmenü, Städtekarten, Bau-Tooltips und Wirtschaftsberater zeigen sie direkt aus der Engine statt neu zu rechnen:
+
+| Faktor (`work_factors`) | Wirkung im Code |
+|---|---|
+| `population` | Bevölkerungszahl der Stadt (`pop`) |
+| `terrain` | Arbeitsertrag der eigenen Felder aus `YIELDS` (z. B. Hügel 2, Forst 3) |
+| `improvements` | Modernisierungen auf eigenen Feldern: Bauernhof +1, Bergwerk +1, Steinbruch +1, Holzfällerlager +2, Weide +1, Rohstoffbetrieb +1 (`tile_yields`, `resources.EXTRA`) |
+| `buildings` | Nilometer +2 mit Aue/Fluss im Stadtgebiet, Lehrhaus +1 mit Hügel/Gebirge |
+| `wonders` | Große Pyramiden +1 Arbeit je eigener Stadt |
+| `supply` | Projektbezogener Rohstoffbonus (`resources.bonus`): +1, wenn ein erschlossener Rohstoff zum aktuellen Auftrag passt (Eisen → Wache/Unsterbliche/Makkabäer, Kupfer → Schleuderer/Armbrustschütze/Wache, Zinn → Streitwagen/Katapult/Wache, Stein → Stadtmauer/Aquädukt/Lehrhaus, Holz → Katapult/Schütze/Kornspeicher, Pferde → Reiter/Streitwagen/Königsbote); Ägypten zusätzlich Stein + Weltwunder, China +1 mit Rohstoffbetrieb |
+| `happiness_mult` | Glücksfaktor auf die Summe (`0,5` / `0,75` / `1` / `1,25`), abgeschnitten |
+| `policy` | Kriegswirtschaft +1 je Stadt, nach dem Glücksfaktor addiert |
+
+Straßen, Handelsrouten und Märkte wirken nur auf Gold, nicht auf Arbeit. Die Faktoren sind deterministisch, JSON-serialisierbar und verändern weder Zugfolge noch `audit.verify()`.
 
 Gold bezahlt weiterhin den laufenden Unterhalt (Gebäude, Einheiten, Übersee, Diplomatie), Handel und Tribute. Optional lässt sich das aktuelle Bauprojekt mit `RUSH_BUY` gegen Gold sofort abschließen; der Preis ist `rush_gold(Restarbeit) = (Restarbeit + 1) // 2`, also 1 Gold je angefangene 2 Restarbeit. Gewinnt ein anderes Reich ein Weltwunder, verfällt die investierte Arbeit des Rivalen ohne Gold-Erstattung. Die Gold-Spalte in `rules/antike.py` bleibt als Balance-Richtwert der Reichsprofile erhalten und wird beim Bau nicht mehr berechnet.
 

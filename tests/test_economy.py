@@ -11,7 +11,7 @@ from audit import verify
 from ai.state import StateSerializer
 from engine.game import (
     ActionValidator, borders, economy_advisor, economy_summary, finish, income,
-    legal, new_hex,
+    legal, new_hex, tile_work_parts, tile_yields, work_breakdown,
 )
 from rules.catalog import END
 
@@ -76,6 +76,7 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(row["project"], "Kornspeicher")
         self.assertEqual(row["rush_cost"], (row["work_remaining"] + 1) // 2)
         self.assertEqual(row["work_per_turn"], income(world, town)[1])
+        self.assertEqual(row["work_factors"]["total"], row["work_per_turn"])
         self.assertEqual(
             row["rounds_remaining"],
             (row["work_remaining"] + row["work_per_turn"] - 1) // row["work_per_turn"],
@@ -112,7 +113,7 @@ class EconomyTests(unittest.TestCase):
         for rule in (
             ".treasury-button.is-positive", ".treasury-button.is-neutral",
             ".treasury-button.is-negative", ".treasury-tip", ".finance-ledger",
-            ".finance-table",
+            ".finance-table", ".city-work-factors",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, css)
@@ -125,6 +126,9 @@ class EconomyTests(unittest.TestCase):
         for needle in (
             "cityWorkPerTurn(", "roundsText(", "Arbeit · ' + roundsText(rounds)",
             "'Beschleunigen · '", "RUSH_BUY", "kein Gold", "Arbeit/Runde",
+            "work_factors", "workFactors(", "workBreakdownText(", "workBreakdownTitle(",
+            "city-work-factors", "Geländeerträge", "Modernisierungen", "Rohstoffbonus",
+            "Kriegswirtschaft: +", "Glück ×",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, js)
@@ -175,6 +179,104 @@ class EconomyTests(unittest.TestCase):
         mined["improvements"][tile] = {"kind": "MINE", "built_round": 1}
         self.assertEqual(income(mined, mined["cities"][city_id])[1], base_work + 1)
         self.assertEqual(work_after_one_round(mined), work_after_one_round(world) + 1)
+
+    def test_work_breakdown_reconciles_with_income_and_stays_view_only(self):
+        for seed in (19, 23, 31):
+            world = new_hex(seed)
+            for town in world["cities"].values():
+                factors = work_breakdown(world, town)
+                self.assertEqual(factors["total"], income(world, town)[1])
+                self.assertEqual(
+                    factors["subtotal"],
+                    factors["population"] + factors["terrain"] + factors["improvements"]
+                    + factors["buildings"] + factors["wonders"] + factors["supply"],
+                )
+                self.assertEqual(
+                    factors["scaled"], int(factors["subtotal"] * factors["happiness_mult"])
+                )
+                self.assertEqual(factors["total"], factors["scaled"] + factors["policy"])
+                for p, (center, _) in borders(world).items():
+                    if center == town["p"]:
+                        terrain_part, improvement_part = tile_work_parts(world, p)
+                        self.assertEqual(
+                            terrain_part + improvement_part, tile_yields(world, p)[1]
+                        )
+        world = new_hex(19)
+        for realm in "ABCD":
+            for row in economy_advisor(world, realm)["cities"]:
+                self.assertEqual(row["work_factors"]["total"], row["work_per_turn"])
+        advisor = economy_advisor(world, "A")
+        self.assertEqual(json.loads(json.dumps(advisor)), advisor)
+        snapshot = json.dumps(StateSerializer.snapshot(world, "A"))
+        self.assertNotIn("work_factors", snapshot)
+        self.assertNotIn("workBreakdown", snapshot)
+
+    def test_work_breakdown_names_each_acceleration_factor(self):
+        world = new_hex(19)
+        city_id, town = next(
+            (key, city) for key, city in world["cities"].items() if city["c"] == "A"
+        )
+        town["pop"] = 4
+        base = work_breakdown(world, town)
+        self.assertEqual(base["population"], 4)
+        self.assertEqual(base["buildings"], 0)
+        self.assertEqual(base["wonders"], 0)
+        self.assertEqual(base["policy"], 0)
+        self.assertEqual(base["total"], income(world, town)[1])
+
+        tiles = sorted(
+            p for p, (center, _) in borders(world).items() if center == town["p"]
+        )
+        self.assertGreaterEqual(len(tiles), 3)
+
+        # Bergwerk, Steinbruch und Holzfällerlager erscheinen als Modernisierung.
+        improved = deepcopy(world)
+        improved["tiles"][tiles[2]] = "Forst"
+        improved["improvements"][tiles[0]] = {"kind": "MINE", "built_round": 1}
+        improved["improvements"][tiles[1]] = {"kind": "QUARRY", "built_round": 1}
+        improved["improvements"][tiles[2]] = {"kind": "LUMBER_CAMP", "built_round": 1}
+        factors = work_breakdown(improved, improved["cities"][city_id])
+        self.assertEqual(factors["improvements"] - base["improvements"], 1 + 1 + 2)
+        self.assertEqual(factors["total"], income(improved, improved["cities"][city_id])[1])
+
+        # Nilometer bringt +2 Arbeit mit Aue/Fluss im Stadtgebiet.
+        floodplain = deepcopy(world)
+        floodplain["tiles"][tiles[0]] = "Aue"
+        floodplain["cities"][city_id]["buildings"] = ["Nilometer"]
+        factors = work_breakdown(floodplain, floodplain["cities"][city_id])
+        self.assertEqual(factors["buildings"], 2)
+        self.assertEqual(factors["total"], income(floodplain, floodplain["cities"][city_id])[1])
+
+        # Große Pyramiden bringen +1 Arbeit je eigener Stadt.
+        pyramid = deepcopy(world)
+        pyramid["wonders_built"]["Große Pyramiden"] = dict(civ="A", city=city_id, round=1)
+        factors = work_breakdown(pyramid, pyramid["cities"][city_id])
+        self.assertEqual(factors["wonders"], 1)
+        self.assertEqual(factors["total"], income(pyramid, pyramid["cities"][city_id])[1])
+
+        # Projektbezogener Rohstoffbonus: Eisen aus einem Bergwerk für eine Wache.
+        supply = deepcopy(world)
+        supply["resources"][str(tiles[0])] = "Eisen"
+        supply["improvements"][tiles[0]] = {"kind": "MINE", "built_round": 1}
+        supply["cities"][city_id]["build"] = "Wache"
+        factors = work_breakdown(supply, supply["cities"][city_id])
+        self.assertEqual(factors["supply"], 1)
+        self.assertEqual(factors["total"], income(supply, supply["cities"][city_id])[1])
+
+        # Glück skaliert die Summe, Kriegswirtschaft kommt danach dazu.
+        unhappy = deepcopy(world)
+        unhappy["rules"]["happiness_offset"] = -4
+        unhappy["civ_rules"] = {}
+        factors = work_breakdown(unhappy, unhappy["cities"][city_id])
+        self.assertEqual(factors["happiness_mult"], 0.5)
+        self.assertEqual(factors["scaled"], int(factors["subtotal"] * 0.5))
+        self.assertEqual(factors["total"], income(unhappy, unhappy["cities"][city_id])[1])
+
+        policy = deepcopy(world)
+        policy["civs"]["A"]["economy_policy"] = "WAR_ECONOMY"
+        factors = work_breakdown(policy, policy["cities"][city_id])
+        self.assertEqual(factors["policy"], 1)
+        self.assertEqual(factors["total"], base["total"] + 1)
 
     def test_overseas_supply_and_two_turn_deficit_cascade(self):
         world = new_hex(23)

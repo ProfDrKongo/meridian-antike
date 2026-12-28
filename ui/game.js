@@ -845,6 +845,42 @@ function roundsText(rounds) {
   return rounds + (rounds === 1 ? ' Runde' : ' Runden')
 }
 
+const workFactorParts = [
+  ['population', 'Bevölkerung'],
+  ['terrain', 'Geländeerträge'],
+  ['improvements', 'Modernisierungen'],
+  ['buildings', 'Gebäude'],
+  ['wonders', 'Weltwunder'],
+  ['supply', 'Rohstoffbonus'],
+]
+
+function workFactors(cityId) {
+  const row = state.v.economyAdvisor?.cities?.find(item => item.id === cityId)
+  return row?.work_factors || null
+}
+
+function workBreakdownText(factors) {
+  if (!factors) return ''
+  const parts = workFactorParts
+    .filter(([key]) => factors[key])
+    .map(([key, label]) => label + ' ' + factors[key])
+  if (factors.policy) parts.push('Kriegswirtschaft ' + factors.policy)
+  return parts.join(' · ')
+}
+
+function workBreakdownTitle(factors) {
+  if (!factors) return ''
+  const lines = [workFactorParts
+    .map(([key, label]) => label + ' ' + (factors[key] || 0))
+    .join(' · ')]
+  if (factors.happiness_mult !== 1) {
+    lines.push('Glück ×' + factors.happiness_mult + ': ' + factors.subtotal + ' → ' + factors.scaled)
+  }
+  if (factors.policy) lines.push('Kriegswirtschaft: +' + factors.policy)
+  lines.push('Arbeit pro Runde: +' + factors.total + ' – Bauaufträge kosten nur Arbeit, kein Gold')
+  return lines.join('\n')
+}
+
 function productionText(city) {
   if (!city.build) return 'Produktion frei'
   const target = productionRequirement(city)
@@ -929,6 +965,8 @@ function renderCityProductionOptions(cityId, city) {
     (city.c === state.player ? state.v.economy : undefined)
   const techs = faction?.tech || []
   const workPerTurn = cityWorkPerTurn(city)
+  const factors = workFactors(cityId)
+  const breakdown = workBreakdownText(factors)
   const wondersBuilt = state.v.wondersBuilt || state.wondersBuilt || {}
   const unitCatalog = state.catalogs?.[city.c]?.units || {}
   const specialBuilding = state.special?.[city.c]?.building
@@ -977,7 +1015,8 @@ function renderCityProductionOptions(cityId, city) {
       const rounds = productionRounds(workCost, workPerTurn)
       const costText = workCost + ' Arbeit · ' + roundsText(rounds) +
         ' (+' + workPerTurn + ' Arbeit/Runde)'
-      row.title = entry.item + ' · ' + costText + ' · kein Gold beim Bau'
+      row.title = [entry.item + ' · ' + costText + ' · kein Gold beim Bau',
+        workBreakdownTitle(factors)].filter(Boolean).join('\n')
       add(detail, 'strong', entry.icon + ' ' + entry.item)
       add(detail, 'span', entry.kind + ' · ' + costText +
         (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
@@ -1004,7 +1043,8 @@ function renderCityProductionOptions(cityId, city) {
       if (action && !reasons.length) {
         const button = add(row, 'button', 'Bauen')
         button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
-          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold'
+          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold' +
+          (breakdown ? ' (' + breakdown + ')' : '')
         button.dataset.action = ''
         button.onclick = () => {
           const currentAction = options().find(item =>
@@ -1050,10 +1090,16 @@ function renderCityMenu(cityId) {
   add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · +' + (income[0] || 0) + '/R')
   add(foodStat, 'small', growthTurns === null ? 'Wachstum wartet auf Nahrung' :
     'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
+  const factors = workFactors(cityId)
+  const breakdown = workBreakdownText(factors)
   for (const [label, value] of [['Arbeit', income[1]], ['Gold', income[2]], ['Wissen', income[3]]]) {
     const stat = add(cityStats, 'div', undefined, 'city-menu-stat')
     add(stat, 'span', label, 'city-menu-stat-label')
     add(stat, 'strong', '+' + (value || 0) + '/R')
+    if (label === 'Arbeit' && breakdown) {
+      const hint = add(stat, 'small', breakdown, 'city-work-factors')
+      hint.title = workBreakdownTitle(factors)
+    }
   }
 
   const supply = state.v.citySupply?.[cityId]
@@ -1077,6 +1123,11 @@ function renderCityMenu(cityId) {
         productionTurns === 0 ? 'Diese Runde fertig' :
           productionTurns + (productionTurns === 1 ? ' Runde verbleibend' : ' Runden verbleibend'),
       'city-menu-production-turns')
+    if (breakdown) {
+      const hint = add(active, 'small',
+        '+' + workPerTurn + ' Arbeit/Runde: ' + breakdown, 'city-work-factors')
+      hint.title = workBreakdownTitle(factors)
+    }
     const rushAction = options().find(item => item.type === 'RUSH_BUY' && item.city === cityId)
     if (rushAction) {
       const advisorRow = state.v.economyAdvisor?.cities?.find(row => row.id === cityId)
@@ -1510,6 +1561,12 @@ function showCities() {
     addBar(card, city.food, foodTarget, 'progress-food')
     add(card, 'p', productionText(city) + (city.income ? ' (+' + city.income[1] + '/R)' : ''))
     if (city.build) addBar(card, city.work, productionRequirement(city), 'progress-work')
+    const cardFactors = workFactors(id)
+    const cardBreakdown = workBreakdownText(cardFactors)
+    if (cardBreakdown) {
+      const hint = add(card, 'small', 'Arbeit/Runde: ' + cardBreakdown, 'city-work-factors')
+      hint.title = workBreakdownTitle(cardFactors)
+    }
     add(card, 'p', 'Gebäude: ' + (city.buildings?.join(', ') || 'Keine'))
     if (city.wonders?.length) {
       add(card, 'p', 'Weltwunder: ' + city.wonders.join(', '), 'muted')
@@ -1527,7 +1584,8 @@ function showCities() {
         const button = actionButton(row, action, (name === building ? 'Bauen: ' : '') + name + ' · ' +
           workCost + ' Arbeit · ' + roundsText(rounds))
         button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
-          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold beim Start'
+          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold beim Start' +
+          (cardBreakdown ? ' (' + cardBreakdown + ')' : '')
       }
     }
   }
@@ -2092,7 +2150,7 @@ function showRules() {
   rules.replaceChildren()
   add(rules, 'p', 'Signal erforschen oder als letztes Reich übrig bleiben. Remis nach Runde 60.')
   add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
-  add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag; Bevölkerung, gute Felder, Bergwerke und Steinbrüche verkürzen die Bauzeit. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
+  add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
   add(rules, 'p', 'Maurer schaltet Bauarbeiter frei. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
@@ -2353,12 +2411,16 @@ function renderFinance() {
     add(tr, 'td', row.upkeep ? '−' + row.upkeep : '0', 'finance-num')
     add(tr, 'td', signedGold(row.balance), 'finance-num ' +
       (row.balance > 0 ? 'finance-ink-positive' : row.balance < 0 ? 'finance-ink-negative' : ''))
-    add(tr, 'td', row.project
+    const projectCell = add(tr, 'td', row.project
       ? row.project + ' · ' + row.work_remaining + ' Arbeit' +
         (row.rounds_remaining > 0
           ? ' · noch ' + row.rounds_remaining + (row.rounds_remaining === 1 ? ' Runde' : ' Runden')
           : row.work_remaining > 0 ? ' · diese Runde fertig' : '')
       : 'Kein Bauprojekt', row.project ? 'finance-project' : 'finance-project muted')
+    const rowBreakdown = workBreakdownText(row.work_factors)
+    if (rowBreakdown) {
+      projectCell.title = 'Arbeit/Runde +' + row.work_per_turn + ': ' + rowBreakdown
+    }
     const actions = add(tr, 'td', undefined, 'finance-row-actions')
     const jump = add(actions, 'button', 'Auf Karte')
     jump.type = 'button'

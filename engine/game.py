@@ -815,6 +815,16 @@ def tile_yields(w, p):
     return result
 
 
+def tile_work_parts(w, p):
+    """Split one tile's work yield into terrain and improvement parts.
+
+    The sum always equals ``tile_yields(w, p)[1]`` because the improvement
+    part is derived from that same function.
+    """
+    terrain = YIELDS[canonical_terrain(w["tiles"][p])][1]
+    return terrain, tile_yields(w, p)[1] - terrain
+
+
 def road_trade_routes(w, c):
     """Return sorted, JSON-safe active trade routes formed by unbroken ROAD chains."""
     road_tiles = {
@@ -1158,6 +1168,61 @@ def income(w,t):
     return result
 
 
+def work_breakdown(w, t):
+    """Deterministic, JSON-safe breakdown of ``income(w, t)[1]``.
+
+    Mirrors the work path of :func:`income` exactly: population, terrain
+    fields, tile improvements (farm, mine, quarry, lumber camp and the
+    resource extras added by economy_version 6), city buildings (Nilometer
+    on floodplain, Lehrhaus on highland), the Große Pyramiden wonder, the
+    project-dependent resource supply bonus, the happiness multiplier and
+    the WAR_ECONOMY policy. ``total`` therefore keeps matching the work
+    used by :func:`finish` to advance city build orders.
+    """
+    c = t["c"]
+    buildings = t.get("buildings", ())
+    work_terrain = 0
+    work_improvements = 0
+    has_floodplain = False
+    has_highland = False
+    for p, (center, _) in borders(w).items():
+        if center != t["p"]:
+            continue
+        terrain_work, improvement_work = tile_work_parts(w, p)
+        work_terrain += terrain_work
+        work_improvements += improvement_work
+        terrain = canonical_terrain(w["tiles"][p])
+        has_floodplain |= terrain in ("Aue", "Fluss")
+        has_highland |= terrain in ("Hügel", "Gebirge")
+    work_buildings = 0
+    if "Nilometer" in buildings and has_floodplain:
+        work_buildings += 2
+    if "Lehrhaus" in buildings and has_highland:
+        work_buildings += 1
+    work_wonders = 1 if has_wonder(w, c, "Große Pyramiden") else 0
+    work_supply = 0
+    if w.get("economy_version") == 6 and w.get("improvements"):
+        work_supply = resources.bonus(w, t)[1]
+    subtotal = (t["pop"] + work_terrain + work_improvements
+                + work_buildings + work_wonders + work_supply)
+    mult = _happiness_mult(w, c)
+    scaled = int(subtotal * mult)
+    policy = int(w["civs"][c].get("economy_policy", "BALANCED") == "WAR_ECONOMY")
+    return dict(
+        population=int(t["pop"]),
+        terrain=int(work_terrain),
+        improvements=int(work_improvements),
+        buildings=int(work_buildings),
+        wonders=int(work_wonders),
+        supply=int(work_supply),
+        subtotal=int(subtotal),
+        happiness_mult=mult,
+        scaled=int(scaled),
+        policy=policy,
+        total=int(scaled + policy),
+    )
+
+
 def _economy_upkeep(w, c):
     civ = w["civs"][c]
     policy = civ.get("economy_policy", "BALANCED")
@@ -1282,6 +1347,7 @@ def economy_advisor(w, c):
             gold_income=gold_income, upkeep=upkeep, balance=gold_income - upkeep,
             project=project, work_remaining=remaining,
             work_per_turn=work_per_turn,
+            work_factors=work_breakdown(w, town),
             rounds_remaining=(remaining + work_per_turn - 1) // work_per_turn
             if project and remaining > 0 and work_per_turn > 0 else 0,
             rush_cost=rush_gold(remaining) if project else 0,
