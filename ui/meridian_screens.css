@@ -71,27 +71,40 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  max-width: 100%;
   margin: 0 auto 1.1rem;
   padding: 10px 14px;
   border: 1px solid #c9a25266;
   border-radius: 10px;
   background: linear-gradient(180deg, #1b1712d9, #12100de6);
   text-align: left;
+  overflow: hidden;
 }
 
+/* Medaillon im Startmenü: feste, höhenabhängige Größe (84–112 px). Die
+   Originalbilder sind 1728×2304 px groß und dürfen nie ungebremst rendern. */
+.start-leader-card img,
 .start-leader-portrait {
-  width: 64px;
-  height: 64px;
+  display: block;
+  width: clamp(84px, 14vh, 112px);
+  height: clamp(84px, 14vh, 112px);
+  min-width: 0;
+  max-width: 100%;
+  max-height: 160px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   object-fit: cover;
+  object-position: top center;
   border: 2px solid #d9b566;
   box-shadow: 0 3px 12px #000a;
-  flex-shrink: 0;
+  background: #1b1712;
+  flex: 0 0 auto;
 }
 
 .start-leader-meta {
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
 
 .start-leader-meta strong {
@@ -186,7 +199,11 @@
 
 .envoy .portrait {
   display: block;
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
   object-fit: cover;
+  object-position: top center;
   border-radius: 50%;
 }
 

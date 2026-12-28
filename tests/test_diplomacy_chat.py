@@ -400,6 +400,23 @@ class DiplomacyChatTests(unittest.TestCase):
         self.assertIn('id="start-leader-portrait"', index_html)
         self.assertIn('id="player-portrait"', index_html)
 
+    def test_leader_portraits_are_size_bounded(self):
+        ui = Path(__file__).resolve().parent.parent / "ui"
+        screens = (ui / "meridian_screens.css").read_text(encoding="utf-8")
+        style = (ui / "style.css").read_text(encoding="utf-8")
+        index_html = (ui / "index.html").read_text(encoding="utf-8")
+
+        start_rule = screens.split(".start-leader-card img,")[1].split("}")[0]
+        self.assertIn("width: clamp(", start_rule)
+        self.assertIn("height: clamp(", start_rule)
+        self.assertIn("max-height: 160px", start_rule)
+        self.assertIn("object-fit: cover", start_rule)
+        self.assertIn("object-position: top center", start_rule)
+        for attr in ('width="112" height="112"', 'width="52" height="52"', 'width="96" height="96"'):
+            self.assertIn(attr, index_html)
+        self.assertIn(".portrait.leader-portrait", style)
+        self.assertIn(".diplomacy-modal-header .portrait { width: 96px; height: 96px", style)
+
     def test_chat_system_prompt_names_both_leaders(self):
         world = contacted_world()
         captured = {}

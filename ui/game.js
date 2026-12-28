@@ -2025,6 +2025,8 @@ function showDiplomacy() {
     const portrait = add(open, 'img', undefined, 'portrait')
     portrait.src = leaderPortraits[realm]
     portrait.alt = 'Porträt · ' + rulerLabel(realm)
+    portrait.width = 60
+    portrait.height = 60
     portrait.loading = 'lazy'
     portrait.decoding = 'async'
     const body = add(open, 'span', undefined, 'envoy-details')

@@ -69,6 +69,27 @@ button:hover:not(:disabled),#go:hover:enabled {filter:brightness(1.18);border-co
   .start-setup :is(input,select){min-width:0;font-size:.9rem}
 }
 @media(max-height:560px){.start-screen{padding-block:20px}.start-bg,.start-vignette{position:fixed}.sun{display:none}}
+/* Startmenü: kompakter Rhythmus und Scrollbremse, damit Porträt, Seed, Volk,
+   Schwierigkeit und Startknöpfe bei 100 % Zoom in den Viewport passen. */
+.start-panel {max-height:calc(100dvh - 8vh);overflow-y:auto;overscroll-behavior:contain}
+@media(max-height:800px){
+  .start-subtitle{margin-block:4px clamp(14px,3vh,34px)}
+  .start-leader-card{margin-bottom:.7rem;padding:8px 12px}
+  .start-setup{gap:8px;margin-bottom:.7rem}
+  .start-setup :is(input,select){min-height:42px}
+  .start-actions button,#continue-game{min-height:46px}
+  .start-difficulty-hint{margin-top:4px;font-size:.74rem}
+}
+@media(max-height:650px){
+  .sun{display:none}
+  .start-title{font-size:min(5.2vh,56px)}
+  .start-screen{padding-block:16px}
+  .start-subtitle{margin-bottom:14px}
+}
+@media(max-width:700px){
+  .start-screen{padding-block:clamp(110px,20vh,260px) 5vh}
+  .start-panel{max-height:calc(100dvh - 25vh)}
+}
 .world-frame,.world-loading {
   position:absolute; inset:0; margin:0;
   background:radial-gradient(ellipse,#227c93,#0a475e 70%,#072c42);
