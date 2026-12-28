@@ -78,8 +78,10 @@ def disease_prompt(w):
             "die Leiste um 35 und schützt 4 Züge; MEASURE nothilfe (braucht Bauauftrag, ein "
             "Bauzug entfällt) und ACCEPT_HELP verkürzen die Krise um einen Zug; MEASURE wache "
             "fasst einen enttarnten Spion (Bauzug entfällt); MEASURE weide pausiert die Weide. "
-            "HELP bietet Nachbarschaftshilfe an (3 Gold bei Annahme). SPY ist im Krieg ab "
-            "Runde 15 erlaubt, kostet 8 Gold, setzt die Pest auf mindestens 60 und sperrt den "
+            "HELP bietet Nachbarschaftshilfe an (3 Gold bei Annahme; Persien mit Satrapenpalast 1 Gold). "
+            "Reichsvarianten (alle 8 Runden): Ägypten Nilometer-Nothilfe (4 Nahrung, kein Bauzug), "
+            "China Akademie-Vorsorge (2 Gold, −1 Wissen), Israel Lehrhaus-Nothilfe (1 Gold, kein Bauzug). "
+            "SPY ist im Krieg ab Runde 15 erlaubt, kostet 8 Gold, setzt die Pest auf mindestens 60 und sperrt den "
             "Handel 5 Runden. Nur Optionen aus options wählen. ")
 
 
@@ -99,6 +101,7 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
     und für fremde Ziele ausschließlich die bereits legalen Optionen ohne
     Zugriff auf verborgene Spionage- oder Krankheitsdaten fremder Städte.
     """
+    from engine import disease
     from rules import disease as rules
 
     kind = action["type"]
@@ -117,20 +120,27 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
         if name == rules.WACHE:
             return (1, action["city"])
         if name == rules.NOTHILFE:
+            if view["remaining"] < 2:
+                return None
+            # Aktive Reichsvariante (Nilometer / Lehrhaus) verbraucht keinen Bauzug.
+            if disease.nothilfe_variant(w, t):
+                return (2, action["city"])
             # Ein Bauzug, der den Auftrag in diesem Zug fertigstellt, bleibt frei.
             build = t.get("build")
-            if view["remaining"] < 2 or not build:
+            if not build:
                 return None
             done = t.get("work", 0) + income(w, t)[1] >= build_cost(w, t["c"], build)
             return None if done else (2, action["city"])
         if name == rules.VORSORGE:
             if action["bar"] != view["focus"]:
                 return None
+            cost = disease.vorsorge_cost(w, t)
             if view["phase"] == "warning":
                 # Laufendes Unterhaltsdefizit nicht mit dem letzten Gold verschärfen.
-                return (3, action["city"]) if gold - rules.VORSORGE_COST >= deficit else None
+                return (3, action["city"]) if gold - cost >= deficit else None
             if view["phase"] == "signs":
-                reserve = max(TREASURY_RESERVE, rules.VORSORGE_COST + 2 * deficit)
+                discount = rules.VORSORGE_COST - cost
+                reserve = max(TREASURY_RESERVE - discount, cost + 2 * deficit)
                 return (4, action["city"]) if gold >= reserve else None
             return None
         if name == rules.WEIDE:
@@ -155,7 +165,9 @@ def _disease_rank(w, c, action, *, deficit=None, own_views=None):
         )
         if relation < 0:
             return None
-        help_reserve = max(TREASURY_RESERVE, rules.HELP_COST + 2 * deficit)
+        cost = disease.help_cost(w, w["cities"][action["city"]])
+        discount = rules.HELP_COST - cost
+        help_reserve = max(TREASURY_RESERVE - discount, cost + 2 * deficit)
         return None if gold < help_reserve or sick else (8, action["city"], action["target"])
     return None
 

@@ -277,6 +277,15 @@ export function showHighCity(ctx) {
     if(disease.helped) chip('Nachbarschaftshilfe in dieser Krise genutzt')
     for(const [bar,turns] of Object.entries(disease.shield||{}))
       chip('Vorsorge '+DISEASE_NAMES[bar]+' · noch '+turnsText(turns))
+    if(disease.variant){
+      const v=disease.variant
+      const vChip=add(chips,'span',v.ready
+        ? '✦ '+v.label
+        : v.cooldown>0
+          ? '✦ '+v.building+' · bereit in '+turnsText(v.cooldown)
+          : '✦ '+v.label+' · Vorrat zu gering','disease-variant-chip')
+      vChip.title=v.detail
+    }
     add(plage,'p','Ertragsabzug dieser Runde · '+lossText(disease.loss)+' – bereits in den Stadterträgen verrechnet.')
     const bars=add(plage,'div',undefined,'disease-bars')
     for(const bar of DISEASE_BARS){
@@ -293,17 +302,21 @@ export function showHighCity(ctx) {
     const actions=options.filter(a=>
       (['MEASURE','HELP','ACCEPT_HELP'].includes(a.type) && a.city===cityId) || a.type==='SPY')
     const actionLabel=action=>{
-      if(action.type==='HELP') return 'Nachbarschaftshilfe → '+targetName(action.target)+' · 3 Gold'
+      const v=disease.variant
+      if(action.type==='HELP'){
+        const satrap=v?.id==='satrapenpalast_hilfe' && v.ready
+        return (satrap?'Satrapenpalast · Hilfe → ':'Nachbarschaftshilfe → ')+targetName(action.target)+(satrap?' · 1 Gold':' · 3 Gold')
+      }
       if(action.type==='SPY') return 'Spion → '+targetName(action.target)+' · 8 Gold'
       if(action.type==='ACCEPT_HELP') return 'Nachbarschaftshilfe annehmen · '+
-        (state.profiles?.[action.other]?.name || action.other)+' · 3 Gold'
+        (state.profiles?.[action.other]?.name || action.other)
       return measureShort(action,city)
     }
     if(actions.length){
       const row=add(plage,'div',undefined,'disease-actions')
       for(const action of actions){
         const button=actionButton(row,action,actionLabel(action))
-        button.title=measureEffect(action)
+        button.title=measureEffect(action,city)
         button.setAttribute('aria-label',actionLabel(action))
       }
     } else if(disease.measure){
@@ -318,7 +331,9 @@ export function showHighCity(ctx) {
       ? 'Rücknahme bis Zugende · '+planLength+(planLength===1?' Befehl':' Befehle')+' im Zugplan; „Befehl zurücknehmen“ nimmt die letzte Maßnahme samt Kosten zurück.'
       : 'Rücknahme bis Zugende · jede Maßnahme wirkt erst am Zugende und bleibt bis dahin über „Befehl zurücknehmen“ rücknehmbar.','disease-rules')
     const book=add(plage,'div',undefined,'disease-chronicle')
-    add(book,'h4','Chronik')
+    book.setAttribute('role','log')
+    book.setAttribute('aria-live','polite')
+    add(book,'h4','Seuchen-Chronik')
     const entries=chronicle(state.v.diseaseChronicle,6,state.profiles)
     if(entries.length){
       const list=add(book,'ol')

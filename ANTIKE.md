@@ -117,6 +117,8 @@ Je Stadt und Zug ist höchstens eine Gesundheitsmaßnahme möglich. Die Aktionen
 
 Speicherhof und Entwässerung senken den Weide- beziehungsweise Sumpfauslöser um je 10; die Entwässerung kostet dauerhaft einen Nahrungspunkt je Sumpf. Brunnen (+25 Hygiene) und Abwasserkanal (+20, setzt Brunnen voraus) belegen den normalen Produktionsplatz. Bauaufträge kosten Arbeit: Speicherhof 12, Entwässerung 12, Abwasserkanal 16, Brunnen 10 ohne und 12 mit Kulturspiel; der Goldwert der Tabelle bleibt Balance-Richtwert. Fertige Bauten wirken ab dem Folgezug.
 
+**Reichsvarianten (je einmal alle 8 Runden pro Reich bei passendem Sondergebäude):** Ägypten (Echnaton · *Nilometer*) bezahlt Nothilfe mit 4 Nahrung statt eines Bauzugs; Persien (Xerxes · *Satrapenpalast*) bietet Nachbarschaftshilfe für 1 Gold statt 3 Gold an; China (Sunzi · *Akademie*) trifft Vorsorge für 2 Gold statt 4 Gold (−1 Wissen in diesem Zug); Israel (Salomon · *Lehrhaus*) bezahlt Nothilfe mit 1 Gold statt eines Bauzugs (ohne Gold bleibt der reguläre Bauzug-Ausweg erreichbar).
+
 ### Spionage
 
 `SPY` ist im Krieg ab Runde 15 erlaubt, kostet 8 Gold und trifft eine sichtbare Stadt ohne Krise, Erholung oder laufenden Spion. Je Reich und Krieg ist eine Mission möglich; nach einem Frieden zählt sie neu. Die Mission setzt die Pestleiste auf mindestens 60, verhängt fünf Runden Handelssperre (Rohstoffverträge und Handelsangebote), senkt die Beziehung um 10 und schreibt einen öffentlichen Chronikeintrag. Vorsorge, Stadtwache oder eine überstandene Krise beenden die Mission; die Stadt hält das Ergebnis als `prevented` oder `survived` fest.

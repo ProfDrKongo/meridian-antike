@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chronicle, eventLine, eventText} from '../ui/seuchen.mjs'
+import {chronicle, eventLine, eventText, measureEffect, measureShort} from '../ui/seuchen.mjs'
 
 const profiles = {B: {name: 'Achämenidenreich'}}
 
@@ -46,4 +46,32 @@ test('Chronicle keeps the newest entries in order and prefixes the round', () =>
   assert.deepEqual(chronicle([]), [])
   assert.equal(eventLine(events[0]), 'Runde 1 · Memphis · Pest bricht aus')
   assert.equal(eventLine(null), '')
+})
+
+test('Realm variant labels and chronicle entries reflect discounted costs', () => {
+  const chinaCity = {
+    disease: {variant: {id: 'akademie_vorsorge', ready: true, detail: '2 Gold statt 4 Gold.'}},
+  }
+  assert.equal(
+    measureShort({type: 'MEASURE', measure: 'vorsorge', bar: 'pest'}, chinaCity),
+    'Akademie · Vorsorge Pest · 2 Gold'
+  )
+  assert.match(measureEffect({type: 'MEASURE', measure: 'vorsorge', bar: 'pest'}, chinaCity), /2 Gold/)
+
+  const persiaCity = {
+    disease: {variant: {id: 'satrapenpalast_hilfe', ready: true, detail: '1 Gold statt 3 Gold.'}},
+  }
+  assert.equal(measureShort({type: 'HELP'}, persiaCity), 'Satrapenpalast · Hilfe anbieten · 1 Gold')
+  assert.equal(
+    eventText({kind: 'help', city: 'Susa', target: 'Memphis', cost: 1, variant: 'satrapenpalast_hilfe'}),
+    'Susa bietet Memphis Nachbarschaftshilfe an · Satrapenpalast · 1 Gold'
+  )
+  assert.equal(
+    eventText({kind: 'nothilfe', city: 'Memphis', variant: 'nilometer_nothilfe'}),
+    'Memphis · Nilometer-Nothilfe (4 Nahrung) · Bau läuft weiter'
+  )
+  assert.equal(
+    eventText({kind: 'nothilfe', city: 'Jerusalem', variant: 'lehrhaus_nothilfe'}),
+    'Jerusalem · Lehrhaus-Nothilfe (1 Gold) · Bau läuft weiter'
+  )
 })

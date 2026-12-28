@@ -1203,5 +1203,60 @@
   },
   "rounds_median": 32.0,
   "in_corridor": false
+ },
+ "realm_variants": {
+  "scenario": "weide",
+  "policy": "massnahmen",
+  "seeds": 30,
+  "by_civ": {
+   "A": {
+    "realm": "Ägypten (Echnaton)",
+    "building": "Nilometer",
+    "variant": "nilometer_nothilfe",
+    "city_turns": 806,
+    "crisis_turns": 94,
+    "crises": 52,
+    "variant_uses": 50,
+    "rate": 11.66,
+    "crises_rate": 6.45,
+    "crises_in_corridor": true
+   },
+   "B": {
+    "realm": "Persien (Xerxes)",
+    "building": "Satrapenpalast",
+    "variant": "satrapenpalast_hilfe",
+    "city_turns": 792,
+    "crisis_turns": 90,
+    "crises": 42,
+    "variant_uses": 0,
+    "rate": 11.36,
+    "crises_rate": 5.3,
+    "crises_in_corridor": true
+   },
+   "C": {
+    "realm": "China (Sunzi)",
+    "building": "Akademie",
+    "variant": "akademie_vorsorge",
+    "city_turns": 792,
+    "crisis_turns": 90,
+    "crises": 34,
+    "variant_uses": 46,
+    "rate": 11.36,
+    "crises_rate": 4.29,
+    "crises_in_corridor": false
+   },
+   "D": {
+    "realm": "Israel (Salomon)",
+    "building": "Lehrhaus",
+    "variant": "lehrhaus_nothilfe",
+    "city_turns": 778,
+    "crisis_turns": 60,
+    "crises": 32,
+    "variant_uses": 30,
+    "rate": 7.71,
+    "crises_rate": 4.11,
+    "crises_in_corridor": false
+   }
+  }
  }
 }

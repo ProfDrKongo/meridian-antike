@@ -1520,6 +1520,8 @@ def finish(w,c):
         if not t.pop("captured", False) and t["hp"] < max_hp:
             t["hp"] = min(max_hp, t["hp"] + 1)
         food,work,gold,science = income(w,t)
+        t.pop("disease_science_pause", None)
+        no_work_pause = t.pop("disease_no_work_pause", False)
         f["gold"] += gold
         science_earned += science
         if civic.enabled(w):
@@ -1536,7 +1538,7 @@ def finish(w,c):
             # Every round adds the city's full work yield: population, fertile
             # tiles, mines, quarries and lumber camps shorten the build time.
             # Nothilfe und Stadtwache verbrauchen den Bauzug; der Auftrag bleibt.
-            if not sickness.pauses_work(measure):
+            if not (not no_work_pause and sickness.pauses_work(measure)):
                 t["work"] += work
                 if _complete_city_project(w, c, city_id, t):
                     civic.advance(t)
@@ -1759,6 +1761,8 @@ def apply(w,c,a):
                     b = v["c"]
                     v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
                     v.pop("disease_measure", None)
+                    v.pop("disease_science_pause", None)
+                    v.pop("disease_no_work_pause", None)
                     if civic.enabled(w):
                         v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
                         for wonder in v["wonders"]:

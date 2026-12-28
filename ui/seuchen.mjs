@@ -55,16 +55,30 @@ export function lossText(loss) {
 }
 
 export function measureShort(action, city) {
+  const variant = city?.disease?.variant
   switch (action.type) {
     case 'MEASURE':
-      if (action.measure === 'vorsorge') return 'Vorsorge ' + DISEASE_NAMES[action.bar] + ' · 4 Gold'
-      if (action.measure === 'nothilfe') return 'Nothilfe · Krise −1 Zug · Bauzug'
+      if (action.measure === 'vorsorge') {
+        if (variant?.id === 'akademie_vorsorge' && variant.ready)
+          return 'Akademie · Vorsorge ' + DISEASE_NAMES[action.bar] + ' · 2 Gold'
+        return 'Vorsorge ' + DISEASE_NAMES[action.bar] + ' · 4 Gold'
+      }
+      if (action.measure === 'nothilfe') {
+        if (variant?.id === 'nilometer_nothilfe' && variant.ready)
+          return 'Nilometer · Nothilfe · 4 Nahrung (kein Bauzug)'
+        if (variant?.id === 'lehrhaus_nothilfe' && variant.ready)
+          return 'Lehrhaus · Nothilfe · 1 Gold (kein Bauzug)'
+        return 'Nothilfe · Krise −1 Zug · Bauzug'
+      }
       if (action.measure === 'wache') return 'Stadtwache · Spion fassen · Bauzug'
       if (action.measure === 'weide')
         return city?.disease?.paused ? 'Weide wieder aktivieren' : 'Weide ruhen lassen'
       return MEASURE_NAMES[action.measure] || action.measure
-    case 'HELP': return 'Nachbarschaftshilfe anbieten · 3 Gold'
-    case 'ACCEPT_HELP': return 'Nachbarschaftshilfe annehmen · 3 Gold'
+    case 'HELP':
+      if (variant?.id === 'satrapenpalast_hilfe' && variant.ready)
+        return 'Satrapenpalast · Hilfe anbieten · 1 Gold'
+      return 'Nachbarschaftshilfe anbieten · 3 Gold'
+    case 'ACCEPT_HELP': return 'Nachbarschaftshilfe annehmen · ohne Baupause'
     case 'SPY': return 'Spion · Pest einschleppen · 8 Gold'
     default: return ''
   }
@@ -77,19 +91,29 @@ export function measureOrder(action, city) {
   return (city?.name || ('Stadt ' + action.city)) + ' · ' + short
 }
 
-export function measureEffect(action) {
+export function measureEffect(action, city = null) {
+  const variant = city?.disease?.variant
   switch (action.type) {
     case 'MEASURE':
-      if (action.measure === 'vorsorge')
-        return 'Senkt die Leiste um 35 Punkte und schützt 4 eigene Züge vor einem Anstieg.'
-      if (action.measure === 'nothilfe')
+      if (action.measure === 'vorsorge') {
+        const base = 'Senkt die Leiste um 35 Punkte und schützt 4 eigene Züge vor einem Anstieg.'
+        return variant?.id === 'akademie_vorsorge' && variant.ready
+          ? base + ' ' + variant.detail : base
+      }
+      if (action.measure === 'nothilfe') {
+        if (variant?.measure === 'nothilfe' && variant.ready)
+          return 'Lässt einen Krisenzug entfallen. ' + variant.detail
         return 'Lässt einen Krisenzug entfallen; der laufende Bauauftrag ruht diese Runde.'
+      }
       if (action.measure === 'wache')
         return 'Fasst den enttarnten Spion; der laufende Bauauftrag ruht diese Runde.'
       if (action.measure === 'weide')
         return 'Der Weideauslöser entfällt; jede Weide kostet 1 Nahrung und 1 Arbeit.'
       return ''
-    case 'HELP': return 'Angebot an ein Nachbarreich; bei Annahme Nothilfe ohne Baupause für 3 Gold.'
+    case 'HELP':
+      return variant?.id === 'satrapenpalast_hilfe' && variant.ready
+        ? 'Angebot an ein Nachbarreich; ' + variant.detail
+        : 'Angebot an ein Nachbarreich; bei Annahme Nothilfe ohne Baupause für 3 Gold.'
     case 'ACCEPT_HELP': return 'Nimmt Nachbarschaftshilfe an: ein Krisenzug entfällt, kein Bauzug.'
     case 'SPY': return 'Nur im Krieg ab Runde 15, einmal je Reich und Krieg; Handelssperre 5 Runden.'
     default: return ''
@@ -105,12 +129,25 @@ export function eventText(event, profiles) {
   switch (event.kind) {
     case 'outbreak': return event.city + ' · ' + bar(event.bar) + ' bricht aus'
     case 'recovery': return event.city + ' · Erholung · drei Züge Ruhe'
-    case 'vorsorge': return event.city + ' · Vorsorge ' + bar(event.bar) + ' · ' + event.name
-    case 'nothilfe': return event.city + ' · Nothilfe · ein Krisenzug entfällt'
+    case 'vorsorge': {
+      const suffix = event.variant === 'akademie_vorsorge' ? ' (Akademie · 2 Gold)' : ''
+      return event.city + ' · Vorsorge ' + bar(event.bar) + ' · ' + event.name + suffix
+    }
+    case 'nothilfe': {
+      if (event.variant === 'nilometer_nothilfe')
+        return event.city + ' · Nilometer-Nothilfe (4 Nahrung) · Bau läuft weiter'
+      if (event.variant === 'lehrhaus_nothilfe')
+        return event.city + ' · Lehrhaus-Nothilfe (1 Gold) · Bau läuft weiter'
+      return event.city + ' · Nothilfe · ein Krisenzug entfällt'
+    }
     case 'weide':
       return event.city + ' · ' + (event.paused ? 'Weide ruhen lassen' : 'Weide wieder aktiv')
     case 'wache': return event.city + ' · Stadtwache fasst den Spion'
-    case 'help': return event.city + ' bietet ' + event.target + ' Nachbarschaftshilfe an · 3 Gold'
+    case 'help': {
+      const cost = event.cost ?? 3
+      const tag = event.variant === 'satrapenpalast_hilfe' ? 'Satrapenpalast · ' : ''
+      return event.city + ' bietet ' + event.target + ' Nachbarschaftshilfe an · ' + tag + cost + ' Gold'
+    }
     case 'accept': return event.city + ' nimmt die Nachbarschaftshilfe an · Nothilfe ohne Baupause'
     case 'spy':
       return 'Spion aus ' + realm(event.attacker) + ' in ' + event.city + ' enttarnt · Handelssperre ' +

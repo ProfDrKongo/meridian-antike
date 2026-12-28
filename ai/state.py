@@ -46,7 +46,7 @@ def city_disease(w, t):
     from engine import disease
     state = disease.state(t)
     triggers = disease.triggers(w, t)
-    return dict(
+    result = dict(
         phase=state["phase"], focus=state["focus"],
         risk=dict(state["risk"]), triggers=dict(triggers),
         change=disease.changes(state, triggers),
@@ -56,6 +56,10 @@ def city_disease(w, t):
         paused=bool(state["paused"]), helped=disease.already_helped(state),
         measure=t.get("disease_measure") or None,
     )
+    variant = disease.realm_variant(w, t)
+    if variant:
+        result["variant"] = variant
+    return result
 
 
 class StateSerializer:
@@ -75,6 +79,8 @@ class StateSerializer:
             if "disease" in t:
                 town["disease"] = city_disease(w, t)
             town.pop("disease_measure", None)
+            town.pop("disease_science_pause", None)
+            town.pop("disease_no_work_pause", None)
             cities[i] = town
         grid = w.get("grid", dict(width=N,height=N,layout="square"))
         economy = dict(w["civs"][c])

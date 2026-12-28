@@ -201,16 +201,81 @@ def deduction(w, t):
     return rules.LOSSES.get(s["focus"], (0, 0, 0, 0)) if s["remaining"] else (0, 0, 0, 0)
 
 
+def variant_cooldown(w, c):
+    """Verbleibende Runden bis die Reichsvariante erneut nutzbar ist (0 = bereit)."""
+    if not enabled(w):
+        return 0
+    last = w.get("disease_variant_used", {}).get(c)
+    if last is None:
+        return 0
+    return max(0, last + rules.VARIANT_COOLDOWN - w.get("round", 1))
+
+
+def _record_variant_use(w, c):
+    w.setdefault("disease_variant_used", {})[c] = w.get("round", 1)
+
+
+def realm_variant(w, t):
+    """Aktive Reichsvariante einer Stadt, falls das zugehörige Sondergebäude steht."""
+    if not enabled(w) or not t:
+        return None
+    spec = rules.REALM_VARIANTS.get(t.get("c"))
+    if not spec or spec["building"] not in t.get("buildings", ()):
+        return None
+    cd = variant_cooldown(w, t["c"])
+    ready = cd == 0
+    if ready and spec["id"] == "nilometer_nothilfe":
+        ready = t.get("food", 0) >= rules.NILOMETER_FOOD_COST
+    elif ready and spec["id"] == "lehrhaus_nothilfe":
+        ready = w.get("civs", {}).get(t["c"], {}).get("gold", 0) >= rules.LEHRHAUS_NOTHILFE_COST
+    return dict(spec, ready=ready, cooldown=cd)
+
+
+def vorsorge_cost(w, t):
+    """Tatsächliche Goldkosten der Vorsorge für diese Stadt (China + Akademie: 2 Gold)."""
+    v = realm_variant(w, t)
+    if v and v["id"] == "akademie_vorsorge" and v["cooldown"] == 0:
+        return rules.AKADEMIE_VORSORGE_COST
+    return rules.VORSORGE_COST
+
+
+def help_cost(w, t):
+    """Tatsächliche Goldkosten der Nachbarschaftshilfe (Persien + Satrapenpalast: 1 Gold)."""
+    v = realm_variant(w, t)
+    if v and v["id"] == "satrapenpalast_hilfe" and v["cooldown"] == 0:
+        return rules.SATRAP_HELP_COST
+    return rules.HELP_COST
+
+
+def nothilfe_variant(w, t):
+    """Liefert die nutzbare Nothilfe-Reichsvariante (Ägypten-Nilometer / Israel-Lehrhaus) oder None."""
+    v = realm_variant(w, t)
+    if v and v["measure"] == rules.NOTHILFE and v["ready"]:
+        return v
+    return None
+
+
+def offer_cost(offer):
+    """Goldkosten eines gespeicherten Hilfsangebots (rückwärtskompatibel ohne 3. Element)."""
+    return int(offer[2]) if len(offer) > 2 else rules.HELP_COST
+
+
 def adjust(w, t, yields):
-    """Zieht den Krisenabzug von einem Stadtertrag ab, mindestens null je Ressource."""
+    """Zieht Krisenabzug und ggf. ruhenden Akademiebonus ab, mindestens null je Ressource."""
     loss = deduction(w, t)
-    if not any(loss):
+    sci_pause = int(t.get("disease_science_pause", 0)) if enabled(w) else 0
+    if not any(loss) and not sci_pause:
         return yields
-    return [max(0, value - cut) for value, cut in zip(yields, loss)]
+    result = [max(0, value - cut) for value, cut in zip(yields, loss)]
+    if sci_pause:
+        result[3] = max(0, result[3] - sci_pause)
+    return result
 
 
-def pauses_work(measure):
-    """Maßnahmen, die den Bauzug der Stadt verbrauchen."""
+def pauses_work(measure, town=None):
+    """Maßnahmen, die den Bauzug der Stadt verbrauchen (entfällt bei Nilometer/Lehrhaus-Nothilfe)."""
+    if town and town.get("disease_no_work_pause"):
+        return False
     return measure in rules.WORK_PAUSE
 
 
@@ -324,7 +389,7 @@ def prune_offers(w):
         s = state(town)
         if s["remaining"] < 2 or already_helped(s):
             continue
-        keep.append([helper, city_id])
+        keep.append(list(offer))
     w["disease_offers"] = keep
 
 
@@ -342,12 +407,13 @@ def options(w, c):
             continue  # höchstens eine Gesundheitsmaßnahme je Stadt und Zug
         s = state(t)
         protected = any(s["shield"].values())
-        if (f["gold"] >= rules.VORSORGE_COST and not s["remaining"] and not s["recovery"]
+        v_cost = vorsorge_cost(w, t)
+        if (f["gold"] >= v_cost and not s["remaining"] and not s["recovery"]
                 and not protected):
             for bar in rules.KEYS:
                 result.append(dict(type="MEASURE", city=j, measure=rules.VORSORGE, bar=bar))
-        if s["remaining"] >= 2 and t.get("build"):
-            # Nothilfe braucht einen Bauauftrag, der den Bauzug trägt.
+        if s["remaining"] >= 2 and (t.get("build") or nothilfe_variant(w, t)):
+            # Nothilfe braucht einen Bauauftrag oder eine aktive Reichsvariante (Nilometer/Lehrhaus).
             result.append(dict(type="MEASURE", city=j, measure=rules.NOTHILFE))
         if s["paused"] or pasture_tiles(w, t):
             result.append(dict(type="MEASURE", city=j, measure=rules.WEIDE))
@@ -358,27 +424,30 @@ def options(w, c):
         if s["remaining"] >= 2 and not already_helped(s):
             for offer in w.get("disease_offers", ()):
                 helper, target = offer[0], offer[1]
+                cost = offer_cost(offer)
                 if (target == j and helper != c and helper in w["civs"]
                         and pair(c, helper) not in w["wars"]
-                        and w["civs"][helper]["gold"] >= rules.HELP_COST):
+                        and w["civs"][helper]["gold"] >= cost):
                     result.append(dict(type="ACCEPT_HELP", city=j, other=helper))
-    if f["gold"] >= rules.HELP_COST:
-        for j, town in own:
-            if town.get("disease_measure"):
+    for j, town in own:
+        if town.get("disease_measure"):
+            continue
+        h_cost = help_cost(w, town)
+        if f["gold"] < h_cost:
+            continue
+        if seen is None:
+            seen = sight(w, c)
+        for k, v in sorted(w["cities"].items()):
+            if v["c"] == c or v["c"] not in w["civs"] or pair(c, v["c"]) in w["wars"]:
                 continue
-            if seen is None:
-                seen = sight(w, c)
-            for k, v in sorted(w["cities"].items()):
-                if v["c"] == c or v["c"] not in w["civs"] or pair(c, v["c"]) in w["wars"]:
-                    continue
-                if v["p"] not in seen:
-                    continue
-                s = state(v)
-                if s["remaining"] < 2 or already_helped(s):
-                    continue
-                if any(offer[:2] == [c, k] for offer in w.get("disease_offers", ())):
-                    continue
-                result.append(dict(type="HELP", city=j, target=k))
+            if v["p"] not in seen:
+                continue
+            s = state(v)
+            if s["remaining"] < 2 or already_helped(s):
+                continue
+            if any(offer[:2] == [c, k] for offer in w.get("disease_offers", ())):
+                continue
+            result.append(dict(type="HELP", city=j, target=k))
     if w["round"] >= rules.SPY_ROUND and f["gold"] >= rules.SPY_COST:
         if seen is None:
             seen = sight(w, c)
@@ -417,15 +486,36 @@ def measure(w, c, a):
     name = a["measure"]
     t["disease_measure"] = name
     if name == rules.VORSORGE:
-        w["civs"][c]["gold"] -= rules.VORSORGE_COST
+        cost = vorsorge_cost(w, t)
+        used_variant = None
+        if cost < rules.VORSORGE_COST:
+            t["disease_science_pause"] = rules.AKADEMIE_SCIENCE_PAUSE
+            _record_variant_use(w, c)
+            used_variant = "akademie_vorsorge"
+        w["civs"][c]["gold"] -= cost
         bar = a["bar"]
         s["shield"][bar] = max(s["shield"][bar], rules.VORSORGE_TURNS)
         s["risk"][bar] = max(0, s["risk"][bar] - rules.VORSORGE_CUT)
+        extra = dict(variant=used_variant, cost=cost) if used_variant else {}
         announce(w, f"{t['name']} · {rules.VORSORGE_NAMES[bar]}", c,
-                 kind="vorsorge", city=t["name"], bar=bar, name=rules.VORSORGE_NAMES[bar])
+                 kind="vorsorge", city=t["name"], bar=bar, name=rules.VORSORGE_NAMES[bar], **extra)
     elif name == rules.NOTHILFE:
-        announce(w, f"{t['name']} · Nothilfe · ein Krisenzug entfällt.", c,
-                 kind="nothilfe", city=t["name"])
+        variant = nothilfe_variant(w, t)
+        if variant and variant["id"] == "nilometer_nothilfe":
+            t["food"] = max(0, t.get("food", 0) - rules.NILOMETER_FOOD_COST)
+            t["disease_no_work_pause"] = True
+            _record_variant_use(w, c)
+            announce(w, f"{t['name']} · Nilometer-Nothilfe (4 Nahrung) · Bau läuft weiter.", c,
+                     kind="nothilfe", city=t["name"], variant="nilometer_nothilfe")
+        elif variant and variant["id"] == "lehrhaus_nothilfe":
+            w["civs"][c]["gold"] -= rules.LEHRHAUS_NOTHILFE_COST
+            t["disease_no_work_pause"] = True
+            _record_variant_use(w, c)
+            announce(w, f"{t['name']} · Lehrhaus-Nothilfe (1 Gold) · Bau läuft weiter.", c,
+                     kind="nothilfe", city=t["name"], variant="lehrhaus_nothilfe")
+        else:
+            announce(w, f"{t['name']} · Nothilfe · ein Krisenzug entfällt.", c,
+                     kind="nothilfe", city=t["name"])
     elif name == rules.WEIDE:
         s["paused"] = not s["paused"]
         announce(w, f"{t['name']} · "
@@ -445,22 +535,31 @@ def measure(w, c, a):
 def offer_help(w, c, a):
     helper = w["cities"][a["city"]]
     target = w["cities"][a["target"]]
-    w.setdefault("disease_offers", []).append([c, a["target"]])
+    cost = help_cost(w, helper)
+    used_variant = None
+    if cost < rules.HELP_COST:
+        _record_variant_use(w, c)
+        used_variant = "satrapenpalast_hilfe"
+        w.setdefault("disease_offers", []).append([c, a["target"], cost])
+    else:
+        w.setdefault("disease_offers", []).append([c, a["target"]])
     helper["disease_measure"] = rules.HELP
+    extra = dict(variant=used_variant, cost=cost) if used_variant else {}
     message = (f"{helper['name']} bietet {target['name']} Nachbarschaftshilfe an "
-               f"({rules.HELP_COST} Gold).")
-    announce(w, message, c, kind="help", city=helper["name"], target=target["name"])
-    announce(w, message, target["c"], kind="help", city=helper["name"], target=target["name"])
+               f"({cost} Gold).")
+    announce(w, message, c, kind="help", city=helper["name"], target=target["name"], **extra)
+    announce(w, message, target["c"], kind="help", city=helper["name"], target=target["name"], **extra)
 
 
 def accept_help(w, c, a):
     helper = a["other"]
-    offer = [helper, a["city"]]
     offers = w.setdefault("disease_offers", [])
-    if offer not in offers:
+    match = next((o for o in offers if o[:2] == [helper, a["city"]]), None)
+    if match is None:
         raise ValueError("Kein Hilfsangebot vorhanden")
-    offers.remove(offer)
-    w["civs"][helper]["gold"] -= rules.HELP_COST
+    cost = offer_cost(match)
+    offers.remove(match)
+    w["civs"][helper]["gold"] -= cost
     t = w["cities"][a["city"]]
     s = _fill(t.setdefault("disease", initial()))
     s["helped"] = crisis_id(s)

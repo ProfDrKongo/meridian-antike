@@ -81,3 +81,54 @@ HELP_COST = 3
 # Spionage "Pest einschleppen": einmal je Reich im Krieg ab Runde 15.
 SPY_ROUND, SPY_COST, SPY_PEST, SPY_EMBARGO = 15, 8, 60, 5
 SPY_TRIGGER = 2 * STEP
+
+# Optionale Reichsvarianten (Identität der Reiche, je höchstens einmal alle 8 Runden pro Reich).
+VARIANT_COOLDOWN = 8
+NILOMETER_FOOD_COST = 4
+SATRAP_HELP_COST = 1
+AKADEMIE_VORSORGE_COST = 2
+AKADEMIE_SCIENCE_PAUSE = 1
+LEHRHAUS_NOTHILFE_COST = 1
+
+REALM_VARIANTS = {
+    "A": dict(
+        id="nilometer_nothilfe",
+        name="Vorräte des Tempels",
+        building="Nilometer",
+        measure=NOTHILFE,
+        label="Nilometer · Nothilfe 4 Nahrung",
+        detail="Kostet 4 gelagerte Nahrung statt des Bauzugs; der Bauauftrag läuft weiter.",
+        cost=NILOMETER_FOOD_COST,
+        resource="food",
+    ),
+    "B": dict(
+        id="satrapenpalast_hilfe",
+        name="Boten des Königs",
+        building="Satrapenpalast",
+        measure=HELP,
+        label="Satrapenpalast · Hilfe 1 Gold",
+        detail="Nachbarschaftshilfe kostet 1 Gold statt 3 Gold bei Annahme.",
+        cost=SATRAP_HELP_COST,
+        resource="gold",
+    ),
+    "C": dict(
+        id="akademie_vorsorge",
+        name="Register der Akademie",
+        building="Akademie",
+        measure=VORSORGE,
+        label="Akademie · Vorsorge 2 Gold",
+        detail="Vorsorge kostet 2 Gold statt 4 Gold; dafür entfällt in diesem Zug 1 Wissen der Akademie.",
+        cost=AKADEMIE_VORSORGE_COST,
+        resource="gold",
+    ),
+    "D": dict(
+        id="lehrhaus_nothilfe",
+        name="Ordnung des Lehrhauses",
+        building="Lehrhaus",
+        measure=NOTHILFE,
+        label="Lehrhaus · Nothilfe 1 Gold",
+        detail="Kostet 1 Gold statt des Bauzugs; der Bauauftrag läuft weiter (ohne Gold bleibt der Bauzug).",
+        cost=LEHRHAUS_NOTHILFE_COST,
+        resource="gold",
+    ),
+}

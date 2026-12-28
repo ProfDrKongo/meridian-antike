@@ -44,13 +44,14 @@ Bauten belegen den normalen Produktionsplatz. Abgeschlossene Bauten wirken ab de
 
 In der Kampagne kosten Bauaufträge ausschließlich Arbeit: Speicherhof 12, Entwässerung 12, Abwasserkanal 16, Brunnen 10 ohne und 12 mit Kulturspiel; die Goldangaben der Tabelle bleiben Richtwerte. Eine Nothilfe oder Stadtwache lässt den laufenden Bauauftrag ruhen, verwirft ihn aber nicht. Die Stadtwache (ein Bauzug) fasst einen enttarnten Spion und setzt die Pestleiste auf null.
 
-## Identität der Reiche (Ausblick)
+## Identität der Reiche (v0.8 Feinschliff / v0.9)
 
-Optionale Varianten für einen späteren Balancetest, jeweils höchstens einmal je acht Runden im gesamten Reich. **Noch nicht umgesetzt**: Der Startmenü-Schalter kennt nur „an oder aus“, und alle vier Reiche spielen dieselben Regeln.
+Umgesetzte reichsspezifische Gesundheitsvarianten, jeweils gekoppelt an das Sondergebäude des Reichs und höchstens einmal alle acht Runden pro Reich (`VARIANT_COOLDOWN = 8`, gespeichert unter `disease_variant_used`). Ohne Sondergebäude oder während der Abklingzeit gelten unverändert die Standardregeln; ohne Gold bleibt stets der günstigste Ausweg (Bauzug oder Weide ruhen lassen) erreichbar.
 
-- **Ägypten – Vorräte des Tempels.** Eine Stadt mit Nilometer bezahlt Nothilfe mit vier gelagerten Nahrungspunkten und produziert weiter.
-- **Persien – Boten des Königs.** Bei einem Satrapenpalast kostet Nachbarschaftshilfe nur ein Gold. Das Reich kann eine verbündete Stadt unterstützen.
-- **China – Register der Akademie.** Eine Stadt mit Akademie kann für zwei Gold Vorsorge treffen. Dafür entfällt ihr Akademiebonus in diesem Zug.
+- **Ägypten (Echnaton) – Vorräte des Tempels (`Nilometer`).** Eine Stadt mit Nilometer bezahlt Nothilfe mit **4 gelagerten Nahrungspunkten** statt eines Bauzugs; der laufende Bauauftrag arbeitet weiter (auch ohne Bauauftrag nutzbar).
+- **Persien (Xerxes) – Boten des Königs (`Satrapenpalast`).** Nachbarschaftshilfe kostet bei Annahme nur **1 Gold** statt 3 Gold.
+- **China (Sunzi) – Register der Akademie (`Akademie`).** Eine Stadt mit Akademie trifft für **2 Gold** statt 4 Gold Vorsorge; dafür entfällt in diesem Zug 1 Wissen der Akademie.
+- **Israel (Salomon) – Ordnung des Lehrhauses (`Lehrhaus`).** Eine Stadt mit Lehrhaus bezahlt Nothilfe mit **1 Gold** statt eines Bauzugs (Bauauftrag läuft weiter, unabhängig vom Kulturspiel; bei 0 Gold greift weiterhin die reguläre Bauzug-Nothilfe).
 
 ## Spionage · Pest einschleppen
 
@@ -98,6 +99,17 @@ Gegenmittel sind dieselben wie in der Vorschau: Die Stadtwache (`MEASURE wache`)
 
 Auswertung: Nach der Definition oben treffen die begonnenen Krisen den Korridor: passiv liegt ohne Weide bei 5,83 und mit Weide bei 9,68, die Spielweisen `massnahmen`, `bauten` und `brunnen` liegen mit Weide bei 6,40, `brunnen` ohne Weide bei 1,56 und volle Vorsorge bei 0,00. Die Spalte der Krisenzüge liegt dagegen in jedem Szenario außerhalb von 5–12: zwischen „nur Brunnen“ (3,09) und „passiv“ (14,26) ohne Weide und zwischen 15,65 und 28,18 mit Weide. Das ist strukturell und kein Fehler der Messung: Vorsorge kostet 4 Gold und nimmt einer Leiste 35 Punkte plus vier Züge Schutz, ein Brunnen ist für 12 Arbeit in einer Runde fertig, und die Partie endet mit Signal nach rund 32 Runden, also deutlich vor dem Rundenlimit 60. Wer gar nichts tut, zahlt spürbar: 5,83 begonnene Krisen und 14,26 Krisenzüge je 100 Stadtzüge ohne Weide; im passiven Szenario trägt Reich A mit 19,01 den höchsten Anteil, weil seine Auen die Bevölkerung schneller wachsen lassen. Der Abstand zwischen dem höchsten und dem niedrigsten Reich (A 19,01, B 14,26, C 12,32, D 11,33) bleibt unter 8 Prozentpunkten und wird hier nur berichtet; eine Regeländerung ist daraus nicht abgeleitet, die Messung ändert nichts am Spiel.
 
+### Reichsvarianten-Vergleich (`--variants`, 30 Seeds, `weide/massnahmen`)
+
+Mit dem jeweiligen Sondergebäude (`Nilometer`, `Satrapenpalast`, `Akademie`, `Lehrhaus`) sinkt die Krisenzug-Belastung im Szenario `weide/massnahmen` spürbar (gespeichert unter `realm_variants` in `reports/antike-seuchen-balance.json`):
+
+| Reich (Sondergebäude) | begonnene Krisen / 100 | Krisenzüge / 100 | Varianten-Einsätze |
+|---|---:|---:|---:|
+| Ägypten / Echnaton (`Nilometer`) | 6,45 | 11,66 | 50 |
+| Persien / Xerxes (`Satrapenpalast`) | 5,30 | 11,36 | 0 *(Skript ohne Diplomatie-Hilfe)* |
+| China / Sunzi (`Akademie`) | 4,29 | 11,36 | 46 |
+| Israel / Salomon (`Lehrhaus`) | 4,11 | 7,71 | 30 |
+
 ## Umsetzung und Abnahme
 
 - Der Kampagnenmodus verwendet eine versionierte, optionale Stadtstruktur. Alle Übergänge laufen einmal je eigenem Zug. Keine Uhrzeit und kein Grafikzufall gelangen in die Engine. Der Validator prüft Kosten vor dem Festschreiben, die Vorschau arbeitet auf einer Kopie.
@@ -107,8 +119,7 @@ Auswertung: Nach der Definition oben treffen die begonnenen Krisen den Korridor:
 
 ## Offene Punkte und Ausblick
 
-- **Gewichtung im Strategiemodus.** Die Routine deckt `MEASURE`, `HELP`, `ACCEPT_HELP` und `SPY` deterministisch ab, und ein Modellplan kann diese Aktionen weiterhin selbst wählen. Eine eigene Gewichtung im Strategiemodus (etwa Hilfeangebote nach Beziehung oder Spionage nach Kriegsziel) und ein Muster für den umgekehrten Weg, eine Maßnahme bewusst zu unterlassen, fehlen noch.
-- **Reichsvarianten.** Nilometer-Nothilfe für Ägypten, ein Gold Nachbarschaftshilfe für Persien und Akademie-Vorsorge für China (siehe *Identität der Reiche*) sind Entwurf.
+- **Gewichtung im Strategiemodus.** Die Routine deckt `MEASURE`, `HELP`, `ACCEPT_HELP` und `SPY` (inkl. der vier Reichsvarianten) deterministisch ab, und ein Modellplan kann diese Aktionen weiterhin selbst wählen. Eine eigene Gewichtung im Strategiemodus (etwa Spionage nach Kriegsziel) und ein Muster für den umgekehrten Weg, eine Maßnahme bewusst zu unterlassen, fehlen noch.
 - **Bild, Ton und Spion.** Ratten, Schwärme, Brunnenringe, der verhüllte Spion am Stadttor und die optionale Tonspur stehen noch aus; umgesetzt sind Randzeichen je Phase und Schilf im Sumpf. Der Spion ist ein Datensatz, keine Kartenfigur.
 - **Längere Partien und mehr Seeds.** Die Messung endet mit Signal nach rund 32 Runden. Partien bis zum Rundenlimit 60, Expansion mit mehreren Städten, Kriege und echte Modellzüge dürften die Krisenlast erhöhen; dafür fehlt noch eine Messreihe.
 

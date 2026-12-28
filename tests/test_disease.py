@@ -1394,3 +1394,139 @@ class DiseaseRoutineTurns(unittest.IsolatedAsyncioTestCase):
                                  control["civs"]["A"]["gold"] - rules.VORSORGE_COST)
                 self.assertEqual(chronicle(after, "A")[-1]["kind"], "vorsorge")
 
+
+class DiseaseRealmVariants(unittest.IsolatedAsyncioTestCase):
+    """Tests für alle vier Reichsvarianten (Ägypten, Persien, China, Israel) und _plan."""
+
+    def test_egypt_nilometer_nothilfe_uses_food_and_keeps_work_running(self):
+        w = new_hex(19, disease=True)
+        t = w["cities"]["37"]
+        t["buildings"].append("Nilometer")
+        t["food"] = 6
+        t["build"] = "Kaserne"
+        t["work"] = 0
+        t["disease"].update(grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+                            focus="pest", phase="crisis", remaining=3, crises=1)
+        aid = measure("37", "nothilfe")
+        self.assertIn(aid, legal(w, "A"))
+        after = ActionValidator.run(w, "A", [aid, END])
+        town = after["cities"]["37"]
+        self.assertEqual(town["disease"]["remaining"], 1)
+        self.assertGreater(town["work"], 0)  # Bauauftrag läuft weiter!
+        self.assertEqual(after["disease_variant_used"]["A"], 1)
+        self.assertEqual(disease.variant_cooldown(after, "A"), rules.VARIANT_COOLDOWN)
+        # Ohne Nahrung (food < 4) bleibt der reguläre Bauzug-Ausweg ohne Gold erreichbar.
+        no_food = deepcopy(w)
+        no_food["cities"]["37"]["food"] = 0
+        no_food["civs"]["A"]["gold"] = 0
+        self.assertIsNone(disease.nothilfe_variant(no_food, no_food["cities"]["37"]))
+        self.assertIn(aid, legal(no_food, "A"))
+        after_std = ActionValidator.run(no_food, "A", [aid, END])
+        self.assertEqual(after_std["cities"]["37"]["work"], 0)
+
+    def test_persia_satrapenpalast_help_costs_one_gold_and_never_goes_negative(self):
+        w = new_hex(19, disease=True)
+        w["cities"]["37"]["disease"].update(grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+                                            focus="pest", phase="crisis", remaining=3, crises=1)
+        w["cities"]["47"]["buildings"].append("Satrapenpalast")
+        scout(w, "B", "B98", w["cities"]["37"]["p"])
+        start = ActionValidator.run(w, "A", [END])  # B am Zug, Memphis remaining=2
+        offer = dict(type="HELP", city="47", target="37")
+        # Bei 0 Gold illegal -> keine negative Goldbilanz möglich.
+        broke = deepcopy(start)
+        broke["civs"]["B"]["gold"] = 0
+        self.assertNotIn(offer, legal(broke, "B"))
+        # Bei 1 Gold legal (statt 3 Gold) und kostet bei Annahme exakt 1 Gold.
+        start["civs"]["B"]["gold"] = 1
+        self.assertIn(offer, legal(start, "B"))
+        offered = ActionValidator.run(start, "B", [offer, END])
+        self.assertEqual(offered["disease_offers"], [["B", "37", 1]])
+        self.assertEqual(offered["disease_variant_used"]["B"], start["round"])
+        waiting = to_active(offered, "A")
+        before_gold = waiting["civs"]["B"]["gold"]
+        accepted = ActionValidator.run(waiting, "A", [dict(type="ACCEPT_HELP", city="37", other="B"), END])
+        self.assertEqual(accepted["civs"]["B"]["gold"], before_gold - 1)
+        self.assertGreaterEqual(accepted["civs"]["B"]["gold"], 0)
+
+    def test_china_akademie_vorsorge_costs_two_gold_and_pauses_academy_science(self):
+        w = new_hex(19, disease=True)
+        w = to_active(w, "C")
+        city_id = next(j for j, t in w["cities"].items() if t["c"] == "C")
+        t = w["cities"][city_id]
+        t["buildings"].append("Akademie")
+        t["disease"].update(grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+                            focus="pest", phase="warning")
+        action = measure(city_id, "vorsorge", bar="pest")
+        # Bei 1 Gold illegal (keine negative Goldbilanz).
+        w["civs"]["C"]["gold"] = 1
+        self.assertNotIn(action, legal(w, "C"))
+        # Bei 2 Gold legal, kostet exakt 2 Gold und pausiert 1 Wissen der Akademie in diesem Zug.
+        w["civs"]["C"]["gold"] = 2
+        self.assertIn(action, legal(w, "C"))
+        base_sci = income(w, t)[3]
+        preview = ActionValidator.run(w, "C", [action], complete=False)
+        self.assertEqual(preview["civs"]["C"]["gold"], 0)
+        self.assertEqual(income(preview, preview["cities"][city_id])[3], max(0, base_sci - 1))
+        after = ActionValidator.run(w, "C", [action, END])
+        self.assertEqual(after["disease_variant_used"]["C"], w["round"])
+        self.assertNotIn("disease_science_pause", after["cities"][city_id])
+
+    def test_israel_lehrhaus_nothilfe_costs_one_gold_and_falls_back_at_zero_gold(self):
+        w = new_hex(19, disease=True)
+        w = to_active(w, "D")
+        city_id = next(j for j, t in w["cities"].items() if t["c"] == "D")
+        t = w["cities"][city_id]
+        t["buildings"].append("Lehrhaus")
+        t["build"] = "Kaserne"
+        t["work"] = 0
+        t["disease"].update(grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+                            focus="pest", phase="crisis", remaining=3, crises=1)
+        aid = measure(city_id, "nothilfe")
+        # Mit 1 Gold: Lehrhaus-Nothilfe (Bau läuft weiter, 1 Gold abgezogen).
+        w["civs"]["D"]["gold"] = 1
+        self.assertIn(aid, legal(w, "D"))
+        preview = ActionValidator.run(w, "D", [aid], complete=False)
+        self.assertEqual(preview["civs"]["D"]["gold"], 0)
+        after = ActionValidator.run(w, "D", [aid, END])
+        self.assertGreater(after["cities"][city_id]["work"], 0)
+        self.assertEqual(after["disease_variant_used"]["D"], w["round"])
+        # Ohne Gold (0 Gold): regulärer Bauzug-Ausweg bleibt legal und frei von Goldkosten.
+        broke = deepcopy(w)
+        broke["civs"]["D"]["gold"] = 0
+        self.assertIsNone(disease.nothilfe_variant(broke, broke["cities"][city_id]))
+        self.assertIn(aid, legal(broke, "D"))
+        after_broke = ActionValidator.run(broke, "D", [aid, END])
+        self.assertEqual(after_broke["cities"][city_id]["work"], 0)
+
+    async def test_plan_uses_discounted_costs_visibility_and_passes_audit(self):
+        import httpx
+        from ai.ollama.client import _plan
+        from ai.state import StateSerializer
+
+        w = new_hex(19, disease=True)
+        w = to_active(w, "C")
+        city_id = next(j for j, t in w["cities"].items() if t["c"] == "C")
+        w["cities"][city_id]["buildings"].append("Akademie")
+        w["cities"][city_id]["disease"].update(
+            grace=0, risk=dict(pest=60, malaria=0, cholera=0), focus="pest", phase="warning"
+        )
+        w["civs"]["C"]["gold"] = 2
+
+        # Snapshot zeigt variant für eigene Stadt, aber niemals fremde spy-Daten.
+        snap = StateSerializer.snapshot(w, "C")
+        self.assertEqual(snap["cities"][city_id]["disease"]["variant"]["id"], "akademie_vorsorge")
+        self.assertEqual(snap["cities"][city_id]["disease"]["variant"]["cost"], 2)
+        self.assertNotIn("spy", snap["cities"][city_id]["disease"])
+
+        def offline(request):
+            raise httpx.ConnectError("offline", request=request)
+
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "variant_audit.db"):
+            app.save("variant-audit", 0, "human", w, {})
+            async with httpx.AsyncClient(transport=httpx.MockTransport(offline)) as client:
+                after, event = await _plan(deepcopy(w), "C", client, timeout=5, model="test-model")
+            self.assertEqual(event["actions"], [measure(city_id, "vorsorge", bar="pest"), END])
+            app.save("variant-audit", 1, "human", after, dict(event, actor="C"))
+            self.assertEqual(verify("variant-audit"), 1)
+
+

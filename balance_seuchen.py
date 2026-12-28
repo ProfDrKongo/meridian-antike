@@ -140,7 +140,7 @@ def tally(w, c, actions, stats):
             stats["deduction"][key] += cut[index]
 
 
-def play(seed, scenario="base", policy="umsichtig"):
+def play(seed, scenario="base", policy="umsichtig", *, grant_variants=False):
     """Eine Partie mit festem Skript-Spieler; liefert Endstand und Messwerte."""
     w = new_hex(seed, difficulty="knight", culture=True, disease=True)
     if scenario == "weide":
@@ -150,19 +150,64 @@ def play(seed, scenario="base", policy="umsichtig"):
             if cell is not None:
                 w.setdefault("improvements", {})[str(cell)] = {
                     "kind": rules.PASTURE, "built_round": 1}
+    if grant_variants:
+        for town in w["cities"].values():
+            spec = rules.REALM_VARIANTS.get(town["c"])
+            if spec and spec["building"] not in town.get("buildings", ()):
+                town.setdefault("buildings", []).append(spec["building"])
     stats = empty_stats(w)
+    variant_uses = Counter()
     while not w["winner"] and w["round"] <= GAME_ROUNDS:
         actor = w["active"]
+        before_used = dict(w.get("disease_variant_used", {}))
         actions = plan(w, actor, policy)
         tally(w, actor, actions, stats)
         w = ActionValidator.run(w, actor, actions + [END])
+        after_used = w.get("disease_variant_used", {})
+        if after_used.get(actor) != before_used.get(actor):
+            variant_uses[actor] += 1
     stats["rounds"] = w["round"]
     stats["winner"] = w["winner"]
     stats["built"] = Counter(
         name for town in w["cities"].values() for name in town.get("buildings", ())
         if name in rules.BUILDINGS)
     stats["crises"] = sum(sickness.state(town)["crises"] for town in w["cities"].values())
+    stats["crises_by_civ"] = Counter()
+    for town in w["cities"].values():
+        stats["crises_by_civ"][town["c"]] += sickness.state(town)["crises"]
+    stats["variant_uses"] = variant_uses
     return w, stats
+
+
+def variant_comparison(seeds):
+    """Vergleicht die vier Reichsvarianten (Nilometer, Satrapenpalast, Akademie, Lehrhaus)."""
+    names = {"A": "Ägypten (Echnaton)", "B": "Persien (Xerxes)",
+             "C": "China (Sunzi)", "D": "Israel (Salomon)"}
+    by_civ = {
+        c: dict(
+            realm=names[c],
+            building=rules.REALM_VARIANTS[c]["building"],
+            variant=rules.REALM_VARIANTS[c]["id"],
+            city_turns=0,
+            crisis_turns=0,
+            crises=0,
+            variant_uses=0,
+        )
+        for c in ("A", "B", "C", "D")
+    }
+    for seed in seeds:
+        _, stats = play(seed, scenario="weide", policy="massnahmen", grant_variants=True)
+        for c, row in by_civ.items():
+            row["city_turns"] += stats["by_civ"][c]["city_turns"]
+            row["crisis_turns"] += stats["by_civ"][c]["crisis_turns"]
+            row["crises"] += stats["crises_by_civ"][c]
+            row["variant_uses"] += stats["variant_uses"][c]
+    for row in by_civ.values():
+        ct = row["city_turns"]
+        row["rate"] = round(100.0 * row["crisis_turns"] / ct, 2) if ct else 0.0
+        row["crises_rate"] = round(100.0 * row["crises"] / ct, 2) if ct else 0.0
+        row["crises_in_corridor"] = CORRIDOR[0] <= row["crises_rate"] <= CORRIDOR[1]
+    return dict(scenario="weide", policy="massnahmen", seeds=len(seeds), by_civ=by_civ)
 
 
 def search(seeds, scenario, policy="umsichtig"):
@@ -244,6 +289,8 @@ def main():
     parser.add_argument("--scenario", choices=("base", "weide", "both"), default="base")
     parser.add_argument("--policy", choices=(*POLICIES, "all"), default="all")
     parser.add_argument("--json", help="Messwerte zusätzlich als JSON schreiben")
+    parser.add_argument("--variants", action="store_true",
+                        help="Zusätzlichen Vergleich der vier Reichsvarianten ausgeben")
     parser.add_argument("--verify", action="store_true",
                         help="Messung wiederholen und identische Werte verlangen")
     args = parser.parse_args()
@@ -265,6 +312,14 @@ def main():
                 print(f"  Wiederholung identisch: {same}")
                 if not same:
                     raise SystemExit(1)
+    if args.variants:
+        vc = variant_comparison(seeds)
+        data["realm_variants"] = vc
+        print("Reichsvarianten-Vergleich (weide/massnahmen, mit Sondergebäude):")
+        for civ, row in vc["by_civ"].items():
+            print(f"  {civ} {row['realm']} ({row['building']}): "
+                  f"{row['crises_rate']:.2f} begonnene Krisen / 100 "
+                  f"({row['rate']:.2f} Krisenzüge / 100, Varianten-Einsätze: {row['variant_uses']})")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=1)
