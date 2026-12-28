@@ -12,7 +12,14 @@ from pathlib import Path
 from statistics import mean, median, pstdev
 
 from balance import expansion_benchmark, measure
-from engine.game import DIPLOMACY_ACTION_TYPES, ActionValidator, legal, new, new_hex
+from engine.game import (
+    DIPLOMACY_ACTION_TYPES,
+    ActionValidator,
+    diplomacy_pair_key,
+    legal,
+    new,
+    new_hex,
+)
 from rules.catalog import END, IMPASSABLE, N
 
 
@@ -21,15 +28,19 @@ def remap_realms_by_start_position(world, position_order):
     remapped = copy.deepcopy(world)
     starting_cities = sorted(remapped["cities"].values(), key=lambda city: city["p"])
     old_order = [city["c"] for city in starting_cities]
-    if len(order) != len(old_order) or set(order) != set(old_order):
+    if (len(order) != len(old_order) or set(order) != set(old_order)
+            or set(order) != set(remapped["civs"])):
         raise ValueError("position_order must be a permutation of the active civilizations")
     mapping = dict(zip(old_order, order))
 
-    from rules.antike import CITY_NAMES
+    from rules.antike import CITY_NAMES, city_hp
     old_civs = remapped["civs"]
     remapped["civs"] = {mapping[realm]: faction for realm, faction in old_civs.items()}
     for city in remapped["cities"].values():
-        new_owner = mapping[city["c"]]
+        old_owner = city["c"]
+        new_owner = mapping[old_owner]
+        if city["hp"] == city_hp(old_owner):
+            city["hp"] = city_hp(new_owner)
         city["c"] = new_owner
         if "name" in city:
             city["name"] = CITY_NAMES[new_owner][0]
@@ -64,25 +75,33 @@ def remap_realms_by_start_position(world, position_order):
             "".join(sorted(mapping.get(realm, realm) for realm in link)): round
             for link, round in remapped["war_peace"].items()
         }
-    if "civ_models" in remapped:
-        remapped["civ_models"] = {
-            mapping.get(realm, realm): model
-            for realm, model in remapped["civ_models"].items()
-        }
-    if "civ_rules" in remapped:
-        remapped["civ_rules"] = {
+    for field in ("civ_models", "civ_rules", "economy_events"):
+        if field in remapped:
+            remapped[field] = {
+                mapping.get(realm, realm): value
+                for realm, value in remapped[field].items()
+            }
+    snapshot = remapped.get("difficulty_snapshot")
+    if isinstance(snapshot, dict) and "civ_rules" in snapshot:
+        snapshot["civ_rules"] = {
             mapping.get(realm, realm): profile
-            for realm, profile in remapped["civ_rules"].items()
+            for realm, profile in snapshot["civ_rules"].items()
         }
-        snapshot = remapped.get("difficulty_snapshot")
-        if isinstance(snapshot, dict) and "civ_rules" in snapshot:
-            snapshot["civ_rules"] = copy.deepcopy(remapped["civ_rules"])
-    if remapped.get("active") in mapping:
-        remapped["active"] = mapping[remapped["active"]]
-    if remapped.get("player") in mapping:
-        remapped["player"] = mapping[remapped["player"]]
-    if remapped.get("winner") in mapping:
-        remapped["winner"] = mapping[remapped["winner"]]
+    if "diplomacy" in remapped:
+        remapped["diplomacy"] = {
+            diplomacy_pair_key(*(mapping.get(realm, realm) for realm in link.split("|"))): record
+            for link, record in remapped["diplomacy"].items()
+        }
+    for event in remapped.get("diplomacy_queue", ()):
+        for field in ("recipient", "other_civ"):
+            if event.get(field) in mapping:
+                event[field] = mapping[event[field]]
+    for wonder in remapped.get("wonders_built", {}).values():
+        if wonder.get("civ") in mapping:
+            wonder["civ"] = mapping[wonder["civ"]]
+    for field in ("active", "player", "winner"):
+        if remapped.get(field) in mapping:
+            remapped[field] = mapping[remapped[field]]
     return remapped
 
 
@@ -209,9 +228,11 @@ def describe(values):
     }
 
 
-def summarize_family(records, metric_fields):
+def summarize_family(records, metric_fields, realms=None):
+    if realms is None:
+        realms = sorted({record["realm"] for record in records})
     result = {}
-    for realm in "ABC":
+    for realm in realms:
         faction_records = [record for record in records if record["realm"] == realm]
         if not faction_records:
             result[realm] = {"scenarios": 0, "metrics": {}}
@@ -276,7 +297,14 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
     legacy_records = []
     stress_records = []
     processed_seeds = 0
-    expected_balance_cases = seeds * 36
+    first_hex = new_hex(seed_start)
+    legacy_starts = (10, 16, 67)
+    hex_realms = tuple(sorted(first_hex["civs"]))
+    legacy_realms = tuple(sorted(new(seed_start, legacy_starts)["civs"]))
+    hex_cases_per_seed = math.factorial(len(hex_realms)) * len(hex_realms)
+    legacy_cases_per_seed = math.factorial(len(legacy_starts)) * len(legacy_realms)
+    cases_per_seed = hex_cases_per_seed + legacy_cases_per_seed
+    expected_balance_cases = seeds * cases_per_seed
 
     def expired():
         return time.monotonic() - started >= max_seconds
@@ -285,13 +313,13 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
         if expired():
             break
         seed = seed_start + offset
-        base = new_hex(seed)
-        for order in permutations("ABC"):
+        base = first_hex if offset == 0 else new_hex(seed)
+        for order in permutations(hex_realms):
             if expired():
                 break
             world = remap_realms_by_start_position(base, order)
             positions = {city["c"]: city["p"] for city in world["cities"].values()}
-            for realm in "ABC":
+            for realm in hex_realms:
                 if expired():
                     break
                 result = expansion_benchmark(realm, seed=seed, world=world)
@@ -307,11 +335,11 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
                     "winner": result.get("winner"),
                 })
 
-        for starts in permutations((10, 16, 67)):
+        for starts in permutations(legacy_starts):
             if expired():
                 break
-            positions = dict(zip("ABC", starts))
-            for realm in "ABC":
+            positions = dict(zip(legacy_realms, starts))
+            for realm in legacy_realms:
                 if expired():
                     break
                 start_income, build_rounds, population, signal_round = measure(
@@ -329,7 +357,9 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
                     "population_round_12": population,
                     "signal_round": signal_round,
                 })
-        processed_seeds = offset + 1
+        if len(hex_records) + len(legacy_records) < (offset + 1) * cases_per_seed:
+            break
+        processed_seeds += 1
         if progress and processed_seeds % 10 == 0:
             print(
                 f"Balance-Sweep: {processed_seeds}/{seeds} Seeds, "
@@ -350,7 +380,7 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
     complete = balance_cases == expected_balance_cases and len(stress_records) == stress_games
     stress_winners = {
         winner: sum(game["winner"] == winner for game in stress_records)
-        for winner in ("A", "B", "C", "Remis")
+        for winner in (*hex_realms, "Remis")
     }
     return {
         "metadata": {
@@ -368,11 +398,13 @@ def run_audit(seed_start, seeds, stress_games, max_seconds, progress=True):
             "method": "fixed economy sequence plus test-only randomized legal actions; no Ollama calls",
         },
         "hex": summarize_family(
-            hex_records, ("tech_round", "building_round", "unit_round", "signal_round")),
+            hex_records, ("tech_round", "building_round", "unit_round", "signal_round"),
+            realms=hex_realms),
         "legacy_square": summarize_family(
             legacy_records, (
                 "start_food", "start_work", "start_gold", "start_science",
-                "settler_round", "schutze_round", "population_round_12", "signal_round")),
+                "settler_round", "schutze_round", "population_round_12", "signal_round"),
+            realms=legacy_realms),
         "stress": {
             "games": len(stress_records),
             "turns_total": sum(game["turns"] for game in stress_records),
@@ -394,7 +426,7 @@ def main(argv=None):
         description="Run deterministic balance and engine-stability audits without Ollama.")
     parser.add_argument("--seed-start", type=int, default=1)
     parser.add_argument("--seeds", type=int, default=300,
-                        help="Seeds for hex and legacy balance sweeps (36 scenarios per seed).")
+                        help="Seeds for hex and legacy balance sweeps.")
     parser.add_argument("--stress-games", type=int, default=50,
                         help="Random-legal-action games with invariant and replay checks.")
     parser.add_argument("--max-seconds", type=float, default=3300,

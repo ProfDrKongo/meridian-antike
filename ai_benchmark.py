@@ -13,8 +13,8 @@ from typing import Optional
 
 import httpx
 
-from ai.ollama.client import MODEL, TIMEOUT, decide
-from engine.game import new_hex
+from ai.ollama.client import TIMEOUT, decide
+from engine.game import new, new_hex
 
 
 @dataclass(frozen=True)
@@ -41,14 +41,17 @@ class GameRecord:
     turns: tuple[TurnRecord, ...]
 
 
-def validate_models(models):
-    if not isinstance(models, dict) or set(models) != set("ABC"):
-        raise ValueError("models must map exactly A, B, and C to model names")
-    if any(not isinstance(models[civ], str) or not models[civ].strip() for civ in "ABC"):
+def validate_models(models, seats=None):
+    if not isinstance(models, dict) or len(models) < 2:
+        raise ValueError("models must map at least two civilization IDs to model names")
+    if seats is not None and set(models) != set(seats):
+        raise ValueError(f"models must cover exactly these civilizations: {', '.join(seats)}")
+    if any(not isinstance(model, str) or not model.strip() for model in models.values()):
         raise ValueError("model names must be non-empty strings")
-    if len(set(models.values())) != 3:
-        raise ValueError("head-to-head requires three distinct model names")
-    return {civ: models[civ].strip() for civ in "ABC"}
+    normalized = {civ: models[civ].strip() for civ in (models if seats is None else seats)}
+    if len(set(normalized.values())) != len(normalized):
+        raise ValueError("head-to-head requires a distinct model name for each civilization")
+    return normalized
 
 
 def parse_models(value):
@@ -57,29 +60,31 @@ def parse_models(value):
         for assignment in value.split(","):
             civ, model_name = assignment.split("=", 1)
             civ = civ.strip()
-            if civ in models:
-                raise ValueError(f"duplicate civilization: {civ}")
-            models[civ] = model_name.strip()
+            if not civ or civ in models:
+                raise ValueError(f"empty or duplicate civilization ID: {civ!r}")
+            models[civ] = model_name
         return validate_models(models)
-    except (ValueError, TypeError) as exc:
-        raise argparse.ArgumentTypeError(
-            "use --models A=model1,B=model2,C=model3 with three distinct models"
-        ) from exc
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def rotated_model_assignments(models, games):
-    models = validate_models(models)
-    if isinstance(games, bool) or not isinstance(games, int) or games < 1 or games % 6:
-        raise ValueError("games must be a positive multiple of six for full seat rotation")
-    orders = tuple(permutations("ABC"))
+def rotated_model_assignments(models, games, seats=None):
+    models = validate_models(models, seats)
+    rotation_size = math.factorial(len(models))
+    if (isinstance(games, bool) or not isinstance(games, int)
+            or games < 1 or games % rotation_size):
+        raise ValueError(f"games must be a positive multiple of {rotation_size} for full seat rotation")
+    orders = tuple(permutations(models.values()))
     return [
-        dict(zip("ABC", (models[civ] for civ in orders[index % len(orders)])))
+        dict(zip(models, orders[index % rotation_size]))
         for index in range(games)
     ]
 
 
-async def play_game(world, client, game_index=0, seed=0, max_turns=180,
-                    timeout=TIMEOUT, default_model=MODEL):
+async def play_game(world, client, game_index=0, seed=0, max_turns=None,
+                    timeout=TIMEOUT):
+    if max_turns is None:
+        max_turns = 60 * len(world["civs"])
     if isinstance(max_turns, bool) or not isinstance(max_turns, int) or max_turns < 1:
         raise ValueError("max_turns must be a positive integer")
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
@@ -87,11 +92,11 @@ async def play_game(world, client, game_index=0, seed=0, max_turns=180,
         raise ValueError("timeout must be a finite positive number")
     started = time.monotonic()
     turn_records = []
-    civ_models = dict(world.get("civ_models", {}))
+    civ_models = validate_models(world.get("civ_models"), tuple(world["civs"]))
 
     while not world.get("winner") and len(turn_records) < max_turns:
         civ = world["active"]
-        model_name = civ_models.get(civ) or default_model
+        model_name = civ_models[civ]
         world, event = await decide(
             world, client, timeout=timeout, model_name=model_name
         )
@@ -182,12 +187,10 @@ def build_report(games, wall_clock_seconds, requested_games):
 
 
 async def run_head_to_head(models, games, seed_start, client, parallelism=1,
-                           max_turns=180, timeout=TIMEOUT):
-    models = validate_models(models)
-    assignments = rotated_model_assignments(models, games)
+                           max_turns=None, timeout=TIMEOUT, legacy=False):
     if isinstance(parallelism, bool) or not isinstance(parallelism, int) or parallelism < 1:
         raise ValueError("parallelism must be a positive integer")
-    if isinstance(max_turns, bool) or not isinstance(max_turns, int) or max_turns < 1:
+    if max_turns is not None and (isinstance(max_turns, bool) or not isinstance(max_turns, int) or max_turns < 1):
         raise ValueError("max_turns must be a positive integer")
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
             or not math.isfinite(timeout) or timeout <= 0):
@@ -196,10 +199,21 @@ async def run_head_to_head(models, games, seed_start, client, parallelism=1,
     semaphore = asyncio.Semaphore(parallelism)
     started = time.monotonic()
 
+    create_world = new if legacy else new_hex
+    first_world = create_world(seed_start, human_player=None)
+    seats = tuple(first_world["civs"])
+    rotation_size = math.factorial(len(seats))
+    if max_turns is None:
+        max_turns = 60 * len(seats)
+    if games is None:
+        games = rotation_size
+    assignments = rotated_model_assignments(models, games, seats)
+
     async def run_one(index, assignment):
         async with semaphore:
-            seed = seed_start + index // 6
-            world = new_hex(seed, human_player=None, civ_models=assignment)
+            seed = seed_start + index // rotation_size
+            world = first_world if index == 0 else create_world(seed, human_player=None)
+            world["civ_models"] = assignment
             return await play_game(
                 world, client, game_index=index, seed=seed, max_turns=max_turns,
                 timeout=timeout,
@@ -224,7 +238,7 @@ async def _run_cli(args):
         return await run_head_to_head(
             args.models, args.games, args.seed, client,
             parallelism=args.parallelism, max_turns=args.max_turns,
-            timeout=args.timeout,
+            timeout=args.timeout, legacy=args.legacy,
         )
 
 
@@ -233,26 +247,29 @@ def main(argv=None):
         description="Run a rotated head-to-head benchmark using the local Ollama API."
     )
     parser.add_argument("--models", type=parse_models, required=True,
-                        help="Three models, for example A=qwen2.5:7b,B=llama3.1:8b,C=gemma3:4b")
-    parser.add_argument("--games", type=int, default=6,
-                        help="Number of games; must be a multiple of six for full seat rotation.")
+                        help="Distinct model assignments for seats A, B, C, and D (A, B, and C with --legacy).")
+    parser.add_argument("--games", type=int,
+                        help="Number of games in full rotations. Defaults to one rotation (24 games, or 6 with --legacy).")
+    parser.add_argument("--legacy", action="store_true",
+                        help="Use the three-civilization 9×9 world.")
     parser.add_argument("--seed", type=int, default=19)
     parser.add_argument("--parallelism", type=int, default=1)
-    parser.add_argument("--max-turns", type=int, default=180)
+    parser.add_argument("--max-turns", type=int, help="Turn limit per game; defaults to 60 rounds for initial realm count.")
     parser.add_argument("--timeout", type=float, default=TIMEOUT)
     parser.add_argument("--out", help="Optional JSON report path; defaults to stdout.")
     parser.add_argument("--force", action="store_true",
                         help="Allow overwriting an existing report.")
     args = parser.parse_args(argv)
-    if args.games < 1 or args.games % 6:
-        parser.error("--games must be a positive multiple of six")
-    if (args.parallelism < 1 or args.max_turns < 1
+    if (args.parallelism < 1 or (args.max_turns is not None and args.max_turns < 1)
             or not math.isfinite(args.timeout) or args.timeout <= 0):
         parser.error("--parallelism, --max-turns, and --timeout must be positive and finite")
     if args.out and Path(args.out).exists() and not args.force:
         parser.error(f"{args.out} already exists; choose another path or pass --force")
 
-    report = asyncio.run(_run_cli(args))
+    try:
+        report = asyncio.run(_run_cli(args))
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.out:
         write_report(args.out, report, force=args.force)
     else:

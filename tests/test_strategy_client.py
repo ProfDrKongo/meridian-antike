@@ -128,19 +128,40 @@ class StrategyClient(unittest.IsolatedAsyncioTestCase):
 class StrategyAPI(unittest.TestCase):
     def test_persistent_routine_across_server_sessions(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app,"DB",Path(tmp)/"arena.db"):
-            def handler(request):
-                return reply("IDLE")
-            session = httpx.AsyncClient(transport=httpx.MockTransport(handler))
             with TestClient(app.app, headers={"X-Meridian":"1"}) as api:
                 game = api.post("/new?mode=arena").json()["game"]
-                for i in range(3):
-                    with patch.object(ai.httpx.AsyncClient, "post", session.post):
-                        event = api.post(f"/step?game={game}&n={i}",json=[]).json()["event"]
-                    self.assertEqual(event["source"],"Ollama")
-            asyncio.run(session.aclose())
+                world = app.load(game, 0)[2]
+                civs = set(world["civs"])
+                self.assertEqual(civs, {"A", "B", "C", "D"})
+                planned = set()
+                def idle_reply(url, **kwargs):
+                    response = reply("IDLE")
+                    response.request = httpx.Request("POST", url)
+                    return response
+
+                with patch.object(ai.httpx.AsyncClient, "post", side_effect=idle_reply) as post:
+                    for i in range(len(civs)):
+                        actor = world["active"]
+                        response = api.post(f"/step?game={game}&n={i}", json=[])
+                        self.assertEqual(response.status_code, 200)
+                        event = response.json()["event"]
+                        self.assertEqual(event["actor"], actor)
+                        self.assertEqual(event["source"], "Ollama")
+                        planned.add(actor)
+                        world = app.load(game, i + 1)[2]
+                        self.assertEqual(world["plans"][actor], event["strategy"])
+                self.assertEqual(planned, civs)
+                self.assertEqual(post.await_count, len(civs))
+                self.assertEqual(world["active"], "A")
+
             with TestClient(app.app, headers={"X-Meridian":"1"}) as api:
-                with patch.object(ai.httpx.AsyncClient,"post",side_effect=AssertionError("HTTP")):
-                    event = api.post(f"/step?game={game}&n=3",json=[]).json()["event"]
-                self.assertEqual(event["source"],"Engine-Routine")
-                self.assertEqual(event["strategy"], app.load(game,1)[2]["plans"]["A"])
-                self.assertEqual(verify(game),4)
+                with patch.object(ai.httpx, "AsyncClient", side_effect=AssertionError("HTTP")) as http_client:
+                    response = api.post(f"/step?game={game}&n={len(civs)}", json=[])
+                http_client.assert_not_called()
+                self.assertEqual(response.status_code, 200)
+                event = response.json()["event"]
+                self.assertEqual(event["actor"], "A")
+                self.assertEqual(event["source"], "Engine-Routine")
+                self.assertEqual(event["attempts"], [])
+                self.assertEqual(event["strategy"], app.load(game, 1)[2]["plans"]["A"])
+                self.assertEqual(verify(game), len(civs) + 1)

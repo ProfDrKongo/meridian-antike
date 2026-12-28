@@ -78,8 +78,9 @@ def expansion_benchmark(c, seed=19, starts=None, world=None):
 
 
 if __name__ == "__main__":
-    for side in "ABC":
+    for side in new(19)["civs"]:
         data = [measure(new(seed, pos), side)
                 for pos in permutations((10, 16, 67)) for seed in range(5)]
         print("9x9", side, len(data), data[0], all(x == data[0] for x in data))
+    for side in new_hex(19)["civs"]:
         print("17x13", side, expansion_benchmark(side))

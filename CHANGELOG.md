@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## v0.5 · Korrekturen für vier Reiche
+
+- Balance-Audit mit 96 Hex- und 18 Legacy-Szenarien je Seed. Vollständigkeit und Startpositionsrotationen für alle Reiche geprüft.
+- Modellvergleich mit vollständigen Zuordnungen für vier Reiche, 24 Rotationen und separatem Legacy-Modus für drei Reiche. Keine implizite Modellzuordnung.
+- Integrationstests für Spezialgebäude, Diplomatie, Strategie und Sitzungswechsel an aktive Reiche angepasst und Legacy-Abdeckung erhalten. Keine Änderung an Spielregeln oder Grafiken.
+
 ## Entwicklungsstand v0.5 (`feature/antike-v05-israel`)
 
 - Israel mit König Salomo, Jerusalem und Schleuderern ergänzt. Der Stand enthält die zugehörigen Grafiken, 3D-Modelle, Technologien, Spielregeln und Tests.

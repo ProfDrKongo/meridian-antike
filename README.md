@@ -113,9 +113,9 @@ Die Standardpartie ist strikt sequenziell. Ein höheres Limit beschleunigt sie n
 
 ## Balance- und Stabilitätsaudit
 
-`balance_audit.py` vergleicht die feste Forschungs-/Bausequenz über Seeds, Fraktionen und Startpositionen auf Hex- und Legacy-Karten. Zusätzlich spielt es Testpartien mit reproduzierbar zufällig gewählten legalen Befehlen und prüft Engine-Invarianten sowie Replay-Gleichheit. Diese Zufallszüge sind ausschließlich ein Stresstest, keine Laufzeit-KI; es gibt keine Ollama-Aufrufe.
+`balance_audit.py` vergleicht die feste Forschungs-/Bausequenz über Seeds, Fraktionen und Startpositionen auf Hex- und Legacy-Karten. Auf der Vier-Reiche-Hexkarte ergeben sich pro Seed 96 Szenarien; auf der klassischen Dreierkarte 18. Zusätzlich spielt es Testpartien mit reproduzierbar zufällig gewählten legalen Befehlen und prüft Engine-Invarianten sowie Replay-Gleichheit. Diese Zufallszüge sind ausschließlich ein Stresstest, keine Laufzeit-KI; es gibt keine Ollama-Aufrufe.
 
-Der vorhandene Bericht `reports/antike-balance-audit-20261227.json` stammt aus dem Regelstand vor v0.4 und ist kein Balance-Ergebnis für die aktuellen Spielregeln. Für eine v0.4-Auswertung den Audit mit dem folgenden Befehl neu ausführen.
+Der vorhandene Bericht `reports/antike-balance-audit-20261227.json` stammt aus dem Regelstand vor v0.4 und ist kein Balance-Ergebnis für die aktuellen Spielregeln. Für eine Auswertung von v0.5 den Audit mit dem folgenden Befehl neu ausführen.
 
 ```powershell
 C:\Meridian\.venv\Scripts\python.exe balance_audit.py --seeds 1000 --stress-games 250 --max-seconds 3300 --out reports\antike-balance-audit.json

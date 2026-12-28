@@ -2,6 +2,7 @@ import asyncio
 import json
 import unittest
 from collections import Counter
+from contextvars import ContextVar
 from unittest.mock import patch
 
 import httpx
@@ -13,6 +14,8 @@ from ai_benchmark import (
     TurnRecord,
     build_report,
     parse_models,
+    play_game,
+    rotated_model_assignments,
     run_head_to_head,
 )
 from engine.game import new_hex
@@ -70,6 +73,57 @@ class BenchmarkTests(unittest.TestCase):
             {"A": "model-a", "B": "model-b", "C": "model-c"},
         )
 
+    def test_four_seat_rotation_includes_every_assignment(self):
+        models = parse_models("D=model-d,B=model-b,A=model-a,C=model-c")
+
+        assignments = rotated_model_assignments(models, 48, tuple("ABCD"))
+
+        self.assertEqual(len({tuple(assignment.values()) for assignment in assignments[:24]}), 24)
+        self.assertEqual(assignments[:24], assignments[24:])
+        with self.assertRaisesRegex(ValueError, "multiple of 24"):
+            rotated_model_assignments(models, 6, tuple("ABCD"))
+
+    def test_hex_world_rejects_missing_model_before_any_turn(self):
+        models = parse_models("A=model-a,B=model-b,C=model-c")
+        world = new_hex(19, human_player=None, civ_models=models)
+
+        with self.assertRaisesRegex(ValueError, "A, B, C, D"):
+            asyncio.run(play_game(world, None))
+
+    def test_explicit_legacy_mode_runs_three_seat_rotation(self):
+        models = parse_models("A=model-a,B=model-b,C=model-c")
+
+        async def fake_decide(world, client, *, timeout, model_name):
+            self.assertNotIn("grid", world)
+            self.assertEqual(set(world["civs"]), set(models))
+            self.assertEqual(world["civ_models"][world["active"]], model_name)
+            return world, {"source": "Ollama"}
+
+        with patch("ai_benchmark.decide", fake_decide):
+            report = asyncio.run(run_head_to_head(
+                models, games=None, seed_start=19, client=None,
+                max_turns=1, legacy=True,
+            ))
+
+        self.assertEqual(report["metadata"]["games_completed"], 6)
+        self.assertEqual({game["seed"] for game in report["games"]}, {19})
+
+    def test_default_turn_budget_covers_sixty_rounds(self):
+        for legacy, seats in ((False, "ABCD"), (True, "ABC")):
+            models = {c: f"model-{c}" for c in seats}
+            budgets = []
+
+            async def fake_play(world, client, **kwargs):
+                budgets.append(kwargs["max_turns"])
+                return GameRecord(kwargs["game_index"], kwargs["seed"],
+                                  world["civ_models"], None, "", 0, ())
+
+            with patch("ai_benchmark.play_game", fake_play):
+                asyncio.run(run_head_to_head(
+                    models, games=None, seed_start=19, client=None, legacy=legacy))
+            self.assertEqual(len(budgets), 6 if legacy else 24)
+            self.assertEqual(set(budgets), {60 * len(seats)})
+
     def test_report_includes_retry_metrics_and_separate_elapsed_times(self):
         games = (
             GameRecord(
@@ -102,14 +156,25 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(report["metadata"]["game_time_seconds_total"], 2.0)
 
     def test_parallel_games_keep_rotated_model_assignments_isolated(self):
-        models = {"A": "model-a", "B": "model-b", "C": "model-c"}
+        models = parse_models("A=model-a,B=model-b,C=model-c,D=model-d")
         requests = []
+        current_assignment = ContextVar("current_assignment")
+
+        async def track_decision(world, client, **kwargs):
+            token = current_assignment.set(world["civ_models"])
+            try:
+                return await ollama_client.decide(world, client, **kwargs)
+            finally:
+                current_assignment.reset(token)
+
+        self_case = self
 
         class DelayedTransport(httpx.AsyncBaseTransport):
             async def handle_async_request(self, request):
                 await asyncio.sleep(0.005)
                 payload = json.loads(request.content)
                 view = json.loads(payload["messages"][1]["content"])
+                self_case.assertEqual(payload["model"], current_assignment.get()[view["me"]])
                 requests.append((view["me"], payload["model"]))
                 answer = {"reason": "Wait", "mode": "IDLE", "target": None}
                 return httpx.Response(
@@ -119,29 +184,30 @@ class BenchmarkTests(unittest.TestCase):
                 )
 
         async def run():
-            with patch.object(ollama_client, "LIMIT", asyncio.Semaphore(18)):
+            with (patch.object(ollama_client, "LIMIT", asyncio.Semaphore(24)),
+                  patch("ai_benchmark.decide", track_decision)):
                 async with httpx.AsyncClient(transport=DelayedTransport()) as client:
                     return await run_head_to_head(
-                        models, games=6, seed_start=19, client=client,
-                        parallelism=6, max_turns=6,
+                        models, games=None, seed_start=19, client=client,
+                        parallelism=6, max_turns=8,
                     )
 
         report = asyncio.run(run())
 
         expected = Counter(
             (civ, model)
-            for civ in "ABC"
+            for civ in models
             for model in models.values()
-            for _ in range(2)
+            for _ in range(6)
         )
         self.assertEqual(Counter(requests), expected)
-        self.assertEqual(report["metadata"]["games_completed"], 6)
-        self.assertEqual(report["metrics"]["turns"], 36)
+        self.assertEqual(report["metadata"]["games_completed"], 24)
+        self.assertEqual(report["metrics"]["turns"], 192)
         self.assertEqual(report["metrics"]["ollama_calls"], len(requests))
-        self.assertEqual(report["metrics"]["ollama_calls_per_game"], 3)
-        self.assertEqual(report["metrics"]["turns_by_source"], {"Ollama": 18, "Engine-Routine": 18})
+        self.assertEqual(report["metrics"]["ollama_calls_per_game"], 4)
+        self.assertEqual(report["metrics"]["turns_by_source"], {"Ollama": 96, "Engine-Routine": 96})
         for game in report["games"]:
-            self.assertEqual([turn["attempts_made"] for turn in game["turns"]], [1, 1, 1, 0, 0, 0])
+            self.assertEqual([turn["attempts_made"] for turn in game["turns"]], [1, 1, 1, 1, 0, 0, 0, 0])
 
 
 if __name__ == "__main__":

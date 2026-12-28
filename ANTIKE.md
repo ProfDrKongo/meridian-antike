@@ -90,10 +90,11 @@ Für Nicht-Knight-KI übersetzt `ai/ollama/client.py` die drei reservierten Diff
 
 Normale Modelle erhalten `num_predict=96` beim ersten Versuch und `64` beim Retry. Modelle, deren Name einen Eintrag aus `THINKING_MODEL_MARKERS` enthält (Standard: `deepseek-r1,qwq,qwen3,reasoning,thinking`), erhalten standardmäßig kein Limit. `THINKING_NUM_PREDICT` kann für solche Modelle optional ein festes positives Fallback setzen.
 
-Der separate Runner rotiert bei jedem Sechserzyklus alle Sitzzuordnungen:
+Der separate Runner ermittelt die aktiven Reiche aus der Welt. Auf der Hexkarte rotiert er bei jedem 24er-Zyklus alle Modellzuordnungen. Für einen Vergleich werden vier unterschiedliche lokal installierte Modelle benötigt. Die Modellnamen im Beispiel sind Platzhalter für deine Installation. Für klassische 9×9-Partien stehen sechs Rotationen mit `--legacy` bereit.
 
 ```bash
-python3 ai_benchmark.py --models A=qwen2.5:7b,B=llama3.1:8b,C=gemma3:4b --games 6 --parallelism 3
+python3 ai_benchmark.py --models A=modell-a,B=modell-b,C=modell-c,D=modell-d --games 24 --parallelism 1
+python3 ai_benchmark.py --legacy --models A=modell-a,B=modell-b,C=modell-c --games 6 --parallelism 1
 ```
 
 Jede Welt speichert ihre Zuordnung in `w["civ_models"]`; der Modellname wird als Aufrufparameter durch `play_game` bis zum Ollama-Client gereicht. Der Report weist `retry_rate` als Anteil der Züge mit Retry und `retry_success_rate` als Erfolgsanteil unter diesen Retry-Zügen aus. Timeout- und Schemafehler werden getrennt gezählt. `wall_clock_seconds` ist die tatsächliche Laufzeit der Serie; `game_time_seconds_total` ist die Summe der einzelnen Partiedauern.

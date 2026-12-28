@@ -1,7 +1,7 @@
 import unittest
 from copy import deepcopy
 
-from engine.game import ActionValidator, city, legal, new, new_hex, spawn
+from engine.game import ActionValidator, city, contacts, legal, new, new_hex, spawn
 from engine.strategy import MODES, apply_plan, expand, needs_strategy
 from rules.catalog import END
 
@@ -11,10 +11,12 @@ def plan(mode="IDLE", target=None):
 
 
 def next_round(world):
-    """Let B and C pass so A gets a real turn with updated contacts."""
-    for civ in ("B", "C"):
-        world = ActionValidator.run(world, civ, [END])
-    return world
+    """Pass intervening turns until A gets a real turn with updated contacts."""
+    for _ in world["civs"]:
+        if world["active"] == "A":
+            return world
+        world = ActionValidator.run(world, world["active"], [END])
+    raise AssertionError("A did not become active within one turn cycle")
 
 
 class StrategyGate(unittest.TestCase):
@@ -58,17 +60,21 @@ class StrategyGate(unittest.TestCase):
         self.assertTrue(needs_strategy(world, "A"))
 
     def test_new_contact_and_incoming_offer_trigger_once(self):
-        world = next_round(apply_plan(self.world, "A", plan(), [END]))
-        world["units"]["B2"]["p"] = 36
-        self.assertTrue(needs_strategy(world, "A"))
-        world = next_round(apply_plan(world, "A", plan(), [END]))
-        self.assertFalse(needs_strategy(world, "A"))
-        world["offers"].append(["A", "B", "TRADE"])
-        self.assertFalse(needs_strategy(world, "A"))
-        world["offers"] = [["B", "A", "TRADE"]]
-        self.assertTrue(needs_strategy(world, "A"))
-        world = next_round(apply_plan(world, "A", plan(), [END]))
-        self.assertFalse(needs_strategy(world, "A"))
+        for other in ("B", "D"):
+            with self.subTest(other=other):
+                world = next_round(apply_plan(self.world, "A", plan(), [END]))
+                self.assertNotIn(other, contacts(world, "A"))
+                world["units"][f"{other}2"]["p"] = 36
+                self.assertIn(other, contacts(world, "A"))
+                self.assertTrue(needs_strategy(world, "A"))
+                world = next_round(apply_plan(world, "A", plan(), [END]))
+                self.assertFalse(needs_strategy(world, "A"))
+                world["offers"].append(["A", other, "TRADE"])
+                self.assertFalse(needs_strategy(world, "A"))
+                world["offers"] = [[other, "A", "TRADE"]]
+                self.assertTrue(needs_strategy(world, "A"))
+                world = next_round(apply_plan(world, "A", plan(), [END]))
+                self.assertFalse(needs_strategy(world, "A"))
 
     def test_scout_contact_during_routine_is_seen_on_next_turn(self):
         self.world["units"]["B2"]["p"] = 42
@@ -90,7 +96,7 @@ class StrategyExpansion(unittest.TestCase):
         self.assertEqual(set(MODES), {"EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE"})
         for factory in (new_hex, new):
             world = factory(19)
-            for civ in "ABC":
+            for civ in world["civs"]:
                 for mode in MODES:
                     with self.subTest(factory=factory.__name__, civ=civ, mode=mode):
                         strategy = plan(mode)
