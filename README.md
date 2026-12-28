@@ -15,7 +15,7 @@ Die Schatzkammer zeigt verfügbare Güter und Verträge, das Stadtmenü die loka
 
 Alte Partien behalten ihre bisherige Wirtschaft. Für die automatisierten Prüfungen verwende `python -m unittest discover`, `node --test tests/*.test.mjs` und `node tests/seuchen.cjs`. Die Tests für den Modellclient verwenden simulierte Antworten. Für echte Modellzüge muss Ollama laufen.
 
-In v0.4 zeigen Städte ihre Wachstumsstufe und regionale Namen. Über „Seuchen · Vorschau“ öffnest du das [Planspiel](SEUCHEN.md) im eigenen Tab. Eine laufende KI-Arena vorher pausieren, falls sie im Hintergrund keine weiteren Züge ausführen soll.
+In v0.4 zeigen Städte ihre Wachstumsstufe und regionale Namen. Das [Seuchen-Planspiel](SEUCHEN.md) erreichst du bei laufendem Server direkt unter `/seuchen.html`, also etwa [http://127.0.0.1:8000/seuchen.html](http://127.0.0.1:8000/seuchen.html). Der frühere Knopf „Seuchen · Vorschau“ ist seit v0.5 aus dem Spiel entfernt; die Vorschau rechnet eigenständig und hat keinen Zugriff auf eine laufende Partie. Seit v0.8 kannst du die Seuchenregeln beim Start einer neuen Partie über das Kontrollkästchen „Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)“ direkt in der Kampagne einschalten; ohne Haken bleibt die Partie wie bisher frei von Seuchen, und alte Spielstände behalten ihren Stand.
 
 Ein lokales, rundenbasiertes 4X-Spiel mit vier eigenständigen Reichen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.11 oder 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig. v0.3 verwendet standardmäßig eine 17×13-Hexkarte im odd-r-Layout; das 9×9-Quadrat bleibt für ältere Spielstände und Tests kompatibel.
 
@@ -139,6 +139,8 @@ C:\Meridian\.venv\Scripts\python.exe balance_audit.py --seeds 1000 --stress-game
 ```
 
 Der Bericht enthält Stichprobengrößen, Median, p95, Streuung und Ergebnisse nach Fraktion und Startposition. Bestehende Dateien werden ohne `--force` nicht überschrieben. Ein Zeitlimit erzeugt einen als unvollständig markierten Teilbericht.
+
+`balance_seuchen.py` misst die Seuchenmechanik deterministisch ohne Modellaufrufe. Das Skript spielt Seeds 1–30 mit Kultur- und Seuchenregeln in fünf Spielweisen (umsichtig, massnahmen, bauten, brunnen, passiv) und zwei Szenarien (ohne und mit Weide) und zählt Krisenzüge sowie begonnene Krisen je 100 Stadtzüge. Die Werte stehen in [SEUCHEN.md](SEUCHEN.md), der Lauf hält sie in `reports/antike-seuchen-balance.json` fest.
 
 ## Bauplan in fünf Meilensteinen
 

@@ -1,6 +1,6 @@
 # Der Rat von Memphis · Krankheiten in Meridian
 
-**Spielentwurf für die Kampagne.** Die isolierte [Vorschau](ui/seuchen.html) ist bereits spielbar. Die folgenden Werte sind vorläufige Regeln für eine Partie mit 60 Runden. Sie beschreiben eine fiktive Spielwelt. Die Kuhweide steht für das gesamte Speicher- und Viehviertel. Die Kuh selbst löst keine Pest aus.
+**Kampagnenregeln ab v0.8, weiterhin mit eigenem Planspiel.** Die Regeln aus diesem Entwurf sind seit v0.8 in der Kampagne umgesetzt und lassen sich beim Start einer neuen Partie über das Kontrollkästchen „Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)“ einschalten (`POST /new?disease=true`, Engine `new_hex(..., disease=True)`). Ohne Haken und in alten Spielständen bleibt die Partie frei von Seuchen. Die isolierte [Vorschau](ui/seuchen.html) bleibt unter `/seuchen.html` erreichbar und rechnet unabhängig von einer laufenden Partie. Die Werte beschreiben eine fiktive Spielwelt; die Kuhweide steht für das gesamte Speicher- und Viehviertel, und die Kuh selbst löst keine Pest aus.
 
 ## Die erste Entscheidung
 
@@ -42,17 +42,19 @@ Je Stadt ist nur eine Krise aktiv. Andere Leisten pausieren bei höchstens 80. B
 
 Bauten belegen den normalen Produktionsplatz. Abgeschlossene Bauten wirken ab dem Folgezug. Eine Stadt kann nur eine aktive Gesundheitsmaßnahme pro Zug durchführen. Ist ein Beitrag durch Ausbau null, gilt der normale Rückgang. Der günstigste Ausweg muss auch für ein Reich ohne Gold erreichbar sein.
 
-## Identität der Reiche
+In der Kampagne kosten Bauaufträge ausschließlich Arbeit: Speicherhof 12, Entwässerung 12, Abwasserkanal 16, Brunnen 10 ohne und 12 mit Kulturspiel; die Goldangaben der Tabelle bleiben Richtwerte. Eine Nothilfe oder Stadtwache lässt den laufenden Bauauftrag ruhen, verwirft ihn aber nicht. Die Stadtwache (ein Bauzug) fasst einen enttarnten Spion und setzt die Pestleiste auf null.
 
-Optionale Varianten für den Balancetest, jeweils höchstens einmal je acht Runden im gesamten Reich.
+## Identität der Reiche (Ausblick)
+
+Optionale Varianten für einen späteren Balancetest, jeweils höchstens einmal je acht Runden im gesamten Reich. **Noch nicht umgesetzt**: Der Startmenü-Schalter kennt nur „an oder aus“, und alle vier Reiche spielen dieselben Regeln.
 
 - **Ägypten – Vorräte des Tempels.** Eine Stadt mit Nilometer bezahlt Nothilfe mit vier gelagerten Nahrungspunkten und produziert weiter.
 - **Persien – Boten des Königs.** Bei einem Satrapenpalast kostet Nachbarschaftshilfe nur ein Gold. Das Reich kann eine verbündete Stadt unterstützen.
 - **China – Register der Akademie.** Eine Stadt mit Akademie kann für zwei Gold Vorsorge treffen. Dafür entfällt ihr Akademiebonus in diesem Zug.
 
-Die erste Testserie läuft ohne Sonderboni, die zweite mit ihnen. Die Profile entscheiden über Ollama selbst, welche legalen Angebote sie nutzen.
-
 ## Spionage · Pest einschleppen
+
+### In der Vorschau
 
 In der Vorschau entsendet Persien oder China in Runde 15 einen Spion nach Memphis in Ägypten. Die Mission kostet acht der zehn Goldstücke des Angreifers. Danach wechselst du an den ägyptischen Hof. Das fremde Reich ist enttarnt und erhält eine Handelssperre von fünf Runden. Du siehst die verbleibende Dauer im Bericht.
 
@@ -62,7 +64,51 @@ Die Mission setzt die vorhandene Pestleiste auf 60. Wenn der Rat zweimal abwarte
 - Alternativ kostet die normale Vorsorge vier Gold. Die Leiste sinkt in vier Zügen auf null.
 - Nach dem Ausbruch verkürzt Nothilfe die Krise. Es folgen drei geschützte Züge.
 
-Für die Kampagne ist die Mission einmal pro Reich im Krieg ab Runde 15 vorgesehen. Nur sichtbare Städte außerhalb von Krise und Erholung dürfen ausgewählt werden. Bestehende Pestwerte werden nie gesenkt. Die Kosten, der Spion als Einheit, die Handelssperre und der Chronikeintrag sollen später vom Spielserver geprüft und gespeichert werden.
+### In der Kampagne (v0.8)
+
+Die Aktion `SPY` ist im Krieg ab Runde 15 erlaubt und kostet 8 Gold. Ziel ist eine sichtbare Stadt ohne Krise, Erholung und ohne bereits enttarnten Spion; je Reich und Krieg ist eine Mission möglich, nach einem Frieden zählt sie neu (`disease_missions`, `war_peace`). Die Mission setzt die Pestleiste auf mindestens 60 – bestehende Werte werden nie gesenkt –, verhängt fünf Runden Handelssperre (`trades`, `embargo_until`, blockiert neue Rohstoffverträge), senkt die Beziehung um 10 und schreibt einen öffentlichen Chronikeintrag. Der Spion wird als Datensatz in der Stadt geführt (`spy`: Angreifer, Runde, Zustand); eine eigene Figur auf der Karte gibt es weiterhin nicht.
+
+Gegenmittel sind dieselben wie in der Vorschau: Die Stadtwache (`MEASURE wache`) fasst den enttarnten Spion für einen Bauzug, Vorsorge senkt die Leiste um 35 Punkte und schützt vier Züge, Nothilfe verkürzt eine ausgebrochene Krise. Fällt die Leiste ohne Krise auf null, hält die Stadt das Ergebnis als `prevented` fest, nach einer überstandenen Krise als `survived`.
+
+## Umsetzung in der Kampagne (v0.8)
+
+- **Engine.** `rules/disease.py` hält Schwellen, Abzüge, Kosten und Namen, `engine/disease.py` den Ablauf. Der Zustand liegt als `disease` in jeder Stadt (`risk`, `shield`, `warned`, `grace`, `phase`, `focus`, `remaining`, `recovery`, `crises`, `paused`, `helped`, `spy`) und wird ausschließlich in `finish()` einmal je eigenem Zug fortgeschrieben. Es gibt keine Uhrzeit und keinen Grafikzufall in der Engine; die Sumpfverteilung nutzt `seed × 65537 + 8`.
+- **Karte.** Acht Sümpfe entstehen an Fluss- oder Meeresküsten auf Aue, Wüste oder Forst, nie im Startkranz und nie auf einem Rohstofffeld. Sie liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen` und kosten beim Straßenbau den Faktor 1,5.
+- **Aktionen.** `MEASURE` (Vorsorge, Nothilfe, Weidepause, Stadtwache), `HELP`, `ACCEPT_HELP` und `SPY` laufen durch `legal()` und `apply()`; `ActionValidator.run` prüft Kosten und Reihenfolge, die Vorschau arbeitet auf einer Kopie, und jede Aktion lässt sich bis zum Zugende zurücknehmen.
+- **Erträge.** Der Krisenabzug wirkt in `income()` nach der Kulturberechnung und ist auf den Stadtertrag begrenzt. `work_breakdown()` zeigt ihn als eigene Zeile `disease`; `total` bleibt gleich `income()[1]`.
+- **Chronik.** `w["disease_events"]` sammelt höchstens 60 Einträge mit Besitzerkennung (`None` = öffentlich). Die Ansicht gibt sie noch nicht aus.
+- **Sicht und Modell.** `ai/state.py` (`city_disease`) liefert nur eigene Städte mit Phase, führender Leiste, Leisten, Auslösern, Änderung, Abzug, Restzügen, Erholung, Startschutz, aktivem Schutz, Weidepause, Hilfe und geplanter Maßnahme. `spy`, `disease_missions`, `disease_offers`, `warned` und `crises` bleiben draußen; fremde Städte erscheinen nur als bekannte Karte. `ai/ollama/client.py` hängt mit `disease_prompt` einen Regel- und Maßnahmenhinweis an den Aktions-Prompt, der ohne Seuchen leer bleibt.
+- **Oberfläche.** Das Startmenü hat die Checkbox `#disease-mode`; `ui/seuchen.mjs` liefert Beschriftungen und Ableitungen; `ui/high-cultures.mjs` zeigt im Stadtmenü die Karte „Seuchenlage“ mit Chips, Ertragsabzug, drei Leisten und den legalen Maßnahmen und in der Übersicht Phase samt Sprung. `ui/game.js` ergänzt Sumpf- und Seuchenhinweise auf Karte und Städtekarten, `ui/world-models.js` Randzeichen je Phase (Vorzeichen, Warnung, Krise, Erholung) und `ui/world-nature.js` Schilf im Sumpf. Bei reduzierter Bewegung bleiben statische Symbole.
+
+
+## Balance-Messung (30 Seeds)
+
+`python balance_seuchen.py --seeds 30 --scenario both --policy all` spielt die Seeds 1–30 mit Kultur- und Seuchenregeln, Schwierigkeit `knight`, ohne Modellaufrufe und mit festem Skript-Spieler (Forschung Bogen, Archiv, Gilde, Optik, Signal; Gesundheitsbauten und Maßnahmen je nach Spielweise). Ein Lauf dauert rund zwei Minuten je Szenario; `reports/antike-seuchen-balance.json` hält die Werte fest. Die Partien enden mit Signal im Median nach 32 Runden und umfassen 3.723 (ohne Weide) beziehungsweise 3.719 (mit Weide) Stadtzüge. Das Szenario `weide` setzt zu Beginn eine bestehende Weide ins Stadtgebiet jeder Startstadt.
+
+| Spielweise | Krisenzüge je 100 Stadtzüge (ohne / mit Weide) | begonnene Krisen je 100 (ohne / mit Weide) | Ausfall (angewandt) |
+|---|---|---|---|
+| umsichtig (Brunnen, Kanal, Vorsorge, Nothilfe) | 0,00 / 0,00 | 0,00 / 0,00 | keiner |
+| massnahmen (Vorsorge und Nothilfe, keine Bauten) | 0,00 / 16,81 | 0,00 / 6,40 | ohne Weide keiner; mit Weide 54 Nahrung, 18 Gold |
+| bauten (Brunnen und Abwasserkanal) | 0,00 / 15,65 | 0,00 / 6,40 | ohne Weide keiner; mit Weide 28 Arbeit, 14 Gold |
+| brunnen (nur Brunnen) | 3,09 / 15,65 | 1,56 / 6,40 | 9 Nahrung, 3 Gold / 28 Arbeit, 14 Gold |
+| passiv (nichts) | 14,26 / 28,18 | 5,83 / 9,68 | 45 Nahrung, 15 Gold / 27 Nahrung, 48 Arbeit, 33 Gold |
+
+Auswertung: Der Zielkorridor 5–12 wird nur bei einer der beiden Zählweisen getroffen. Zählt man **begonnene Krisen** je 100 Stadtzüge, liegen die passiven und die halbherzigen Spielweisen im Korridor (5,83 bis 9,68), während volle Vorsorge bei 0,00 bleibt. Zählt man **Krisenzüge** – jede Krise dauert drei eigene Züge –, liegen alle Messwerte außerhalb: zwischen „nur Brunnen“ (3,09) und „passiv“ (14,26) liegt der Korridor, und mit Weide steigt die Last auf 15,65 bis 28,18. Die Ursache ist strukturell: Vorsorge kostet 4 Gold und nimmt einer Leiste 35 Punkte plus vier Züge Schutz, ein Brunnen ist für 12 Arbeit in einer Runde fertig, und die Partie endet mit Signal nach rund 32 Runden, also deutlich vor dem Rundenlimit 60. Wer gar nichts tut, zahlt dagegen spürbar: 14,26 Krisenzüge je 100 Stadtzüge ohne Weide und 5,83 begonnene Krisen; im passiven Szenario trägt Reich A mit 19,01 den höchsten Anteil, weil seine Auen die Bevölkerung schneller wachsen lassen. Der Abstand zwischen dem höchsten und dem niedrigsten Reich (A 19,01, B 14,26, C 12,32, D 11,33) bleibt unter 8 Prozentpunkten und wird hier nur berichtet; eine Regeländerung ist daraus nicht abgeleitet, die Messung ändert nichts am Spiel.
+
+## Umsetzung und Abnahme
+
+- Der Kampagnenmodus verwendet eine versionierte, optionale Stadtstruktur. Alle Übergänge laufen einmal je eigenem Zug. Keine Uhrzeit und kein Grafikzufall gelangen in die Engine. Der Validator prüft Kosten vor dem Festschreiben, die Vorschau arbeitet auf einer Kopie.
+- Eigene Städte liefern dem Ollama-Agenten nur Gefahr, Punkte, Änderung, Restzüge und legale Maßnahmen. Fremde Städte verraten bei Sicht nur das sichtbare Zeichen. Unsichtbare Städte erzeugen keine Partikel, Tooltips oder Meldungen. Im Beobachtermodus zeigt das Replay den gespeicherten Zustand.
+- Für die Abnahme sind Grenzwerte 39/40, 59/60, 99/100, Hygiene 29/30 und 49/50, gleichzeitige Krisen, leere Kassen, Eroberung und alte Spielstände zu testen. Eine Replay-Prüfung muss identische Erträge liefern. `tests/test_disease.py` deckt diese Fälle ab, dazu `audit.verify()` für Partien mit Seuchen.
+- Balancetest über 30 Kartenseeds mit wechselnden Startpositionen. Erfasst werden Krisenzüge pro 100 Stadtzüge, Ertragsausfälle, eingesetzte Maßnahmen, Rundenzahl bis Signal, Siegquote und Fallbacks. Zielwert für den ersten Test sind 5–12 Krisenzüge pro 100 Stadtzüge. Ein Reich mit mehr als 5 Prozentpunkten zusätzlicher Krisenlast wird separat untersucht. Die Messung oben erfüllt den Umfang ohne Fallbacks, weil kein Modell aufgerufen wird; die Ergebnisse stehen unter *Balance-Messung*.
+
+## Offene Punkte und Ausblick
+
+- **Routine- und Moduspfad für Maßnahmen.** `MEASURE`, `HELP`, `ACCEPT_HELP` und `SPY` sind legale Aktionen und stehen im Prompt, aber `engine/strategy.py` (`_plan`) und die Engine-Routine kennen noch keine eigenen Zugmuster für sie. Ein Modellplan mit diesen Aktionen wird geprüft und ausgeführt; ein Plan ohne sie führt keine Maßnahme aus. Eine feste Routinenregel (etwa Vorsorge ab Warnstufe oder Nothilfe in der Krise) und eine Gewichtung im Strategiemodus fehlen.
+- **Chronik in der Oberfläche.** `w["disease_events"]` wird geschrieben, aber weder an die Ansicht noch an ein Panel ausgeliefert. Sichtbar sind derzeit die Karte „Seuchenlage“, der Ertragsabzug und die Randzeichen.
+- **Reichsvarianten.** Nilometer-Nothilfe für Ägypten, ein Gold Nachbarschaftshilfe für Persien und Akademie-Vorsorge für China (siehe *Identität der Reiche*) sind Entwurf.
+- **Bild, Ton und Spion.** Ratten, Schwärme, Brunnenringe, der verhüllte Spion am Stadttor und die optionale Tonspur stehen noch aus; umgesetzt sind Randzeichen je Phase und Schilf im Sumpf. Der Spion ist ein Datensatz, keine Kartenfigur.
+- **Längere Partien und mehr Seeds.** Die Messung endet mit Signal nach rund 32 Runden. Partien bis zum Rundenlimit 60, Expansion mit mehreren Städten, Kriege und echte Modellzüge dürften die Krisenlast erhöhen; dafür fehlt noch eine Messreihe.
 
 ## Bilder, Ton und Lesbarkeit
 
@@ -70,13 +116,8 @@ Bei normalem Zoom zeigt ein Randzeichen den Zustand, ohne die Garnison zu verdec
 
 Im Sumpf schimmern Flügel über zwei versetzten Schilfbüscheln. Am Brunnen kreisen Wellen unter einem hölzernen Sperrzeichen. Vor Missionsbeginn steht ein verhüllter Spion am Stadttor. Für reduzierte Bewegung bleiben statische Symbole und Text erhalten. Eine optionale Tonspur spielt nur beim Phasenwechsel ein kurzes Rascheln, Summen, Tropfen oder einen Gong. Keine Dauergeräusche. Animationen laufen ausschließlich auf sichtbaren Feldern und verändern keine Spieldaten.
 
-## Umsetzung und Abnahme
-
-- Der spätere Kampagnenmodus verwendet eine versionierte, optionale Stadtstruktur. Alle Übergänge laufen einmal je eigenem Zug. Keine Uhrzeit und kein Grafikzufall gelangen in die Engine. Der Validator prüft Kosten vor dem Festschreiben, die Vorschau arbeitet auf einer Kopie.
-- Eigene Städte liefern dem Ollama-Agenten nur Gefahr, Punkte, Änderung, Restzüge und legale Maßnahmen. Fremde Städte verraten bei Sicht nur das sichtbare Zeichen. Unsichtbare Städte erzeugen keine Partikel, Tooltips oder Meldungen. Im Beobachtermodus zeigt das Replay den gespeicherten Zustand.
-- Für die Abnahme sind Grenzwerte 39/40, 59/60, 99/100, Hygiene 29/30 und 49/50, gleichzeitige Krisen, leere Kassen, Eroberung und alte Spielstände zu testen. Eine Replay-Prüfung muss identische Erträge liefern.
-- Balancetest über 30 Kartenseeds mit wechselnden Startpositionen. Erfasst werden Krisenzüge pro 100 Stadtzüge, Ertragsausfälle, eingesetzte Maßnahmen, Rundenzahl bis Signal, Siegquote und Fallbacks. Zielwert für den ersten Test sind 5–12 Krisenzüge pro 100 Stadtzüge. Ein Reich mit mehr als 5 Prozentpunkten zusätzlicher Krisenlast wird separat untersucht.
+Umgesetzt ist davon die statische Ebene: Randzeichen je Phase am Stadtrand, Schilf im Sumpf und die ruhende Fassung bei reduzierter Bewegung. Bewegungs- und Tonebene bleiben Ausblick.
 
 ## Umfang der Vorschau
 
-Die Webansicht setzt pro Szenario einen festen Startwert von 60 und +20 je ungeschütztem Zug. Im Spionageszenario beginnt die Warnung erst nach dem Entsenden. Die Vorschau zählt Gold, Schadensrunden und die Dauer der Handelssperre. Die übrigen Regeln, insbesondere Kartenauslöser, Baukosten, KI-Aktionen und tatsächlicher Handel, sind Entwurf. Die Vorschau hat keinen Zugriff auf die laufende Partie. Für die automatisierten Szenarien genügt `node tests/seuchen.cjs`.
+Die Webansicht liegt unter `/seuchen.html` und setzt pro Szenario einen festen Startwert von 60 und +20 je ungeschütztem Zug. Im Spionageszenario beginnt die Warnung erst nach dem Entsenden. Die Vorschau zählt Gold, Schadensrunden und die Dauer der Handelssperre. Die übrigen Regeln, insbesondere Kartenauslöser, Baukosten, KI-Aktionen und tatsächlicher Handel, waren Entwurf und sind seit v0.8 in der Kampagne umgesetzt. Die Vorschau hat keinen Zugriff auf die laufende Partie. Für die automatisierten Szenarien genügt `node tests/seuchen.cjs`.

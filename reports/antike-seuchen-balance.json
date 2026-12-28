@@ -1,0 +1,1207 @@
+{
+ "base/umsichtig": {
+  "city_turns": 3723,
+  "crisis_turns": 0,
+  "loss": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "measures": {},
+  "built": {
+   "Brunnen": 120,
+   "Abwasserkanal": 120
+  },
+  "crises": 0,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   30,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "scenario": "base",
+  "policy": "umsichtig",
+  "rate": 0.0,
+  "crises_rate": 0.0,
+  "crises_in_corridor": false,
+  "by_civ": {
+   "A": {
+    "city_turns": 947,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "B": {
+    "city_turns": 933,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "city_turns": 925,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "D": {
+    "city_turns": 918,
+    "crisis_turns": 0,
+    "rate": 0.0
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "base/massnahmen": {
+  "city_turns": 3723,
+  "crisis_turns": 0,
+  "loss": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "measures": {
+   "vorsorge": 303
+  },
+  "built": {},
+  "crises": 0,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   30,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "scenario": "base",
+  "policy": "massnahmen",
+  "rate": 0.0,
+  "crises_rate": 0.0,
+  "crises_in_corridor": false,
+  "by_civ": {
+   "A": {
+    "city_turns": 947,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "B": {
+    "city_turns": 933,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "city_turns": 925,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "D": {
+    "city_turns": 918,
+    "crisis_turns": 0,
+    "rate": 0.0
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "base/bauten": {
+  "city_turns": 3723,
+  "crisis_turns": 0,
+  "loss": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "measures": {},
+  "built": {
+   "Brunnen": 120,
+   "Abwasserkanal": 120
+  },
+  "crises": 0,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   30,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "scenario": "base",
+  "policy": "bauten",
+  "rate": 0.0,
+  "crises_rate": 0.0,
+  "crises_in_corridor": false,
+  "by_civ": {
+   "A": {
+    "city_turns": 947,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "B": {
+    "city_turns": 933,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "city_turns": 925,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "D": {
+    "city_turns": 918,
+    "crisis_turns": 0,
+    "rate": 0.0
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "base/brunnen": {
+  "city_turns": 3723,
+  "crisis_turns": 115,
+  "loss": {
+   "food": 9,
+   "work": 0,
+   "gold": 3,
+   "science": 0
+  },
+  "deduction": {
+   "food": 9,
+   "work": 0,
+   "gold": 3,
+   "science": 0
+  },
+  "measures": {},
+  "built": {
+   "Brunnen": 120
+  },
+  "crises": 58,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   30,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   2.4,
+   3.2,
+   2.4,
+   3.1,
+   6.2,
+   2.6,
+   3.9,
+   2.4,
+   2.4,
+   4.5,
+   2.4,
+   2.5,
+   2.6,
+   2.5,
+   2.4,
+   2.6,
+   3.1,
+   4.5,
+   2.5,
+   2.6,
+   2.6,
+   2.6,
+   4.4,
+   2.3,
+   2.5,
+   2.6,
+   3.2,
+   5.9,
+   2.4,
+   2.6
+  ],
+  "scenario": "base",
+  "policy": "brunnen",
+  "rate": 3.09,
+  "crises_rate": 1.56,
+  "crises_in_corridor": false,
+  "by_civ": {
+   "A": {
+    "city_turns": 947,
+    "crisis_turns": 90,
+    "rate": 9.5
+   },
+   "B": {
+    "city_turns": 933,
+    "crisis_turns": 19,
+    "rate": 2.04
+   },
+   "C": {
+    "city_turns": 925,
+    "crisis_turns": 6,
+    "rate": 0.65
+   },
+   "D": {
+    "city_turns": 918,
+    "crisis_turns": 0,
+    "rate": 0.0
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "base/passiv": {
+  "city_turns": 3723,
+  "crisis_turns": 531,
+  "loss": {
+   "food": 45,
+   "work": 0,
+   "gold": 15,
+   "science": 0
+  },
+  "deduction": {
+   "food": 45,
+   "work": 0,
+   "gold": 15,
+   "science": 0
+  },
+  "measures": {},
+  "built": {},
+  "crises": 217,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   30,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   14.3,
+   13.6,
+   13.5,
+   16.0,
+   16.9,
+   12.8,
+   15.7,
+   14.5,
+   14.2,
+   16.5,
+   13.5,
+   12.7,
+   12.8,
+   12.7,
+   12.8,
+   12.8,
+   15.4,
+   16.4,
+   14.0,
+   12.8,
+   12.8,
+   12.8,
+   17.0,
+   14.7,
+   13.4,
+   12.8,
+   14.4,
+   17.0,
+   13.8,
+   12.8
+  ],
+  "scenario": "base",
+  "policy": "passiv",
+  "rate": 14.26,
+  "crises_rate": 5.83,
+  "crises_in_corridor": true,
+  "by_civ": {
+   "A": {
+    "city_turns": 947,
+    "crisis_turns": 180,
+    "rate": 19.01
+   },
+   "B": {
+    "city_turns": 933,
+    "crisis_turns": 133,
+    "rate": 14.26
+   },
+   "C": {
+    "city_turns": 925,
+    "crisis_turns": 114,
+    "rate": 12.32
+   },
+   "D": {
+    "city_turns": 918,
+    "crisis_turns": 104,
+    "rate": 11.33
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "weide/umsichtig": {
+  "city_turns": 3719,
+  "crisis_turns": 0,
+  "loss": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 0,
+   "gold": 0,
+   "science": 0
+  },
+  "measures": {
+   "vorsorge": 330
+  },
+  "built": {
+   "Speicherhof": 120,
+   "Brunnen": 120,
+   "Abwasserkanal": 120
+  },
+  "crises": 0,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   29,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "scenario": "weide",
+  "policy": "umsichtig",
+  "rate": 0.0,
+  "crises_rate": 0.0,
+  "crises_in_corridor": false,
+  "by_civ": {
+   "A": {
+    "city_turns": 946,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "B": {
+    "city_turns": 932,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "city_turns": 924,
+    "crisis_turns": 0,
+    "rate": 0.0
+   },
+   "D": {
+    "city_turns": 917,
+    "crisis_turns": 0,
+    "rate": 0.0
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "weide/massnahmen": {
+  "city_turns": 3719,
+  "crisis_turns": 625,
+  "loss": {
+   "food": 54,
+   "work": 0,
+   "gold": 18,
+   "science": 0
+  },
+  "deduction": {
+   "food": 54,
+   "work": 0,
+   "gold": 18,
+   "science": 0
+  },
+  "measures": {
+   "vorsorge": 360
+  },
+  "built": {},
+  "crises": 238,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   29,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   18.3,
+   17.6,
+   17.5,
+   18.3,
+   18.5,
+   13.7,
+   18.9,
+   19.4,
+   18.1,
+   18.0,
+   17.5,
+   13.2,
+   15.4,
+   15.3,
+   17.6,
+   14.5,
+   18.5,
+   17.9,
+   16.5,
+   13.7,
+   14.5,
+   13.7,
+   17.8,
+   18.6,
+   16.0,
+   13.7,
+   18.4,
+   17.8,
+   17.9,
+   15.4
+  ],
+  "scenario": "weide",
+  "policy": "massnahmen",
+  "rate": 16.81,
+  "crises_rate": 6.4,
+  "crises_in_corridor": true,
+  "by_civ": {
+   "A": {
+    "city_turns": 946,
+    "crisis_turns": 179,
+    "rate": 18.92
+   },
+   "B": {
+    "city_turns": 932,
+    "crisis_turns": 159,
+    "rate": 17.06
+   },
+   "C": {
+    "city_turns": 924,
+    "crisis_turns": 149,
+    "rate": 16.13
+   },
+   "D": {
+    "city_turns": 917,
+    "crisis_turns": 138,
+    "rate": 15.05
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "weide/bauten": {
+  "city_turns": 3719,
+  "crisis_turns": 582,
+  "loss": {
+   "food": 0,
+   "work": 28,
+   "gold": 14,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 28,
+   "gold": 14,
+   "science": 0
+  },
+  "measures": {},
+  "built": {
+   "Speicherhof": 120,
+   "Brunnen": 120,
+   "Abwasserkanal": 120
+  },
+  "crises": 238,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   29,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   17.5,
+   16.8,
+   17.5,
+   18.3,
+   18.5,
+   12.0,
+   18.1,
+   16.9,
+   18.1,
+   18.0,
+   17.5,
+   11.4,
+   12.0,
+   12.7,
+   16.8,
+   12.0,
+   18.5,
+   17.9,
+   14.9,
+   12.0,
+   12.0,
+   12.0,
+   17.8,
+   18.6,
+   13.4,
+   12.0,
+   16.8,
+   17.8,
+   16.3,
+   12.0
+  ],
+  "scenario": "weide",
+  "policy": "bauten",
+  "rate": 15.65,
+  "crises_rate": 6.4,
+  "crises_in_corridor": true,
+  "by_civ": {
+   "A": {
+    "city_turns": 946,
+    "crisis_turns": 168,
+    "rate": 17.76
+   },
+   "B": {
+    "city_turns": 932,
+    "crisis_turns": 142,
+    "rate": 15.24
+   },
+   "C": {
+    "city_turns": 924,
+    "crisis_turns": 138,
+    "rate": 14.94
+   },
+   "D": {
+    "city_turns": 917,
+    "crisis_turns": 134,
+    "rate": 14.61
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "weide/brunnen": {
+  "city_turns": 3719,
+  "crisis_turns": 582,
+  "loss": {
+   "food": 0,
+   "work": 28,
+   "gold": 14,
+   "science": 0
+  },
+  "deduction": {
+   "food": 0,
+   "work": 28,
+   "gold": 14,
+   "science": 0
+  },
+  "measures": {},
+  "built": {
+   "Speicherhof": 120,
+   "Brunnen": 120
+  },
+  "crises": 238,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   29,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   17.5,
+   16.8,
+   17.5,
+   18.3,
+   18.5,
+   12.0,
+   18.1,
+   16.9,
+   18.1,
+   18.0,
+   17.5,
+   11.4,
+   12.0,
+   12.7,
+   16.8,
+   12.0,
+   18.5,
+   17.9,
+   14.9,
+   12.0,
+   12.0,
+   12.0,
+   17.8,
+   18.6,
+   13.4,
+   12.0,
+   16.8,
+   17.8,
+   16.3,
+   12.0
+  ],
+  "scenario": "weide",
+  "policy": "brunnen",
+  "rate": 15.65,
+  "crises_rate": 6.4,
+  "crises_in_corridor": true,
+  "by_civ": {
+   "A": {
+    "city_turns": 946,
+    "crisis_turns": 168,
+    "rate": 17.76
+   },
+   "B": {
+    "city_turns": 932,
+    "crisis_turns": 142,
+    "rate": 15.24
+   },
+   "C": {
+    "city_turns": 924,
+    "crisis_turns": 138,
+    "rate": 14.94
+   },
+   "D": {
+    "city_turns": 917,
+    "crisis_turns": 134,
+    "rate": 14.61
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ },
+ "weide/passiv": {
+  "city_turns": 3719,
+  "crisis_turns": 1048,
+  "loss": {
+   "food": 27,
+   "work": 48,
+   "gold": 33,
+   "science": 0
+  },
+  "deduction": {
+   "food": 27,
+   "work": 48,
+   "gold": 33,
+   "science": 0
+  },
+  "measures": {},
+  "built": {},
+  "crises": 360,
+  "rounds": [
+   32,
+   32,
+   32,
+   33,
+   33,
+   30,
+   32,
+   31,
+   32,
+   34,
+   32,
+   29,
+   30,
+   30,
+   32,
+   30,
+   33,
+   34,
+   31,
+   30,
+   30,
+   30,
+   34,
+   33,
+   30,
+   30,
+   32,
+   34,
+   31,
+   30
+  ],
+  "winners": {
+   "B": 8,
+   "A": 14,
+   "C": 7,
+   "D": 1
+  },
+  "per_seed": [
+   28.6,
+   28.8,
+   28.6,
+   27.5,
+   27.7,
+   28.2,
+   28.3,
+   29.0,
+   28.3,
+   27.1,
+   28.6,
+   27.2,
+   28.2,
+   28.8,
+   28.8,
+   28.2,
+   27.7,
+   26.9,
+   29.8,
+   28.2,
+   28.2,
+   28.2,
+   26.7,
+   27.9,
+   29.4,
+   28.2,
+   28.8,
+   26.7,
+   29.3,
+   28.2
+  ],
+  "scenario": "weide",
+  "policy": "passiv",
+  "rate": 28.18,
+  "crises_rate": 9.68,
+  "crises_in_corridor": true,
+  "by_civ": {
+   "A": {
+    "city_turns": 946,
+    "crisis_turns": 270,
+    "rate": 28.54
+   },
+   "B": {
+    "city_turns": 932,
+    "crisis_turns": 261,
+    "rate": 28.0
+   },
+   "C": {
+    "city_turns": 924,
+    "crisis_turns": 259,
+    "rate": 28.03
+   },
+   "D": {
+    "city_turns": 917,
+    "crisis_turns": 258,
+    "rate": 28.14
+   }
+  },
+  "rounds_median": 32.0,
+  "in_corridor": false
+ }
+}

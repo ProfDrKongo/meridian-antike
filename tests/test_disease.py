@@ -905,3 +905,33 @@ class DiseasePrompt(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("spy", disease)
         self.assertEqual(after["cities"]["37"]["disease"]["shield"]["pest"], rules.VORSORGE_TURNS - 1)
 
+
+class DiseaseBalance(unittest.TestCase):
+    """Die Messung aus balance_seuchen.py bleibt deterministisch und plausibel."""
+
+    def test_scripted_measurement_is_repeatable_and_shows_prevention_effect(self):
+        import balance_seuchen
+        passive = balance_seuchen.search([19], "base", "passiv")
+        again = balance_seuchen.search([19], "base", "passiv")
+        self.assertEqual(passive, again)
+        self.assertEqual(passive["city_turns"], 121)  # 31 Runden bis Signal, vier Reiche
+        self.assertEqual(passive["city_turns"],
+                         sum(row["city_turns"] for row in passive["by_civ"].values()))
+        self.assertLessEqual(passive["crisis_turns"], passive["city_turns"])
+        self.assertGreater(passive["crisis_turns"], 0)
+        self.assertEqual(passive["loss"]["work"], 0)  # ohne Weide nur Choleraausfälle
+
+        careful = balance_seuchen.search([19], "base", "umsichtig")
+        self.assertEqual(careful["crisis_turns"], 0)
+        self.assertEqual(dict(careful["built"]), {"Brunnen": 4, "Abwasserkanal": 4})
+        self.assertEqual(careful["loss"], dict.fromkeys(balance_seuchen.LEVELS, 0))
+        self.assertTrue(careful["crises_in_corridor"] is False)
+
+    def test_weide_scenario_adds_the_pest_trigger(self):
+        import balance_seuchen
+        base = balance_seuchen.search([19], "base", "massnahmen")
+        pasture = balance_seuchen.search([19], "weide", "massnahmen")
+        self.assertEqual(base["crisis_turns"], 0)
+        self.assertGreater(pasture["crisis_turns"], 0)
+        self.assertGreater(pasture["measures"]["vorsorge"], base["measures"]["vorsorge"])
+

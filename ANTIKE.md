@@ -8,7 +8,7 @@ Neue Partien starten mit den zusätzlichen Regeln. Ältere Spielstände behalten
 
 Ab 1, 2, 3, 5, 7 und 9 Einwohnern heißen die Stufen Siedlung, Dorf, Kleinstadt, Stadt, Großstadt und Metropole. Die Nahrungsschwelle zum Aufstieg beträgt weiterhin das Zwölffache der Bevölkerung. Vom Nahrungsertrag gehen die Einwohner über zwei und die Einwohner oberhalb der Versorgungskapazität ab. Gesundheit liefert bis zu drei Wachstumspunkte. Negative Stabilität halbiert den positiven Rest. Die Bevölkerung schrumpft auch bei Stillstand nicht.
 
-Die Grundkapazität beträgt vier. Kornspeicher und Aquädukt bringen je zwei Plätze. Die weiteren Gebäude nennt der Baukatalog. Gesundheit entsteht durch erschlossene lokale Nahrung, Wasserbauten und medizinische Versorgung. Der Wert dient auch als Schnittstelle für spätere Gesundheitsregeln.
+Die Grundkapazität beträgt vier. Kornspeicher und Aquädukt bringen je zwei Plätze. Die weiteren Gebäude nennt der Baukatalog. Gesundheit entsteht durch erschlossene lokale Nahrung, Wasserbauten und medizinische Versorgung. In Partien mit Seuchen (v0.8) bildet derselbe Wert die Grundlage der Hygiene.
 
 Zufriedenheit berücksichtigt Nahrung, Luxus, öffentliche Einrichtungen, Schutz, Kultur ab 40 Punkten, Feste, Regierung, Blüte und merkantilistische Besteuerung. Je vier Kriegsrunden geht ein Punkt verloren, höchstens drei. Überlastung kostet ebenfalls höchstens drei Punkte. Stabilität ergänzt Regierung, Einrichtungen und Spezialisten. Unter null entfällt je fehlendem Punkt eine Arbeit, maximal die Hälfte. Ab −4 fällt jede dritte Runde die Hälfte aus. Versorgung ausbauen, Feste feiern oder Friedensangebote nutzen.
 
@@ -74,7 +74,7 @@ Bauarbeiter und Han-Pioniere benötigen Maurer und ein eigenes Feld. Felder trag
 
 Ein erschlossenes Vorkommen liefert einen dauerhaften Zugang. Mehrfachvorkommen erhöhen die Anzahl möglicher Exporte. Es gibt keine Lagerbestände. Die folgenden Boni gelten vor Zufriedenheits- und Politikmodifikatoren.
 
-- Mindestens ein Nahrungsgut gibt jeder Stadt 1 Nahrung. Für die spätere Gesundheitsanzeige zählen lokale Nahrungsversorgung und Aquädukt je einen Punkt. Es gibt keine Seucheneffekte in der Kampagne.
+- Mindestens ein Nahrungsgut gibt jeder Stadt 1 Nahrung. Für die Gesundheitsanzeige zählen lokale Nahrungsversorgung und Aquädukt je einen Punkt. Seit v0.8 können Partien auf Wunsch Seuchen enthalten; die Regeln stehen unter *Seuchen und Gesundheitsmaßnahmen*.
 - Passende strategische Güter geben zusammen höchstens 1 Arbeit pro laufendem Projekt. Pferde helfen Reiterei und Streitwagen, Holz Schützen, Katapulten und Kornspeichern, Stein Mauern, Aquädukten und Lehrhäusern. Kupfer, Zinn und Eisen helfen passenden militärischen Projekten. Keine Einheit hängt zwingend von einem Gut ab.
 - Papyrus mit Archiv oder Kupfer und Zinn mit Maurer geben zusammen höchstens 1 Wissen. Verschiedene Luxuswaren geben bis zu 3 Zufriedenheitspunkte, mit Markt 1 Gold pro Stadt und auf jeder Straßenroute 1 Gold zusätzlich.
 - Ägypten erhält je 1 Nahrung bei lokaler Bewässerung, 1 Wissen durch Papyrus mit Nilometer und 1 Arbeit für Wunder mit Stein. Persiens Städte erhalten 1 Gold mit Straße und Pferden oder Satrapenpalast, überregionale Auslandsrouten 1 Gold. China erhält 1 Arbeit aus lokalen Spezialbetrieben und 1 Gold mit Seide und Akademie. Israel erhält 1 Nahrung bei Obstgärten oder Terrassenhöfen auf Hügeln, 1 Gold mit Stein und Lehrhaus sowie 1 Gold auf Routen bis Distanz 5.
@@ -83,13 +83,55 @@ Ein erschlossenes Vorkommen liefert einen dauerhaften Zugang. Mehrfachvorkommen 
 
 Pro Reichspaar ist ein Angebot oder Vertrag möglich. Angebote reservieren eine heimische Quelle für zwei Runden. Nach Annahme wird ein Zugang für fünf Runden getauscht oder für einmalig 3 Gold übertragen. Gold als angebotene Ware bezeichnet das natürliche Vorkommen, Gold als Gegenleistung die Zahlung. Importe dürfen nicht erneut exportiert werden. Bei Krieg, Gebietsverlust ohne Ersatzquelle oder Ablauf endet die Lieferung. Ältere aktive Verträge haben bei Knappheit Vorrang.
 
+## Seuchen und Gesundheitsmaßnahmen (v0.8)
+
+Neue Partien können die Seuchenregeln einschalten: `new_hex(..., disease=True)`, in der API `POST /new?disease=true`, im Startmenü das Kontrollkästchen „Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)“. Ohne Haken und in allen älteren Spielständen bleibt alles wie bisher. Die Werte stehen in `rules/disease.py`, der Ablauf in `engine/disease.py`; eine Partie mit Seuchen trägt `disease_version=1`.
+
+### Karte, Leisten und Auslöser
+
+Mit Seuchen entstehen acht Sumpffelder an Fluss- oder Meeresküsten auf Aue, Wüste oder Forst. Sümpfe meiden die Startkränze und überschreiben keine Rohstofffelder; sie liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. Jede Stadt führt drei getrennte Leisten von 0 bis 100 (Pest, Malaria, Cholera). Gezählt werden nur eigene Felder bis Hexdistanz eins; gleiche Ortsmerkmale zählen einmal, geplünderte Weiden nicht.
+
+| Leiste | Auslöser je eigenem Zug | Abzug je Krisenzug |
+|---|---|---|
+| Pest | +10 für eine Weide im Stadtgebiet, weitere +10 ab drei Einwohnern, −10 je Speicherhof; eingeschleppte Pest mindestens +20 | 2 Arbeit, 1 Gold |
+| Malaria | +10 für einen Sumpf im Stadtgebiet, weitere +10 in der Regenzeit (Runden 5–8 jedes Achterzyklus), −10 mit Entwässerung | 2 Arbeit, 1 Wissen |
+| Cholera | +10 unter 50 Hygiene, insgesamt +20 unter 30 | 3 Nahrung, 1 Gold |
+
+Die Hygiene ergibt sich aus `80 − 10 × Bevölkerung + 25 für einen Brunnen + 20 für einen Abwasserkanal`, begrenzt auf 0 bis 100. Ohne Auslöser sinkt eine Leiste um 10 je Zug; ein Vorsorgeschutz dreht den Anstieg in einen Rückgang von 10. Die Schwellen liegen bei 40 (Vorzeichen), 60 (Warnung) und 100 (Krise). Führend ist die höchste Leiste, bei Gleichstand die längere Warnzeit, danach die feste Reihenfolge Pest, Malaria, Cholera. Steht eine Leiste bei mindestens 80, wachsen die übrigen höchstens bis 80.
+
+### Krise, Erholung und Erträge
+
+Eine Krise dauert drei eigene Züge. In jedem davon kostet die führende Leiste ihren Abzug, begrenzt auf den jeweiligen Stadtertrag und nie unter null. Gespeichertes Gold, abgeschlossene Forschung und die Bevölkerung bleiben erhalten. Danach fällt die Leiste auf null und drei eigene Züge Erholung schützen alle Leisten. Neue Städte beginnen bei null mit zwei geschützten eigenen Zügen; eine Eroberung übernimmt den Stadtzustand, und der neue Besitzer schreibt ihn erst in seinem Zug fort. `income()` zieht den Krisenabzug nach der Kulturberechnung ab. `work_breakdown()` weist ihn als eigene Zeile `disease` aus; `total` bleibt gleich `income()[1]`.
+
+### Maßnahmen, Bauten und Nachbarschaftshilfe
+
+Je Stadt und Zug ist höchstens eine Gesundheitsmaßnahme möglich. Die Aktionen `MEASURE`, `HELP`, `ACCEPT_HELP` und `SPY` laufen durch den regulären Validator, lassen sich bis zum Zugende zurücknehmen und werden in der Vorschau auf einer Kopie geprüft.
+
+| Aktion | Kosten | Wirkung |
+|---|---|---|
+| Vorsorge (`MEASURE vorsorge`) | 4 Gold | −35 auf der gewählten Leiste, danach vier eigene Züge Schutz (−10 statt Anstieg). Nicht in Krise, Erholung oder bei laufendem Schutz. |
+| Nothilfe (`MEASURE nothilfe`) | ein Bauzug | Lässt einen Krisenzug entfallen; der Bauauftrag bleibt, ruht aber in dieser Runde. Erst ab zwei Rest-Krisenzügen und nur mit laufendem Bauauftrag. |
+| Weide ruhen lassen (`MEASURE weide`) | Ertragsverzicht | Schaltet den Weideauslöser um; je Weide im Stadtgebiet entfallen 1 Nahrung und 1 Arbeit. |
+| Stadtwache (`MEASURE wache`) | ein Bauzug | Nur bei enttarntem Spion, ohne Krise, Erholung oder Schutz: fasst ihn und setzt die Pestleiste auf null. |
+| Nachbarschaftshilfe (`HELP`, `ACCEPT_HELP`) | 3 Gold des Helfers | Angebot an eine sichtbare Stadt eines bekannten Reichs im Frieden; bei Annahme eine Nothilfe ohne Baupause, höchstens einmal je Krise. |
+
+Speicherhof und Entwässerung senken den Weide- beziehungsweise Sumpfauslöser um je 10; die Entwässerung kostet dauerhaft einen Nahrungspunkt je Sumpf. Brunnen (+25 Hygiene) und Abwasserkanal (+20, setzt Brunnen voraus) belegen den normalen Produktionsplatz. Bauaufträge kosten Arbeit: Speicherhof 12, Entwässerung 12, Abwasserkanal 16, Brunnen 10 ohne und 12 mit Kulturspiel; der Goldwert der Tabelle bleibt Balance-Richtwert. Fertige Bauten wirken ab dem Folgezug.
+
+### Spionage
+
+`SPY` ist im Krieg ab Runde 15 erlaubt, kostet 8 Gold und trifft eine sichtbare Stadt ohne Krise, Erholung oder laufenden Spion. Je Reich und Krieg ist eine Mission möglich; nach einem Frieden zählt sie neu. Die Mission setzt die Pestleiste auf mindestens 60, verhängt fünf Runden Handelssperre (Rohstoffverträge und Handelsangebote), senkt die Beziehung um 10 und schreibt einen öffentlichen Chronikeintrag. Vorsorge, Stadtwache oder eine überstandene Krise beenden die Mission; die Stadt hält das Ergebnis als `prevented` oder `survived` fest.
+
+### Sicht, Oberfläche und Modell
+
+Im Menschenmodus liefert `StateSerializer` ausschließlich die gefilterte Sicht des eigenen Reichs (`city_disease`): Phase, führende Leiste, Leisten, Auslöser, Änderung, Abzug, Restzüge, Erholung, Startschutz, aktiven Schutz, Weidepause, geleistete Hilfe und die geplante Maßnahme. Spion, Missionen, Angebote und interne Zähler bleiben draußen. Im Stadtmenü zeigt die Karte „Seuchenlage“ Chips, Ertragsabzug, die drei Leisten und die legalen Maßnahmen; die Übersicht nennt Phase und Sprung. Auf der 3D-Karte tragen betroffene Städte Randzeichen für Vorzeichen, Warnung, Krise und Erholung, Sümpfe zeigen Schilf. Ollama erhält dieselbe gefilterte Sicht und einen Regel- und Maßnahmenhinweis (`disease_prompt`), der nur in Partien mit Seuchen erscheint. Die Chronik `w["disease_events"]` sammelt höchstens 60 Einträge mit Besitzerkennung, ist aber noch nicht an die Ansicht angeschlossen (Ausblick in [SEUCHEN.md](SEUCHEN.md)).
+
 ## Spielwelt
 
 Die vier Reiche werden intern als `A`, `B`, `C`, `D` geführt und in `rules/personas.json` als Ägypten (Memphis), Persien (Susa), China (Chang’an) und Israel (Jerusalem) beschrieben. Die Karte bleibt fiktiv. Namen und Profile sind Thema, keine historische Simulation. Neue Partien starten standardmäßig mit einer 17×13-Hexkarte im odd-r-Layout; das frühere 9×9-Quadrat bleibt als Legacy-Format erhalten.
 
 ## Karte, Gelände und Sicht
 
-Die Standardkarte hat 221 Felder, bis zu sechs Nachbarn je Feld und die Feldnummer `17 × y + x`. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Salzpfanne und Ruinen werden aus dem Seed erzeugt. Salzpfannen entstehen bevorzugt in trockenen Becken nahe der Wüste; jede Startregion erhält genau eine, damit der frühe Goldzugang fair bleibt. Der Ertrag bleibt `1 Nahrung / 1 Arbeit / 2 Gold / 0 Wissen`. Ruinen ersetzen das frühere Glasfeld und liefern weiterhin `1 Nahrung / 1 Arbeit / 0 Gold / 2 Wissen`. Alte Spielstände mit `Salz`- und `Glas`-Feldern bleiben replayfähig und werden in UI und KI-Sicht als Salzpfanne beziehungsweise Ruinen dargestellt. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
+Die Standardkarte hat 221 Felder, bis zu sechs Nachbarn je Feld und die Feldnummer `17 × y + x`. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Salzpfanne und Ruinen werden aus dem Seed erzeugt. Salzpfannen entstehen bevorzugt in trockenen Becken nahe der Wüste; jede Startregion erhält genau eine, damit der frühe Goldzugang fair bleibt. Der Ertrag bleibt `1 Nahrung / 1 Arbeit / 2 Gold / 0 Wissen`. Ruinen ersetzen das frühere Glasfeld und liefern weiterhin `1 Nahrung / 1 Arbeit / 0 Gold / 2 Wissen`. Alte Spielstände mit `Salz`- und `Glas`-Feldern bleiben replayfähig und werden in UI und KI-Sicht als Salzpfanne beziehungsweise Ruinen dargestellt. Mit eingeschalteten Seuchen (v0.8) kommen bis zu acht Sümpfe an Fluss- oder Meeresküsten hinzu; sie meiden die Startkränze, überschreiben keine Rohstofffelder und liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
 
 Im Menschenmodus zeigt der Nebel aktuell sichtbares Gelände in voller Farbe, bereits früher erkundetes Gelände (`exploredTiles`) als abgedunkeltes Relief ohne verdeckte Feind- oder Grenzinformationen und unentdeckte Felder als Nebel; nicht sichtbare gegnerische Städte, Gebäude und Ereignisdetails werden herausgefiltert. Kontakte und bekannte Diplomatie bleiben erhalten. Ein Klick auf eine eigene Einheit markiert auf dem Hex-Canvas erreichbare Nachbarfelder grün und angreifbare Ziele rot zur Direktsteuerung. Mit aktiviertem **Auto-KI**-Schalter ziehen die KI-Gegner im Menschenmodus automatisch, bis du wieder am Zug bist. Die UI bietet `+`/`−`, Mausrad und Kartenknöpfe zum Zoomen, Ziehen zum Schwenken sowie Zwei-Finger-Zoom/-Schwenk; `⊞` passt die Karte ein und `Pos1` stellt die Übersicht her.
 
@@ -172,9 +214,10 @@ Der Kopf des Hauptbildschirms zeigt dauerhaft Goldbestand und Netto pro Runde (p
 ```bash
 python3 -m unittest tests.test_antike tests.test_v02
 python3 balance.py
+python3 balance_seuchen.py --seeds 30
 ```
 
-`tests/test_antike.py` prüft Einkommen, Sicht, Start-HP, Persiens Siedler, Chinas Rundeneinkommen, UI-Sichtschutz und die Referenzmessung. `tests/test_v02.py` prüft die Spezialkataloge, Kosten, Gebäudeproduktion, Einkommen nach Fertigstellung, Spawn, Kampf, Sichtschutz und HTTP-Preview/Commit. Der vollständige Lauf ist:
+`tests/test_antike.py` prüft Einkommen, Sicht, Start-HP, Persiens Siedler, Chinas Rundeneinkommen, UI-Sichtschutz und die Referenzmessung. `tests/test_v02.py` prüft die Spezialkataloge, Kosten, Gebäudeproduktion, Einkommen nach Fertigstellung, Spawn, Kampf, Sichtschutz und HTTP-Preview/Commit. `tests/test_disease.py` deckt Schwellen, Hygiene, Auslöser, Krise, Maßnahmen, Bauten, Spionage, Sichtbarkeitsfilter, Prompt und die deterministische Balance-Messung ab. Der vollständige Lauf ist:
 
 ```bash
 python3 -m unittest discover -v
