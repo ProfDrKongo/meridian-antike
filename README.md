@@ -1,8 +1,14 @@
-# Meridian · Antike v0.4
+# Meridian · Antike v0.6 – Die Reiche erwachen
+
+Starte eine **neue Hexpartie** für die Rohstoffwirtschaft. Über 🌾 blendest du Kartensymbole ein und aus. Wähle ein Feld, um den passenden Betrieb zu sehen. Nach der Erforschung von **Maurer** zeigt ein Bauarbeiter im eigenen Gebiet die Erträge vor dem Bau. Straßen lassen sich mit einem Betrieb kombinieren.
+
+Die Schatzkammer zeigt verfügbare Güter und Verträge, das Stadtmenü die lokale Versorgung. Über Diplomatie kannst du einem bekannten Reich ein Gut im Tausch oder für einmalig drei Gold anbieten. Bestätige geplante Aktionen am Zugende. Die [Wirtschaftsregeln](ANTIKE.md) beschreiben Zugang, Boni und Laufzeiten.
+
+Alte Partien behalten ihre bisherige Wirtschaft. Für die automatisierten Prüfungen verwende `python -m unittest discover`, `node --test tests/*.test.mjs` und `node tests/seuchen.cjs`. Die Tests für den Modellclient verwenden simulierte Antworten. Für echte Modellzüge muss Ollama laufen.
 
 In v0.4 zeigen Städte ihre Wachstumsstufe und regionale Namen. Über „Seuchen · Vorschau“ öffnest du das [Planspiel](SEUCHEN.md) im eigenen Tab. Eine laufende KI-Arena vorher pausieren, falls sie im Hintergrund keine weiteren Züge ausführen soll.
 
-Ein lokales, rundenbasiertes 4X-Spiel mit drei eigenständigen Fraktionen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.11 oder 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig. v0.3 verwendet standardmäßig eine 17×13-Hexkarte im odd-r-Layout; das 9×9-Quadrat bleibt für ältere Spielstände und Tests kompatibel.
+Ein lokales, rundenbasiertes 4X-Spiel mit vier eigenständigen Reichen. Diese Anleitung beschreibt den ausführbaren Referenzstand und die Abnahme bis zur Veröffentlichung. Zielplattform ist ein einzelner Rechner mit VS Code, Python 3.11 oder 3.12 und einem lokalen Ollama-Dienst. Alle Karten, Texte und Regeln sind eigenständig. v0.3 verwendet standardmäßig eine 17×13-Hexkarte im odd-r-Layout; das 9×9-Quadrat bleibt für ältere Spielstände und Tests kompatibel.
 
 ## Wechsel von v0.2
 

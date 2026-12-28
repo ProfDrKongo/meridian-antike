@@ -1,10 +1,11 @@
 import * as T from './vendor/three.module.js'
 import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
-import {routes} from './world-routes.js'
+import {resources, visibleResources} from './resources.mjs'
+import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js'
 import {terrain} from './world-terrain.js?v=flight'
-import {models} from './world-models.js'
+import {models} from './world-models.js?v=6'
 import {nature} from './world-nature.js?v=flight'
 import {loadGrove} from './world-grove.js?v=flight'
 
@@ -278,6 +279,29 @@ export function createWorld(host, fallback, forceCPU=false) {
     for(const t of data.targets){
       outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',found:'#ffcf52'}[t.kind],2.7,.84)
     }
+    if(showResources && data.resources){
+      ctx.save()
+      const r=clamp(scale*.34,8,15)
+      ctx.textAlign='center'
+      ctx.textBaseline='middle'
+      ctx.font=(r*1.25)+'px "Segoe UI Emoji", sans-serif'
+      for(const [index,name] of visibleResources(cells,data.resources)){
+        const c=cells[index]
+        const [px,py]=point(c.x,c.z,.19)
+        const x=px+scale*.39,y=py
+        if(x<0 || y<0 || x>w || y>h) continue
+        ctx.fillStyle='#071c23ed'
+        ctx.strokeStyle='#f8ce81'
+        ctx.lineWidth=1.3
+        ctx.beginPath()
+        ctx.arc(x,y,r,0,Math.PI*2)
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle='#ffefbc'
+        ctx.fillText(resources[name] || '◆',x,y)
+      }
+      ctx.restore()
+    }
     if(cells[data.selected]) outline(cells[data.selected],'#ffda67',3)
     if(cells[hover]) outline(cells[hover],'#fff9de',1.3,.93)
     ctx.textAlign='center'
@@ -348,10 +372,15 @@ export function createWorld(host, fallback, forceCPU=false) {
     const before=data
     const turnChanged=before && before.turn!==next.turn
     data=next
+    hover=-1
+    frame.querySelector('output').textContent=''
+    resourceButton.hidden=!data.resources
     if(fresh){stopFlight();reset();cursor=hover=-1}
     else if(turnChanged && next.selected==null) cursor=next.focusCells?.[0]??0
     const occupied=new Set(data.pieces.map(p=>p.p))
-    for(const id of Object.keys(data.improvements || {})) occupied.add(Number(id))
+    for(const entries of [data.improvements,data.roads]){
+      for(const id of Object.keys(entries || {})) occupied.add(Number(id))
+    }
     const cities=new Set(data.pieces.filter(p=>p.k==='Stadt').map(p=>p.p))
     if(fresh && data.tiles.length<data.grid.width*data.grid.height){
       const start=[...cities].find(i=>data.tiles.some(t=>t[0]===i && t[2]))
@@ -383,7 +412,7 @@ export function createWorld(host, fallback, forceCPU=false) {
       rebuildPlants()
       forestKey=locations
     }
-    const network=JSON.stringify([data.pieces.filter(p=>p.k==='Stadt').map(p=>[p.p,p.c]),data.tradeCooldowns,data.wars])
+    const network=JSON.stringify([data.pieces.filter(p=>p.k==='Stadt').map(p=>[p.p,p.c]),data.tradeCooldowns,data.tradeLinks,data.wars])
     if(network!==routeKey){
       release(traffic)
       travel=routes(T,traffic,data,cells,ground.height)
@@ -397,7 +426,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         transition=motion(T,effects,before,data,cells,ground.height)
       }
     }
-    const units=JSON.stringify([data.pieces,data.improvements])
+    const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources])
     if(armyKey!==units){
       release(armies)
       actors=models(T,armies,data,cells,ground.height)
@@ -468,6 +497,12 @@ export function createWorld(host, fallback, forceCPU=false) {
     grid=!grid
     lattice.setAttribute('aria-pressed',String(grid))
   })
+  let showResources=true
+  const resourceButton=button('🌾','Rohstoffsymbole ein- oder ausblenden',()=>{
+    showResources=!showResources
+    resourceButton.setAttribute('aria-pressed',String(showResources))
+  })
+  resourceButton.setAttribute('aria-pressed','true')
   button('↶','Nach links drehen',()=>angle-=Math.PI/6)
   button('↷','Nach rechts drehen',()=>angle+=Math.PI/6)
   button('−','Verkleinern',()=>magnify(.75))
@@ -483,7 +518,8 @@ export function createWorld(host, fallback, forceCPU=false) {
     dirty=true
   }
   function flyOver(now){
-    const dt=(now-flight.start)/1000
+    // A queued frame may have been timestamped before the click that started the flight.
+    const dt=Math.max(0,now-flight.start)/1000
     const p=flight.path.getPointAt((dt/flight.duration)%1)
     const ease=T.MathUtils.smoothstep(dt,0,2.4)
     const from=flight.saved
@@ -562,7 +598,9 @@ export function createWorld(host, fallback, forceCPU=false) {
     hover=i
     const target=data.targets.find(t=>t.cell===i)
     frame.querySelector('output').textContent=cells[i]?
-      target?.label||[cells[i].kind||'Unerforscht',data.improvementTypes?.[data.improvements?.[i]?.kind]?.name,i].filter(v=>v!=null).join(' · '):''
+      [target?.label || cells[i].kind || 'Unerforscht', !cells[i].explored && cells[i].kind ? data.resources?.[i] : null,
+        data.improvementTypes?.[data.improvements?.[i]?.kind]?.name,
+        data.roads?.[i] && data.improvements?.[i]?.kind !== 'ROAD' ? 'Straße' : null, i].filter(v=>v!=null).join(' · '):''
     dirty=true
   }
   canvas.onpointermove=e=>{

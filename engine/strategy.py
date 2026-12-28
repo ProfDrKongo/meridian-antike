@@ -20,7 +20,11 @@ def _active(plan, turn):
 
 
 def _incoming(w, c):
-    return sorted([sender, mode] for sender, recipient, mode in w["offers"] if recipient == c)
+    incoming = [[sender, mode] for sender, recipient, mode in w["offers"] if recipient == c]
+    incoming.extend([deal["seller"], "DEAL", deal["give"], deal["take"], deal["until"]]
+                    for deal in w.get("contracts", ())
+                    if deal["buyer"] == c and not deal["active"] and deal["until"] > w["round"])
+    return sorted(incoming)
 
 
 def needs_strategy(w, c):
@@ -127,7 +131,13 @@ def worker_sites(w, c):
     """Report only owned sites. The model chooses both the site and the improvement."""
     if "Maurer" not in w["civs"][c]["tech"]:
         return {}
-    blocked = {u["p"] for u in w["units"].values() if u["c"] != c or u["k"] != "Bauarbeiter"}
+    visible = sight(w, c)
+    blocked = {u["p"] for u in w["units"].values() if u["c"] != c
+               or u["k"] not in ("Bauarbeiter", "Han-Pionier")}
+    if w.get("economy_version") == 6:
+        from engine.game import buildable
+        return {p: buildable(w, p) for p, (_, owner) in sorted(borders(w).items())
+                if owner == c and p in visible and p not in blocked and passable(w, p)}
     return {p: w.get("improvements", {}).get(p, {}).get("kind")
             for p, (_, owner) in borders(w).items()
             if owner == c and p not in blocked and passable(w, p)}
@@ -137,6 +147,13 @@ def worker_order(w, c, target):
     if not isinstance(target, str):
         return None
     kind, _, number = target.partition(":")
+    if w.get("economy_version") == 6:
+        if not number.isascii() or not number.isdecimal() or len(number) > 3:
+            return None
+        p = int(number)
+        if kind in worker_sites(w, c).get(p, ()):
+            return kind, p
+        return None
     if kind not in ("FARM", "MINE", "ROAD"):
         return None
     sites = worker_sites(w, c)
@@ -148,7 +165,8 @@ def worker_order(w, c, target):
 
 def _construction(w, c, order, options):
     kind, site = order
-    workers = {i: u for i,u in owned(w,c,"units").items() if u["k"] == "Bauarbeiter"}
+    workers = {i: u for i,u in owned(w,c,"units").items()
+               if u["k"] in ("Bauarbeiter", "Han-Pionier") and not u["used"]}
     if not workers:
         if any(t["build"] == "Bauarbeiter" for t in owned(w,c,"cities").values()):
             return []
@@ -175,6 +193,10 @@ def _construction(w, c, order, options):
     return actions
 
 
+def deal_target(action):
+    return f"DEAL:{action['other']}:{action['give']}:{action['take']}"
+
+
 def expand(w, c, plan):
     if not _active(plan, w["round"]):
         raise ValueError("Invalid or expired strategy")
@@ -187,6 +209,10 @@ def expand(w, c, plan):
     scratch = deepcopy(w)
     actions = []
     options = legal(scratch, c)
+    if mode == "DIPLOMACY" and target and target.startswith("DEAL:"):
+        # A specific contract never authorizes other diplomatic actions.
+        matching = [a for a in options if a["type"] == "DEAL" and deal_target(a) == target]
+        return matching[:1] + [END.copy()]
     order = worker_order(w,c,target) if mode == "EXPAND" else None
     if order:
         actions = _construction(w,c,order,options)

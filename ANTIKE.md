@@ -1,6 +1,41 @@
-# Meridian · Antike v0.4
+# Meridian · Antike v0.6
 
-Die drei Reiche werden intern als `A`, `B`, `C` geführt und in `rules/personas.json` als Ägypten (Memphis), Persien (Susa) und China (Chang’an) beschrieben. Die Karte bleibt fiktiv. Namen und Profile sind Thema, keine historische Simulation. Neue Partien starten standardmäßig mit einer 17×13-Hexkarte im odd-r-Layout; das frühere 9×9-Quadrat bleibt als Legacy-Format erhalten.
+## Rohstoffe und Betriebe
+
+Auf neuen Hexkarten erhält jeder Startring Weizen oder Gerste, Holz und Salz. Weitere Vorkommen folgen den Geländetypen. Der getrennte Zufallsgenerator verwendet `seed × 65537 + 6`. Seltene Lebensräume werden zuerst belegt, danach erhalten freie geeignete Felder mit 30 % Wahrscheinlichkeit ein Vorkommen. Fische liegen auf begehbaren Flussfeldern. Nur aktuell sichtbare Felder zeigen Vorkommen.
+
+Bauarbeiter und Han-Pioniere benötigen Maurer und ein eigenes Feld. Felder tragen maximal einen Betrieb und eine Straße. Beim Roden oder Trockenlegen geht das natürliche Vorkommen verloren. Eine Reparatur reaktiviert beschädigte Infrastruktur.
+
+| Betrieb | Voraussetzung oder nutzbares Gut | Zusatzertrag pro Feld |
+|---|---|---|
+| Hof | Aue, Fluss oder Hügel, erschließt Weizen und Gerste | 1 Nahrung, 1 Arbeit |
+| Bewässerung | Aue, Fluss oder Wüste nahe Wasser oder Kanal, erschließt Getreide | 2 Nahrung |
+| Mine | Hügel, Ruinen, Salzpfanne oder Wüste, erschließt Kupfer, Zinn, Eisen, Gold und Edelsteine | 1 Arbeit, 1 Gold |
+| Steinbruch | Hügel, Ruinen, Salzpfanne oder Wüste, erschließt Stein und Salz | 1 Arbeit, 1 Gold |
+| Holzfällerlager | Forst mit Holz oder Zedernholz | 2 Arbeit |
+| Handelsposten | begehbares Land, erschließt Salz und Weihrauch | 2 Gold |
+| Weide | Rinder, Schafe oder Pferde | 1 Nahrung, 1 Arbeit |
+| Fischerei | Fische | 2 Nahrung |
+| Obstgarten | Datteln, Aue oder Hügel | 1 Nahrung, 1 Gold |
+| Spezialbetrieb | Papyrus, Seide oder Weihrauch | 1 Arbeit, 1 Gold |
+| Straße | begehbares Land | 1 Gold, mit Anschluss 2 Gold |
+
+### Versorgung und Balance
+
+Ein erschlossenes Vorkommen liefert einen dauerhaften Zugang. Mehrfachvorkommen erhöhen die Anzahl möglicher Exporte. Es gibt keine Lagerbestände. Die folgenden Boni gelten vor Zufriedenheits- und Politikmodifikatoren.
+
+- Mindestens ein Nahrungsgut gibt jeder Stadt 1 Nahrung. Für die spätere Gesundheitsanzeige zählen lokale Nahrungsversorgung und Aquädukt je einen Punkt. Es gibt keine Seucheneffekte in der Kampagne.
+- Passende strategische Güter geben zusammen höchstens 1 Arbeit pro laufendem Projekt. Pferde helfen Reiterei und Streitwagen, Holz Schützen, Katapulten und Kornspeichern, Stein Mauern, Aquädukten und Lehrhäusern. Kupfer, Zinn und Eisen helfen passenden militärischen Projekten. Keine Einheit hängt zwingend von einem Gut ab.
+- Papyrus mit Archiv oder Kupfer und Zinn mit Maurer geben zusammen höchstens 1 Wissen. Verschiedene Luxuswaren geben bis zu 3 Zufriedenheitspunkte, mit Markt 1 Gold pro Stadt und auf jeder Straßenroute 1 Gold zusätzlich.
+- Ägypten erhält je 1 Nahrung bei lokaler Bewässerung, 1 Wissen durch Papyrus mit Nilometer und 1 Arbeit für Wunder mit Stein. Persiens Städte erhalten 1 Gold mit Straße und Pferden oder Satrapenpalast, überregionale Auslandsrouten 1 Gold. China erhält 1 Arbeit aus lokalen Spezialbetrieben und 1 Gold mit Seide und Akademie. Israel erhält 1 Nahrung bei Obstgärten oder Terrassenhöfen auf Hügeln, 1 Gold mit Stein und Lehrhaus sowie 1 Gold auf Routen bis Distanz 5.
+
+### Handelsverträge
+
+Pro Reichspaar ist ein Angebot oder Vertrag möglich. Angebote reservieren eine heimische Quelle für zwei Runden. Nach Annahme wird ein Zugang für fünf Runden getauscht oder für einmalig 3 Gold übertragen. Gold als angebotene Ware bezeichnet das natürliche Vorkommen, Gold als Gegenleistung die Zahlung. Importe dürfen nicht erneut exportiert werden. Bei Krieg, Gebietsverlust ohne Ersatzquelle oder Ablauf endet die Lieferung. Ältere aktive Verträge haben bei Knappheit Vorrang.
+
+## Spielwelt
+
+Die vier Reiche werden intern als `A`, `B`, `C`, `D` geführt und in `rules/personas.json` als Ägypten (Memphis), Persien (Susa), China (Chang’an) und Israel (Jerusalem) beschrieben. Die Karte bleibt fiktiv. Namen und Profile sind Thema, keine historische Simulation. Neue Partien starten standardmäßig mit einer 17×13-Hexkarte im odd-r-Layout; das frühere 9×9-Quadrat bleibt als Legacy-Format erhalten.
 
 ## Karte, Gelände und Sicht
 

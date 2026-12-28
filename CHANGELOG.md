@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## v0.6 · Die Reiche erwachen
+
+- Neue Hexpartien erhalten 19 natürliche Rohstoffe, vier weitere Betriebe, getrennte Straßen und regionale Wirtschaftsboni. Die Karte zeigt Vorkommen, Betriebe und Handelswege.
+- Rohstofftausch und Verkauf benötigen beiderseitige Zustimmung. Der Validator prüft Verfügbarkeit, Preis, Krieg und Laufzeit.
+- Stadtversorgung, Rohstoffleiste und Ertragsvorschau ergänzen die Wirtschaftsmenüs. Gesundheitsdaten sind für die separate Seuchenvorschau vorbereitet.
+- Ollama sieht eigene Vorräte, Engpässe und legale Wirtschaftsaktionen. Die Engine validiert Modellaufträge und führt gespeicherte Pläne aus.
+- Alte Zustände behalten die bisherigen Bauregeln. Beim Rundflug werden Zeitstempel vor dem Start abgefangen.
+
 ## v0.5 · Korrekturen für vier Reiche
 
 - Balance-Audit mit 96 Hex- und 18 Legacy-Szenarien je Seed. Vollständigkeit und Startpositionsrotationen für alle Reiche geprüft.

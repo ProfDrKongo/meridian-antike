@@ -100,3 +100,14 @@ button:hover:not(:disabled),#go:hover:enabled {filter:brightness(1.18);border-co
   .world-tools{max-width:calc(100% - 12px);right:6px;bottom:6px;gap:2px;flex-wrap:wrap}
   .world-tools button{width:26px;height:29px;font-size:17px}
 }
+
+#stock-strip,.city-supply{grid-column:1/-1}
+#stock-strip{border-top:1px solid #97744566;padding-top:3px;margin-top:3px}
+.stock-note,#stock-list strong,.resource-trade strong{color:var(--gold)}
+.build-yield,.stock-note,.resource-trade small{display:block;font-size:.78rem;margin-top:4px}
+.build-yield,.resource-trade small{color:#c3d6c6}
+.resource-trade,#stock-list{width:100%;padding:10px;border:1px solid #96754288;border-radius:6px;background:#09202b}
+.resource-trade strong,.resource-trade select{display:block;margin-bottom:6px}
+.resource-trade select{width:100%;max-width:100%}
+.resource-trade p,#stock-list p{font-size:.85rem;margin:5px 0}
+#stock-list{margin:8px 0}

@@ -31,11 +31,26 @@
                   "TRADING_POST",
                   "DRAIN_MARSH",
                   "CLEAR_FOREST",
-                  "REPAIR"
+                  "REPAIR",
+                  "PASTURE",
+                  "FISHERY",
+                  "ORCHARD",
+                  "WORKS"
                 ]
               }
             },
             "required": ["type", "unit", "improvement"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["DEAL"]},
+              "other": {"type": "string", "enum": ["A", "B", "C", "D"]},
+              "give": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz"]},
+              "take": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz"]}
+            },
+            "required": ["type", "other", "give", "take"]
           },
           {
             "type": "object",

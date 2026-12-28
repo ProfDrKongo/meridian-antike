@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, ValidationError
-from ai.state import StateSerializer
-from engine.game import ActionValidator, contacts, owned
-from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order
+from ai.state import StateSerializer, shortages
+from engine.game import ActionValidator, contacts, owned, legal, sight, income, economy_summary
+from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order, deal_target
 from rules.catalog import END, YIELDS
 from rules.antike import BUILDINGS, SPECIAL, catalog, tech_catalog
 
@@ -50,6 +50,13 @@ WORKER_RULES = (
 def worker_prompt(w, c, *, strategy):
     if "Maurer" not in w["civs"][c]["tech"]:
         return ""
+    if w.get("economy_version") == 6:
+        instruction = ('EXPAND target "ART:Feld" nur aus sites (Art → Feldnummern). '
+                       'build zeigt sofort mögliche Aufträge je Einheit. '
+                       'Bauarbeiter werden bei Bedarf ausgebildet. ' if strategy else "")
+        return (instruction + "FARM/IRRIGATION/PASTURE/FISHERY/ORCHARD für Nahrung, "
+                "MINE/QUARRY/LUMBER_CAMP/WORKS für Rohstoffe, TRADING_POST für Handel. "
+                "ROAD ergänzt Betriebe, REPAIR repariert. ")
     if strategy:
         instruction = ('Für Bau: mode EXPAND, target "FARM:37", "MINE:37" oder "ROAD:37". '
                        'Ersetze 37 durch eine Nummer aus sites mit anderem oder leerem Bauwerk. '
@@ -176,7 +183,12 @@ async def decide_actions(w,client,timeout=TIMEOUT,last_reason=None,model_name=No
               .replace("@RULES@",compact(rules))
               .replace("@WORKER_RULES@",worker_prompt(w,c,strategy=False))
               .replace("@DIFFICULTY@",difficulty_block))
-    options, snapshot, retry_snapshot = snapshots(StateSerializer.snapshot(w,c,last_reason=last_reason))
+    view = StateSerializer.snapshot(w, c, last_reason=last_reason)
+    # UI-only previews duplicate the legal build list and quickly exceed the retry window.
+    if w.get("economy_version") == 6:
+        for field in ("buildPreview", "tileYields", "resourceWorks", "citySupply"):
+            view.pop(field, None)
+    options, snapshot, retry_snapshot = snapshots(view)
     log = []
     feedback = ""
     for attempt in range(2):
@@ -260,7 +272,8 @@ STRATEGY_SCHEMA = {
     "properties": {
         "reason": {"type": "string", "minLength": 1, "maxLength": 120},
         "mode": {"type": "string", "enum": list(MODES)},
-        "target": {"type": ["string", "null"]},
+        "target": {"type": ["string", "null"], "maxLength": 64,
+                   "description": "Reich, Technologie, ART:Feld oder DEAL:Reich:Ware:Gegenleistung"},
     },
     "required": ["reason", "mode", "target"],
 }
@@ -289,6 +302,56 @@ async def prewarm(client, model_name=MODEL):
             response.raise_for_status()
 
 
+def economy_report(w, c):
+    """Keep strategy input small and confined to the same visibility as the UI."""
+    from engine.contracts import supply
+    from engine.resources import resource, STRATEGIC
+
+    visible = sorted(sight(w, c))
+    deposits = {p: resource(w, p) for p in visible if resource(w, p)}
+    balance = economy_summary(w, c)
+    towns = {key: dict(pop=t["pop"], income=income(w, t))
+             for key, t in owned(w, c, "cities").items()}
+    report = dict(resources=deposits, supply=supply(w, c),
+                  netGold=balance["net_per_turn"], shortages=shortages(towns, balance))
+    roads = sorted(int(p) for p in w.get("roads", {}) if int(p) in visible)
+    if roads:
+        report["roads"] = roads
+    improvements = {int(p): imp["kind"] for p, imp in w.get("improvements", {}).items()
+                    if int(p) in visible}
+    if improvements:
+        report["improvements"] = improvements
+    local = set(deposits.values()) & STRATEGIC.keys()
+    if local:
+        report["strategic"] = {name: STRATEGIC[name][0] for name in sorted(local)}
+    contracts = [d for d in w.get("contracts", ()) if c in (d["seller"], d["buyer"])]
+    if contracts:
+        report["contracts"] = [[d["seller"], d["buyer"], d["give"], d["take"],
+                                d["until"], d["active"]] for d in contracts]
+    builds, sell, accept = {}, {}, []
+    incoming = {(d["seller"], d["give"], d["take"]) for d in contracts
+                if not d["active"] and d["buyer"] == c}
+    for action in legal(w, c):
+        if action["type"] == "BUILD":
+            builds.setdefault(action["unit"], []).append(action["improvement"])
+        elif action["type"] == "DEAL":
+            other, give, take = (action[k] for k in ("other", "give", "take"))
+            if (other, give, take) in incoming:
+                accept.append(deal_target(action))
+            else:
+                sell.setdefault((other, give), []).append(take)
+    if builds:
+        report["build"] = builds
+    if accept:
+        report["accept"] = accept
+    if sell:
+        # Many goods share the same set of payment options.
+        report["sell"] = sorted({other for other, _ in sell})
+        report["goods"] = sorted({give for _, give in sell})
+        report["payments"] = sorted({take for choices in sell.values() for take in choices})
+    return report
+
+
 def strategy_report(w, c):
     civ = w["civs"][c]
     towns = list(owned(w, c, "cities").values())
@@ -296,12 +359,20 @@ def strategy_report(w, c):
     summary = dict(count=len(towns), population=sum(t["pop"] for t in towns),
                    building=sum(bool(t["build"]) for t in towns))
     if "Maurer" in civ["tech"]:
-        summary.update(sites=worker_sites(w,c), workers=[u["p"] for u in units if u["k"]=="Bauarbeiter"])
+        sites = worker_sites(w, c)
+        if w.get("economy_version") == 6:
+            grouped = {}
+            for p, kinds in sites.items():
+                for kind in kinds:
+                    grouped.setdefault(kind, []).append(p)
+            sites = grouped
+        summary.update(sites=sites, workers=[u["p"] for u in units if u["k"] in ("Bauarbeiter", "Han-Pionier")])
     elif not civ["goal"]:
         summary["research_option"] = "Maurer (30)"
     return dict(
         me=c, round=w["round"],
-        economy={**{key: civ[key] for key in ("gold", "science", "goal", "tech")},
+        economy={**(economy_report(w, c) if w.get("economy_version") == 6 else {}),
+                 **{key: civ[key] for key in ("gold", "science", "goal", "tech")},
                  "units": len(units), "settlers": sum(u["k"] == "Siedler" for u in units)},
         cities_summary=summary,
         neighbors=[dict(id=other, war=any(c in pair and other in pair for pair in w["wars"]),
@@ -677,6 +748,12 @@ async def _plan(w, c, client, timeout, model):
               "Nur JSON: reason kurz auf Deutsch, mode aus available_modes, target null oder "
               "bekannte Reichs-ID für Diplomatie/Angriff bzw. Forschungsziel. ATTACK kann Krieg auslösen."
               + " " + worker_prompt(w,c,strategy=True) + difficulty)
+    if w.get("economy_version") == 6:
+        system += (" Prüfe shortages (food: langsame Städte, gold: Defizit), supply und resources. "
+                   "Wähle Nahrung, Ausbau, strategische Rohstoffe, Handel oder Infrastruktur. "
+                   "DIPLOMACY: target exakt aus accept oder DEAL:Reich:Ware:Gegenleistung "
+                   "aus sell, goods, payments. Kein Selbsttausch. Gold als Gegenleistung=3 Gold einmalig. "
+                   "contracts=[Verkäufer,Käufer,Ware,Gegenleistung,bis,aktiv].")
     report = compact(strategy_report(w,c))
     log = []
     feedback = ""
@@ -711,9 +788,13 @@ async def _plan(w, c, client, timeout, model):
             answer = json.loads(raw)
             STRATEGY_GUARD.validate(answer)
             target = answer["target"]
-            if answer["mode"] == "EXPAND" and target and target.startswith(("FARM:", "MINE:", "ROAD:")):
-                if worker_order(w,c,target) is None:
-                    raise ValueError("Ungültiges Bauziel. Wähle eine freie eigene Position aus sites.")
+            if target and ":" in target:
+                if target.startswith("DEAL:"):
+                    if answer["mode"] != "DIPLOMACY" or not any(
+                            a["type"] == "DEAL" and deal_target(a) == target for a in legal(w, c)):
+                        raise ValueError("Ungültiger Vertrag. Nur DIPLOMACY mit accept oder sell.")
+                elif answer["mode"] != "EXPAND" or worker_order(w, c, target) is None:
+                    raise ValueError("Ungültiges Bauziel. Nur EXPAND mit ART:Feld aus sites.")
             if not answer["reason"].strip():
                 raise ValueError("Leere Begründung")
         except (TimeoutError, httpx.HTTPError, ValidationError, ValueError, TypeError,
@@ -726,7 +807,9 @@ async def _plan(w, c, client, timeout, model):
             continue
         finally:
             record["ms"] = round((time.monotonic()-start)*1000)
-        plan = dict(mode=answer["mode"], target=answer["target"], expires_turn=w["round"]+PLAN_ROUNDS)
+        # A contract is a one-off instruction, never a standing order to renew.
+        duration = 1 if target and target.startswith("DEAL:") else PLAN_ROUNDS
+        plan = dict(mode=answer["mode"], target=target, expires_turn=w["round"]+duration)
         return _execute(w, c, plan, "Ollama", answer["reason"], model, log)
     return ActionValidator.run(w,c,[END]), dict(source="Fallback", attempts=log, model=model,
         reason="Zwei Fehlversuche. Zug ausgesetzt.", actions=[END])

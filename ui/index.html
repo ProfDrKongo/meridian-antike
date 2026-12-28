@@ -63,6 +63,7 @@
             aria-haspopup="dialog" aria-controls="finance-menu">
       <span>Schatzkammer</span><strong id="treasury-balance">–</strong>
       <small id="treasury-delta"></small>
+      <small id="stock-strip" hidden></small>
     </button>
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
@@ -232,6 +233,7 @@
         <button id="finance-close" type="button" aria-label="Finanzmenü schließen">×</button>
       </header>
       <section id="finance-kpis" class="finance-kpis" aria-label="Wirtschaftskennzahlen"></section>
+      <section id="stock-list" hidden aria-label="Rohstoffe und Lieferverträge"></section>
       <p id="finance-notice" class="finance-notice" role="status" aria-live="polite"></p>
       <div class="finance-columns">
         <section>

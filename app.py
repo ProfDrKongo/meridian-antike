@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer
+from engine import resources
 from engine.game import (
     new_hex, ActionValidator, borders, income, production_cost, tile_yields,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
@@ -111,6 +112,7 @@ def view(game,n,mode,w,event):
                  diplomacyQueue=diplomacy_queue,
                  wondersBuilt=w.get("wonders_built", {}),
                  economySummary=economy_summary(w, viewer))
+        v.update(resources.view(w, viewer, range(len(w['tiles']))))
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],

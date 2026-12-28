@@ -12,6 +12,7 @@ tiles=[Feld,Terrain,Eigentümer], exploredTiles=[Feld,Terrain] (früher erkundet
 Gleiche Gegenofferte schließt Frieden oder bringt beiden 3 Gold (danach 4 Runden Handelspause in tradeCooldowns). WAR wirkt sofort.
 Heilung am Zugende: ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8); Städte +1 LP. Forst gibt verteidigenden Einheiten auf Hexkarten -1 Schaden.
 Fluss zählt wie Aue für Ägypten/Nilometer; Optik gibt Küstenstädten mit Meer im Gebiet +2 Gold.
+resources zeigt sichtbare Vorkommen, supply deine Versorgung, shortages Engpässe. Gegen Nahrungsmangel helfen FARM, PASTURE, FISHERY und ORCHARD; für strategische Güter passende Betriebe erschließen. ROAD ergänzt bestehende Betriebe. DEAL nur aus options, bestehende Angebote mit identischen Waren annehmen (take Gold kostet einmalig 3 Gold, 5 Runden Laufzeit).
 lastTurn zeigt deinen Plan der Vorrunde (reason/actions): führe mehrzügige Siedler- oder Armeemärsche konsequent fort, sofern die Lage stabil bleibt.
 income und Erträge=[Nahrung,Arbeit,Gold,Wissen]. Einheiten=[Arbeit,Gold,Schaden,Reichweite,Voraussetzung].
 Technik=[Wissen,Voraussetzungen]. Archiv +2 Wissen, Gilde +2 Gold pro Stadt.

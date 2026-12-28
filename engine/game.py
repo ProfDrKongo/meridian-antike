@@ -1,3 +1,4 @@
+from engine import resources, contracts
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     catalog, costs, city_hp, next_city_name, tech_catalog,
@@ -13,7 +14,7 @@ MAX_HP = 8
 BASE_HEAL = 1
 UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 2}
 DIPLOMACY_ACTION_TYPES = frozenset({
-    "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
+    "DEAL", "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
     "MAKE_PEACE", "DECLARE_WAR", "FLATTER", "INSULT",
 })
 ECONOMY_POLICIES = {
@@ -264,6 +265,7 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
         remember(w, c)
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
     ensure_diplomacy(w)
+    w.update(economy_version=6, resources=resources.generate(w, starts), contracts=[], roads={})
     return w
 
 def passable(w, p):
@@ -437,6 +439,7 @@ def _apply_diplomacy_offer(w, c, other, mode):
     if mode == "WAR":
         if link not in w["wars"]:
             w["wars"].append(link)
+        contracts.cleanup(w)
         w["offers"] = [offer for offer in w["offers"] if pair(*offer[:2]) != link]
         _update_diplomacy(w, c, other, -20, "Krieg erklärt.", open_borders=False)
         if other == w.get("player") and c != other:
@@ -787,6 +790,8 @@ def tile_yields(w, p):
         result[1] += 2
     elif kind == "TRADING_POST":
         result[2] += 2
+    if w.get("economy_version") == 6 and kind in resources.EXTRA:
+        result = [a + b for a, b in zip(result, resources.EXTRA[kind])]
     if kind == "ROAD" or road_at(w, p):
         linked = any(road_at(w, q) for q in neighbors(w, p))
         result[2] += 1 + int(linked)
@@ -850,6 +855,9 @@ def road_trade_routes(w, c):
                 bonus += 1
             if has_wonder(w, c, "Seidenstraßen-Tor"):
                 bonus += 1
+            if w.get("economy_version") == 6:
+                bonus += int(resources.luxury(w, c) > 0)
+                bonus += int((c == "B" and other != c) or (c == "D" and dist <= 5))
             routes.append({
                 "from": id_a,
                 "to": id_b,
@@ -876,7 +884,7 @@ def _destinations(w, c, unit, occupied):
     first = [q for q in neighbors(w, start) if open_tile(q)]
     kind = unit.get("k")
     terrain = canonical_terrain(w["tiles"][start])
-    on_road = unit.get("started_road", improvement_at(w, start) == "ROAD")
+    on_road = unit.get("started_road", road_at(w, start) if w.get("economy_version") == 6 else improvement_at(w, start) == "ROAD")
     fast = (
         on_road
         or kind in ("Reiter", "Königsbote", "Han-Pionier")
@@ -905,10 +913,57 @@ def _fortified_in_own_city(w, unit):
     return bool(unit.get("fortified", False) and town and town["c"] == unit["c"])
 
 
+def buildable(w, p):
+    existing_entry = improvement_entry(w, p)
+    existing = improvement_at(w, p)
+    terrain = canonical_terrain(w["tiles"][p])
+    is_pillaged = bool(
+        (isinstance(existing_entry, dict) and existing_entry.get("pillaged"))
+        or (isinstance(w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))), dict)
+            and w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))).get("pillaged"))
+    )
+    result = []
+    modern = w.get("economy_version") == 6
+    for imp in IMPROVEMENTS:
+        if modern:
+            if imp == "ROAD" and (road_at(w, p) or str(p) in w.get("roads", {})):
+                continue
+            if imp == "FARM" and terrain not in ("Aue", "Fluss", "Hügel"):
+                continue
+            if imp == "MINE" and terrain not in ("Hügel", "Ruinen", "Salzpfanne", "Wüste"):
+                continue
+        if imp in ("FARM", "MINE", "ROAD"):
+            if imp != existing:
+                result.append(imp)
+        elif imp == "IRRIGATION":
+            if imp != existing and terrain in ("Aue", "Fluss", "Wüste") and _fresh_water_near(w, p):
+                result.append(imp)
+        elif imp == "QUARRY":
+            if imp != existing and (terrain in ("Salzpfanne", "Ruinen", "Wüste") or (modern and terrain == "Hügel")):
+                result.append(imp)
+        elif imp == "LUMBER_CAMP":
+            if imp != existing and terrain == "Forst":
+                result.append(imp)
+        elif imp == "TRADING_POST":
+            if imp != existing and passable(w, p):
+                result.append(imp)
+        elif imp == "DRAIN_MARSH":
+            if terrain == "Salzpfanne":
+                result.append(imp)
+        elif imp == "CLEAR_FOREST":
+            if terrain == "Forst":
+                result.append(imp)
+        elif imp == "REPAIR":
+            if is_pillaged:
+                result.append(imp)
+    result.extend(imp for imp in resources.extra_builds(w, p) if imp != existing)
+    return result
+
+
 def legal(w,c):
     if w["winner"] or c!=w["active"]:
         return []
-    opts = [END]
+    opts = [END] + contracts.options(w, c)
     f = w["civs"][c]
     land = borders(w)
     occupied = {u["p"] for u in w["units"].values()}
@@ -928,39 +983,8 @@ def legal(w,c):
         remaining = u.get("workshop")
         if (u["k"] in ("Bauarbeiter", "Han-Pionier") and "Maurer" in f["tech"]
                 and remaining != "MOVE" and land.get(p, (None, None))[1] == c):
-            existing_entry = improvement_entry(w, p)
-            existing = improvement_at(w, p)
-            terrain = canonical_terrain(w["tiles"][p])
-            is_pillaged = bool(
-                (isinstance(existing_entry, dict) and existing_entry.get("pillaged"))
-                or (isinstance(w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))), dict)
-                    and w.get("roads", {}).get(p, w.get("roads", {}).get(str(p))).get("pillaged"))
-            )
-            for imp in IMPROVEMENTS:
-                if imp in ("FARM", "MINE", "ROAD"):
-                    if imp != existing:
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "IRRIGATION":
-                    if imp != existing and terrain in ("Aue", "Fluss", "Wüste") and _fresh_water_near(w, p):
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "QUARRY":
-                    if imp != existing and terrain in ("Salzpfanne", "Ruinen", "Wüste"):
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "LUMBER_CAMP":
-                    if imp != existing and terrain == "Forst":
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "TRADING_POST":
-                    if imp != existing and passable(w, p):
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "DRAIN_MARSH":
-                    if terrain == "Salzpfanne":
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "CLEAR_FOREST":
-                    if terrain == "Forst":
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
-                elif imp == "REPAIR":
-                    if is_pillaged:
-                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+            for imp in buildable(w, p):
+                opts.append(dict(type="BUILD", unit=i, improvement=imp))
         if remaining != "BUILD":
             for q in _destinations(w, c, u, occupied):
                 opts.append(dict(type="MOVE",unit=i,to=q))
@@ -1043,6 +1067,7 @@ def legal(w,c):
 def _happiness_mult(w, civ=None):
     happy = _rule_value(w,"happiness_offset")
     if civ is not None:
+        happy += resources.luxury(w, civ)
         happy += w.get("civ_rules", {}).get(civ, {}).get("player", {}).get("happiness_offset", 0)
     if happy < -3:
         return 0.5
@@ -1103,6 +1128,8 @@ def income(w,t):
         result[2]+=2
     if has_wonder(w, c, "Seidenstraßen-Tor"):
         result[2]+=2
+    if w.get("economy_version") == 6 and w.get("improvements"):
+        result = [a + b for a, b in zip(result, resources.bonus(w, t))]
     mult = _happiness_mult(w, c)
     result = [result[0]] + [int(value * mult) for value in result[1:]]
     policy = w["civs"][c].get("economy_policy", "BALANCED")
@@ -1358,6 +1385,7 @@ def finish(w,c):
                         if link not in w["wars"]:
                             w["wars"].append(link)
             w["round"] += 1
+            contracts.cleanup(w)
             if "trades" in w:
                 w["trades"] = {x: r for x, r in w["trades"].items() if r > w["round"]}
             refresh_diplomacy_statuses(w)
@@ -1367,6 +1395,8 @@ def apply(w,c,a):
     f = w["civs"][c]
     if k=="END_TURN":
         finish(w,c)
+    elif k=="DEAL":
+        contracts.apply(w, c, a)
     elif k=="RESEARCH":
         f["goal"] = a["tech"]
     elif k == "ECONOMY_POLICY":
@@ -1430,6 +1460,8 @@ def apply(w,c,a):
                 pos = u["p"]
                 u["started_road"] = road_at(w, pos)
                 improvements = w.setdefault("improvements", {})
+                if w.get("economy_version") == 6 and imp in ("CLEAR_FOREST", "DRAIN_MARSH"):
+                    w["resources"].pop(str(pos), None)
                 if imp == "CLEAR_FOREST":
                     w["tiles"][pos] = "Aue"
                     improvements.pop(pos, None)
@@ -1452,8 +1484,9 @@ def apply(w,c,a):
                     if isinstance(r_entry, dict) and r_entry.get("pillaged"):
                         r_entry["pillaged"] = False
                 elif imp == "ROAD":
-                    improvements.pop(str(pos), None)
-                    improvements[pos] = dict(kind="ROAD", built_round=w["round"])
+                    if w.get("economy_version") != 6:
+                        improvements.pop(str(pos), None)
+                        improvements[pos] = dict(kind="ROAD", built_round=w["round"])
                     w.setdefault("roads", {})[str(pos)] = dict(civ=c, built_round=w["round"], pillaged=False)
                 else:
                     improvements.pop(str(pos), None)
@@ -1522,6 +1555,7 @@ def apply(w,c,a):
                         w["offers"] = [x for x in w["offers"] if b not in x]
                         if "trades" in w:
                             w["trades"] = {x: r for x, r in w["trades"].items() if b not in x}
+    contracts.cleanup(w)
     remember(w, c)
     if k != "END_TURN":
         for side in sorted(w["civs"]):

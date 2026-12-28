@@ -84,7 +84,7 @@ export function routes(T, group, data, cells, height) {
   const paths=[]
   for(let n=0;n<towns.length;n++) for(const end of towns.slice(n+1)){
     const start=towns[n], key=[start.c,end.c].sort().join('')
-    if(start.c!==end.c && (!data.tradeCooldowns?.[key] ||
+    if(start.c!==end.c && (!(data.tradeCooldowns?.[key] || data.tradeLinks?.[key]) ||
       data.wars?.some(pair=>pair.includes(start.c)&&pair.includes(end.c)))) continue
     const queue=[start.p], prev=new Map([[start.p,null]])
     for(const i of queue){
@@ -100,11 +100,11 @@ export function routes(T, group, data, cells, height) {
     if(!prev.has(end.p)) continue
     const path=[]
     for(let i=end.p;i!==null;i=prev.get(i)) path.unshift(i)
-    paths.push({path,start,end})
+    paths.push({path,start,end,contract:!!data.tradeLinks?.[key]})
   }
   const roots=new Map(), paved=new Set()
   function root(i){while(roots.has(i)) i=roots.get(i);return i}
-  for(const {path,start,end} of paths.sort((a,b)=>a.path.length-b.path.length)){
+  for(const {path,start,end,contract} of paths.sort((a,b)=>Number(b.contract)-Number(a.contract)||a.path.length-b.path.length)){
     if(root(start.p)===root(end.p)) continue
     roots.set(root(start.p),root(end.p))
     rig=null
@@ -117,7 +117,7 @@ export function routes(T, group, data, cells, height) {
         const p=lerp(a,b,j/18), q=lerp(a,b,(j+1)/18)
         const py=level(p), qy=level(q)
         const bridge=Math.min(py,qy)<.048
-        beam(p,q,Math.max(.06,py+.017),Math.max(.06,qy+.017),bridge?.15:.102,.024,bridge?cedar:'#d9af75')
+        beam(p,q,Math.max(.06,py+.017),Math.max(.06,qy+.017),bridge?.15:.102,.024,contract?'#ffd35d':bridge?cedar:'#d9af75')
       }
     }
     for(let j=0;j<3;j++){

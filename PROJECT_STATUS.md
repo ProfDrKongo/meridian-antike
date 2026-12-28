@@ -1,6 +1,16 @@
-﻿# Meridian Antike – Projektstatus
+# Meridian Antike – Projektstatus
 
-Stand vom 28. Dezember 2026 auf `feature/antike-v04`. Ausgangspunkt ist v0.3, Commit `1f84123`.
+## v0.6 · Die Reiche erwachen
+
+Branch `feature/antike-v06-economy` auf Basis von `feature/antike-v05-stable` (`372532c`).
+
+- `engine/resources.py` erzeugt Vorkommen aus einem unabhängigen Seed, berechnet Versorgung und Boni und liefert sichtbare Daten. `engine/contracts.py` reserviert Exporte und verrechnet Importe.
+- `engine/game.py` prüft BUILD und DEAL über die regulären legalen Aktionen. Neue Hexwelten tragen `economy_version=6`. Ältere Welten erhalten keine nachträglichen Lagerstätten.
+- `ai/state.py` und `ai/ollama/client.py` filtern Wirtschafts- und Sichtdaten. `engine/strategy.py` übersetzt Aufträge in validierte Aktionen. `ui/resources.mjs` verbindet die Symbole und Vertragsansicht mit der 3D-Karte.
+- Geprüft wurden alle Startplatzrotationen, alte und neue Baufolgen, Replay, eingeschränkte Sicht, illegale Modellantworten und die echte erste Ollama-Runde mit vier Reichen.
+- Offen bleiben die spätere Kampagnenintegration der Seuchen und langfristige Balancevergleiche mit aktiver Wirtschaft. Der bisherige feste Balanceablauf baut keine Betriebe. Bereits vor v0.6 abweichende historische Replays werden weiterhin als Abweichung gemeldet.
+
+## Historischer Stand v0.4
 
 ## Entwicklung v0.4
 

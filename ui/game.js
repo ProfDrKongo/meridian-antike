@@ -1,7 +1,8 @@
 import {adjacentCells, extendPath, findPath, selectPathMove} from './unit-routes.mjs?v=routes1'
 import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
 
-import {createWorld} from './world.js?v=flight'
+import {createWorld} from './world.js?v=economy6'
+import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap
 function drawWorld(host, data){
@@ -38,6 +39,10 @@ const diplomacy = {
 }
 const unitMaxHp = kind => (kind === 'Bauarbeiter' || kind === 'Han-Pionier') ? 6 : kind === 'Makkabäer' ? 9 : kind === 'Unsterbliche' ? 10 : 8
 const improvements = {
+  PASTURE: {name:'Viehweide', bonus:'+1 Nahrung, +1 Arbeit', icon:'🐑'},
+  FISHERY: {name:'Fischerei', bonus:'+2 Nahrung', icon:'🐟'},
+  ORCHARD: {name:'Obstgarten', bonus:'+1 Nahrung, +1 Gold', icon:'🌳'},
+  WORKS: {name:'Rohstoffbetrieb', bonus:'+1 Arbeit, +1 Gold', icon:'⚒'},
   FARM: {name:'Bauernhof', bonus:'+1 Nahrung, +1 Arbeit', icon:'🌾', key:'H'},
   MINE: {name:'Bergwerk', bonus:'+1 Arbeit, +1 Gold', icon:'⛏', key:'M'},
   ROAD: {name:'Straße', bonus:'+1 Gold (+1 im Netz), 2 Felder Bewegung', icon:'▤', key:'R'},
@@ -681,6 +686,7 @@ function actionButton(parent, action, label) {
     if (action.unit) pendingAutoAdvanceFrom = action.unit
     preview([...plan, action])
   }
+  return button
 }
 
 function undoLastAction() {
@@ -708,6 +714,8 @@ function describeAction(action) {
   const unit = state.v.units?.[action.unit]
   const actor = unit ? unit.k + ' ' + action.unit : action.unit
   switch (action.type) {
+    case 'DEAL': return 'Rohstoffvertrag · ' + profileName(action.other) + ' · ' +
+      terms(action, partnerDeals(state.v.contracts,viewer(),action.other).some(d=>d.buyer===viewer()))
     case 'BUILD': return actor + ' errichtet ' + improvements[action.improvement].name
     case 'MOVE': return actor + ' → Feld ' + action.to
     case 'ATTACK': {
@@ -946,17 +954,27 @@ function renderCityMenu(cityId) {
   $('city-menu-meta').textContent =
     'Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP'
 
-  const yields = $('city-menu-yields')
-  yields.replaceChildren()
-  const foodStat = add(yields, 'div', undefined, 'city-menu-stat')
+  const cityStats = $('city-menu-yields')
+  cityStats.replaceChildren()
+  const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat')
   add(foodStat, 'span', 'Nahrung', 'city-menu-stat-label')
   add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · +' + (income[0] || 0) + '/R')
   add(foodStat, 'small', growthTurns === null ? 'Wachstum wartet auf Nahrung' :
     'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
   for (const [label, value] of [['Arbeit', income[1]], ['Gold', income[2]], ['Wissen', income[3]]]) {
-    const stat = add(yields, 'div', undefined, 'city-menu-stat')
+    const stat = add(cityStats, 'div', undefined, 'city-menu-stat')
     add(stat, 'span', label, 'city-menu-stat-label')
     add(stat, 'strong', '+' + (value || 0) + '/R')
+  }
+
+  const supply = state.v.citySupply?.[cityId]
+  if (supply) {
+    const stat = add(cityStats,'div',undefined,'city-menu-stat city-supply')
+    add(stat,'span','Wirtschaft im Umland','city-menu-stat-label')
+    add(stat,'strong',supply.resources.map(resourceName).join(' · ') || 'Keine Rohstoffe erschlossen')
+    if (supply.bonus) add(stat,'small','Wirtschaftsbonus · ' + yields(supply.bonus))
+    add(stat,'small','Nahrung ' + supply.food + ' · Gesundheit ' + supply.health)
+      .title='Versorgungsindikator. Seuchen bleiben im separaten Planspiel.'
   }
 
   const active = $('city-menu-active')
@@ -1142,6 +1160,7 @@ function showMap(focus = false) {
   drawWorld($('map'), {
     grid, tiles, exploredTiles, pieces, selected, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
+    resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
     wars: v.wars || [], tradeCooldowns: v.tradeCooldowns || {},
     targets: atlasTargets, readyCells, focusCells, draggableCells: [...draggableCells],
@@ -1187,7 +1206,14 @@ function showMap(focus = false) {
   const remembered = !tile ? exploredTiles.find(entry => entry[0] === selected) : null
   const terrain = tile?.[1] || remembered?.[1]
   add(info, 'strong', 'Feld ' + selected + ' · ' + (tile ? terrain : remembered ? terrain + ' (erkundet, außer Sicht)' : 'Unbekannt'))
+  const resource = tile && v.resources?.[selected]
+  if (resource) {
+    const works = (v.resourceWorks?.[resource] || []).map(k=>improvements[k]?.name || k)
+    add(info,'strong',resourceName(resource) + (works.length ? ' · Erschließen mit ' + works.join(' oder ') : ''),'stock-note')
+  }
   const current = tile && v.improvements?.[selected]
+  const road = tile && v.roads?.[selected]
+  if (road && current?.kind !== 'ROAD') add(info,'strong',road.pillaged ? 'Straße geplündert' : 'Straße vorhanden')
   if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
   const tileYields = v.tileYields?.[selected] || state.yields[terrain]
   if (tileYields) add(info, 'p', yields(tileYields))
@@ -1266,11 +1292,19 @@ function showMap(focus = false) {
   const builds = validOpts.filter(a => a.type === 'BUILD' && v.units[a.unit]?.p === selected)
   if (builds.length) {
     const row = add(info, 'div', undefined, 'action-row')
-    add(row, 'strong', current ? improvements[current.kind].name + ' ersetzen' : 'Gelände ausbauen')
+    add(row, 'strong', 'Gelände ausbauen')
     for (const action of builds) {
       const imp = improvements[action.improvement]
       const keyBadge = imp.key ? ' [' + imp.key + ']' : ''
-      actionButton(row, action, imp.icon + ' ' + imp.name + keyBadge + ' · ' + imp.bonus)
+      const result = v.buildPreview?.[action.unit]?.[action.improvement]
+      const replaces = current && current.kind !== 'ROAD' && !['ROAD','REPAIR'].includes(action.improvement)
+      const btn = actionButton(row, action, imp.icon + ' ' + imp.name + keyBadge +
+        (replaces ? ' · ersetzt ' + improvements[current.kind].name : ''))
+      btn.title = imp.bonus
+      add(btn,'small',result ? 'Danach · ' + yields(result) : imp.bonus, 'build-yield')
+      if (resource && v.resourceWorks?.[resource]?.includes(action.improvement))
+        add(btn,'small','Erschließt ' + resourceName(resource),'stock-note')
+      if (action.improvement === 'ROAD' && v.resources && current) btn.title += ' · Vorhandener Betrieb bleibt erhalten.'
     }
   }
   if (directTargets.size) {
@@ -1580,6 +1614,34 @@ async function executeDiplomacyAction(other, actionType) {
   }
 }
 
+function dealSummary(d) {
+  const receive = d.buyer === viewer()
+  const status = d.active ? 'Laufend' : receive ? 'Angebot erhalten' : 'Angebot gesendet'
+  return status + ' · ' + terms(d,receive) + ' · noch ' + (d.until - state.round) + ' R.'
+}
+
+function renderDeals(section,other) {
+  const deals = partnerDeals(state.v.contracts,viewer(),other)
+  const actions = options().filter(a => a.type === 'DEAL' && a.other === other)
+  if (!deals.length && !actions.length) return
+  const panel = add(section,'div',undefined,'resource-trade')
+  add(panel,'strong','Rohstoffhandel · 5 Runden')
+  for (const deal of deals) add(panel,'p',dealSummary(deal))
+  if (!actions.length) return
+  const incoming = deals.some(d=>!d.active && d.buyer===viewer())
+  const select = add(panel,'select')
+  select.setAttribute('aria-label','Abgabe → Gegenleistung')
+  for (const action of actions) select.add(new Option(terms(action,incoming)))
+  const btn = add(panel,'button',incoming ? 'Annehmen' : 'Anbieten')
+  btn.type='button'
+  btn.disabled = busy || diplomacyChatBusy || plan.length >= 8 || plan.some(a=>a.other===other)
+  btn.onclick=()=>{
+    dismissDiplomacyModal()
+    preview([...plan, actions[select.selectedIndex]])
+  }
+  add(panel,'small','Abgabe → Gegenleistung. Bestätigung am Zugende. Angebote verfallen nach 2 Runden, Krieg beendet die Lieferung.')
+}
+
 function renderDiplomacyActions(other) {
   const section = $('diplomacy-actions')
   section.replaceChildren()
@@ -1674,6 +1736,7 @@ function renderDiplomacyActions(other) {
     })
   }
 
+  renderDeals(section,other)
   for (const item of items) {
     const btn = add(section, 'button', item.label, ('diplo-action-btn ' + (item.className || '')).trim())
     btn.type = 'button'
@@ -1885,6 +1948,7 @@ function showDiplomacy() {
     const status = war ? 'WAR' : record?.status || (contact ? 'PEACE' : 'UNKNOWN')
     add(body, 'span', diplomacyStatusLabel(status), 'muted')
     if (record?.met) add(body, 'span', 'Beziehung ' + record.relation, 'muted')
+    for (const deal of partnerDeals(v.contracts, observer, realm)) add(card,'p',dealSummary(deal),'offer')
     const offers = (v.offers || []).filter(([from, to]) =>
       (from === observer && to === realm) || (from === realm && to === observer)
     )
@@ -1975,6 +2039,24 @@ function renderFinance() {
     $('treasury-delta').textContent = ''
     treasuryButton.classList.remove('is-negative')
     treasuryButton.title = 'Finanzministerium öffnen'
+  }
+  const stock = $('stock-strip')
+  const listing = $('stock-list')
+  stock.hidden = listing.hidden = !state.v.supply
+  if (state.v.supply) {
+    const goods = Object.entries(state.v.supply).filter(([,n])=>n>0)
+    stock.textContent = 'Rohstoffe · ' + (goods.slice(0,4).map(([k,n])=>(resources[k] || '◆')+n).join(' ') || '–') +
+      (goods.length>4 ? ' +' + (goods.length-4) : '')
+    const text = goods.map(([k,n])=>resourceName(k)+' × '+n).join(' · ') || 'Noch keine Rohstoffe verfügbar'
+    treasuryButton.title += ' ' + text
+    listing.replaceChildren()
+    add(listing,'strong','Verfügbar im Reich')
+    add(listing,'p',text)
+    add(listing,'p','Luxusgüter · +' + (state.v.luxury || 0) + ' Zufriedenheit')
+    for (const deal of state.v.contracts || []) {
+      const other = deal.seller===civ ? deal.buyer : deal.seller
+      add(listing,'p',profileName(other)+' · '+dealSummary(deal))
+    }
   }
   if (!$('finance-menu').open || !summary) return
 

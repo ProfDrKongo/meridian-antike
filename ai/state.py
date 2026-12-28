@@ -5,12 +5,23 @@ from engine.game import (
 from rules.catalog import N, canonical_terrain
 from rules.antike import catalog, city_hp
 
+def shortages(city_incomes, balance):
+    """Report low growth (<2 food/pop) and net deficits, never choose an action."""
+    result = {}
+    slow = [key for key, city in city_incomes.items() if city["income"][0] < 2 * city["pop"]]
+    if slow:
+        result["food"] = slow
+    if balance["net_per_turn"] < 0:
+        result["gold"] = -balance["net_per_turn"]
+    return result
+
+
 class StateSerializer:
     @staticmethod
     def snapshot(w,c,last_reason=None):
         visible = sight(w,c)
         land = borders(w)
-        improvements = {p: imp for p, imp in w.get("improvements", {}).items() if p in visible}
+        improvements = {int(p): imp for p, imp in w.get("improvements", {}).items() if int(p) in visible}
         cities = {
             i:dict(
                 t,
@@ -33,11 +44,19 @@ class StateSerializer:
             if c in k and r > w["round"]
         }
         diplomacy, diplomacy_queue = diplomacy_view(w, c)
+        balance = economy_summary(w, c)
+        if w.get("economy_version") == 6:
+            from engine.resources import view
+            details = view(w, c, visible)
+            details["shortages"] = shortages(cities, balance)
+        else:
+            details = {"tileYields": {p: tile_yields(dict(w, improvements=improvements), p)
+                                      for p in improvements}}
         return dict(actualUnitCosts=catalog(c),round=w["round"],me=c,**grid,
                     economy=economy,lastTurn=last_turn,
-                    economySummary=economy_summary(w, c),
+                    economySummary=balance,
                     improvements=improvements,
-                    tileYields={p: tile_yields(dict(w, improvements=improvements),p) for p in improvements},
+                    **details,
                     cities=cities,units=owned(w,c,"units"),
                     tiles=[[p,canonical_terrain(w["tiles"][p]),land.get(p,(0,None))[1]] for p in sorted(visible)],
                     exploredTiles=[[p,canonical_terrain(w["tiles"][p])] for p in sorted(explored - visible)],

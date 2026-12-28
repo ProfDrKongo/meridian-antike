@@ -1,3 +1,5 @@
+import {visibleResources,visibleRoads} from './resources.mjs'
+
 // One draw call per shape, including buildings and tiny details across all realms.
 export function models(T, group, data, cells, height) {
   let unitId
@@ -127,6 +129,19 @@ export function models(T, group, data, cells, height) {
       box(stone,-.49,.23,.23,.182,.46,.184)
       put('roof',roof,-.49,.51,.23,.24,.14,.24)
       ball(gold,-.49,.622,.23,.074,.1,.074)
+    }
+    if(piece.buildings?.includes('Markt')){
+      for(let j=-2;j<=2;j++){
+        box(j%2?'#b3402b':'#f9da99',.433+.065*j,.226,.337,.067,.028,.208,0,0,.32)
+        put('robe','#98512b',.433+.065*j,.07,.407,.056,.12,.064)
+      }
+      for(const x of [.3,.568]) box(wood,x,.119,.292,.02,.231,.02)
+    }
+    if(piece.buildings?.includes('Kornspeicher')){
+      for(const x of [-.526,-.37]){
+        put('pole',stone,x,.168,-.38,.152,.34,.152)
+        put('spire','#cf9837',x,.387,-.38,.182,.129,.182)
+      }
     }
     // Terraced plots fit between the gate roads, following the height field.
     for (let i=0;i<Math.min(4,pop+1);i++) {
@@ -275,17 +290,129 @@ export function models(T, group, data, cells, height) {
 
   // Player-built improvements share the existing building batches. A stone
   // highway follows the local height field up to the edge of each road tile.
-  const roads = []
+  // Keep economic details in the existing instanced batches, also on the CPU renderer.
+  function herd(name){
+    const horse=name==='Pferde', sheep=name==='Schafe'
+    const coat=sheep?'#fff5d5':horse?'#944922':'#e5c7a6'
+    const head=sheep?'#543e35':horse?coat:'#603620'
+    const rise=horse?.095:sheep?-.047:0
+    ball(coat,0,.194+rise,0,.35,.195,.184)
+    ball(coat,.119,.242+rise,0,.11,.203,.122,0,-.4)
+    ball(head,.195,.304+rise,0,.165,.112,.12,0,-.25)
+    for(const z of [-.055,.055]){
+      box(head,.164,.361+rise,z,.032,.069,.023,0,.18)
+      for(const x of [-.108,.102])
+        box(head,x,.09+rise/2,z,.031,.18+rise,.032,0,x*.88)
+    }
+    if(horse){
+      box('#392821',.068,.263+rise,0,.048,.207,.06,0,-.4)
+      box('#392821',-.176,.133+rise,0,.047,.208,.044,0,-.3)
+    }else if(!sheep){
+      ball(head,-.046,.214,0,.135,.17,.194)
+      box('#eedbb0',.176,.358,0,.024,.021,.242)
+    }
+  }
+  function orchard(){
+    for(const x of [-.17,.145]) for(const z of [-.14,.14]){
+      box(wood,x,.122,z,.039,.248,.041)
+      ball(x<0?'#5c8029':'#739335',x,.26,z,.277,.296,.242)
+      for(const side of [-1,1]) ball('#f2a22d',x+side*.075,.296,z+.088,.05,.058,.052)
+    }
+  }
+  const roads = visibleRoads(cells,data.improvements,data.roads)
+  for(const [index,name] of visibleResources(cells,data.resources)){
+    const cell=cells[index], kind=data.improvements?.[index]?.kind
+    if(cell.city) continue
+    const scale=kind==='PASTURE'?.78:.97
+    if(['Pferde','Schafe','Rinder'].includes(name)){
+      origin(cell.x+.22,cell.z+.12,scale)
+      herd(name)
+      origin(cell.x-.21,cell.z-.13,scale*.78)
+      herd(name)
+    }else if(['Weizen','Gerste'].includes(name) && !kind){
+      for(let j=-2;j<=2;j++){
+        origin(cell.x+j*.104,cell.z+.14)
+        box(j%2?'#dab247':'#b99b32',0,.045,0,.092,.116,.395)
+        for(let i=-1;i<=1;i++) ball('#fde290',0,.131,i*.131,.045,.093,.05)
+      }
+    }else if(name==='Datteln' && !kind){
+      origin(cell.x+.24,cell.z+.12)
+      put('pole',wood,0,.16,0,.062,.36,.065)
+      for(let j=0;j<6;j++){
+        const a=j*pi/3
+        ball('#6f8b25',.115*Math.cos(a),.341,-.115*Math.sin(a),.331,.071,.105,a,-.31)
+      }
+      ball('#ce642a',.046,.261,.046,.09,.122,.084)
+    }else if(name==='Papyrus' && !kind){
+      origin(cell.x-.253,cell.z+.192)
+      for(let j=-2;j<=2;j++){
+        put('pole','#92a937',j*.047,.111,0,.022,.22,.022)
+        ball('#70962c',j*.047,.214,0,.08,.094,.069)
+      }
+    }else if(['Gold','Edelsteine','Kupfer','Eisen','Zinn','Salz','Stein'].includes(name) && !kind){
+      const ore={Gold:gold,Edelsteine:'#47d8c7',Kupfer:'#e2763d',Eisen:'#524b46',Zinn:'#99adbf',Salz:'#fff7db'}
+      origin(cell.x+.254,cell.z+.22)
+      for(let i=-1;i<=1;i++)
+        put('pyramid',ore[name] || '#ac9479',i*.102,.079,i*.039,.165,i?.22:.325,.183,.47,i*.32)
+    }else if(name==='Fische' && !kind){
+      origin(cell.x-.233,cell.z+.16)
+      for(const s of [-1,1]){
+        ball('#c6e7ea',s*.082,.025,s*.075,.209,.078,.079,.26)
+        put('pyramid','#87b7c8',s*.082-.103,.035,s*.075+.026,.081,.099,.099,.26,1.56)
+      }
+    }
+  }
   for (const [index,imp] of Object.entries(data.improvements || {})) {
     const cell = cells[index]
     if (!cell?.kind || cell.explored) continue
-    if (imp.kind==='ROAD') {
-      roads.push(cell)
-      continue
-    }
+    if (imp.kind==='ROAD' || imp.pillaged) continue
     const offset = cell.city ? .59 : .34
     origin(cell.x-offset,cell.z+offset,cell.city ? .63 : .89)
-    if (imp.kind==='FARM') {
+    if(imp.kind==='PASTURE'){
+      origin(cell.x,cell.z)
+      for(const side of [-1,1]){
+        for(let j=-2;j<=2;j++){
+          const x=j*.224,z=side*.382
+          const y=height(ox+x,oz+z)-oy
+          box(wood,x,y+.094,z,.039,.184,.039)
+          if(j<2) box('#be8648',x+.112,y+.134,z,.23,.034,.028)
+        }
+      }
+    }else if(imp.kind==='ORCHARD'){
+      orchard()
+    }else if(imp.kind==='QUARRY'){
+      for(let j=0;j<3;j++) for(let i=0;i<3-j;i++)
+        box(j%2?'#c5ad90':'#e0cba6',i*.217-.21,.065+j*.121,-j*.104,.206,.119,.271)
+      box(wood,.223,.201,-.16,.031,.427,.031)
+      box(wood,.117,.392,-.16,.327,.029,.031,0,-.27)
+    }else if(imp.kind==='IRRIGATION'){
+      for(let j=-2;j<=2;j++){
+        box('#829735',j*.118,.054,0,.09,.097,.482)
+        box('#56bfd2',j*.118+.057,.058,0,.029,.051,.502)
+      }
+      box('#56bfd2',0,.055,.237,.633,.067,.067)
+    }else if(imp.kind==='FISHERY'){
+      for(let j=-3;j<=3;j++) box('#b77a41',j*.081,.095,0,.074,.035,.28)
+      for(const s of [-1,1]) box(wood,s*.204,.168,-.094,.039,.383,.039)
+      for(let j=-3;j<=3;j++) box('#cde2d2',j*.063,.216+j*j*.006,-.094,.051,.153,.018)
+      ball(wood,0,.071,.253,.401,.136,.152)
+      ball('#408e97',0,.103,.253,.324,.098,.094)
+    }else if(imp.kind==='LUMBER_CAMP'){
+      for(let j=0;j<3;j++) for(let i=0;i<3-j;i++){
+        const z=(i-1+j*.5)*.117
+        put('pole',wood,0,.067+j*.099,z,.12,.47,.12,0,pi/2)
+        put('pole','#eac283',.238,.067+j*.099,z,.096,.011,.096,0,pi/2)
+      }
+    }else if(imp.kind==='TRADING_POST' || imp.kind==='WORKS'){
+      const trade=imp.kind==='TRADING_POST'
+      box(stone,0,.113,-.077,.476,.248,.289)
+      put('roof',trade?'#417273':'#9e432e',0,.304,-.077,.594,.157,.394)
+      for(const x of [-.213,.213]) box(wood,x,.105,.174,.022,.259,.022)
+      for(let j=-2;j<=2;j++)
+        box(j%2?(trade?'#b93f26':'#25578b'):'#f5e1b4',j*.103,.262,.148,.104,.033,.234,0,0,.31)
+      for(const x of [-.12,0,.12]) put('robe','#ad663c',x,.054,.134,.075,.117,.077)
+      if(!trade) box('#8b4935',.164,.314,-.16,.091,.331,.08)
+    }else if (imp.kind==='FARM') {
       box('#79492b',0,.015,0,.61,.09,.46)
       for(let j=-3;j<=3;j++) {
         box(j%2?'#e4ac29':'#8eb635',j*.081,.095,0,.058,.094,.405)
