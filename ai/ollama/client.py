@@ -66,6 +66,21 @@ def worker_prompt(w, c, *, strategy):
     return WORKER_RULES + " " + instruction + "\n"
 
 
+def disease_prompt(w):
+    """Knappe Hinweise zu Seuchenaktionen; ohne Krankheitspartie leer."""
+    if w.get("disease_version") != 1:
+        return ""
+    return ("Seuchen: cities[id].disease zeigt phase, focus, risk (0-100), triggers, change, "
+            "loss=[Nahrung,Arbeit,Gold,Wissen], remaining, shield, paused, measure. "
+            "Höchstens eine Maßnahme je Stadt und Zug: MEASURE vorsorge kostet 4 Gold, senkt "
+            "die Leiste um 35 und schützt 4 Züge; MEASURE nothilfe (braucht Bauauftrag, ein "
+            "Bauzug entfällt) und ACCEPT_HELP verkürzen die Krise um einen Zug; MEASURE wache "
+            "fasst einen enttarnten Spion (Bauzug entfällt); MEASURE weide pausiert die Weide. "
+            "HELP bietet Nachbarschaftshilfe an (3 Gold bei Annahme). SPY ist im Krieg ab "
+            "Runde 15 erlaubt, kostet 8 Gold, setzt die Pest auf mindestens 60 und sperrt den "
+            "Handel 5 Runden. Nur Optionen aus options wählen. ")
+
+
 def compact(data):
     return json.dumps(data,ensure_ascii=False,separators=(",",":"))
 
@@ -192,6 +207,7 @@ async def decide_actions(w,client,timeout=TIMEOUT,last_reason=None,model_name=No
               .replace("@LEADER@",PROFILES[c].get("leader",PROFILES[c]["name"]))
               .replace("@RULES@",compact(rules))
               .replace("@WORKER_RULES@",worker_prompt(w,c,strategy=False))
+              .replace("@DISEASE_RULES@",disease_prompt(w))
               .replace("@DIFFICULTY@",difficulty_block))
     view = StateSerializer.snapshot(w, c, last_reason=last_reason)
     # UI-only previews duplicate the legal build list and quickly exceed the retry window.
@@ -824,7 +840,7 @@ async def _plan(w, c, client, timeout, model):
     system = (f"Plane für {leader} ({PROFILES[c]['name']}) für {PLAN_ROUNDS} Runden. {PROFILES[c]['style']} "
               "Nur JSON: reason kurz auf Deutsch, mode aus available_modes, target null oder "
               "bekannte Reichs-ID für Diplomatie/Angriff bzw. Forschungsziel. ATTACK kann Krieg auslösen."
-              + " " + worker_prompt(w,c,strategy=True) + difficulty)
+              + " " + worker_prompt(w,c,strategy=True) + disease_prompt(w) + difficulty)
     if w.get("economy_version") == 6:
         system += (" Prüfe shortages (food: langsame Städte, gold: Defizit), supply und resources. "
                    "Wähle Nahrung, Ausbau, strategische Rohstoffe, Handel oder Infrastruktur. "

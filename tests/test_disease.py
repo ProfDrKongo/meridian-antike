@@ -328,7 +328,15 @@ class DiseasePersistence(unittest.TestCase):
                 world = app.load(on["game"])[2]
                 self.assertTrue(disease.enabled(world))
                 self.assertEqual(world["tiles"].count(rules.SUMP), rules.SUMP_SITES)
-                self.assertEqual(on["v"]["cities"]["37"]["disease"], disease.initial())
+                view = on["v"]["cities"]["37"]["disease"]
+                self.assertEqual(view, dict(phase="calm", focus="pest",
+                                            risk={"pest": 0, "malaria": 0, "cholera": 0},
+                                            triggers={"pest": 0, "malaria": 0, "cholera": 0},
+                                            change={"pest": 0, "malaria": 0, "cholera": 0},
+                                            loss=[0, 0, 0, 0], remaining=0, recovery=0,
+                                            grace=rules.GRACE_TURNS, shield={}, paused=False,
+                                            helped=False, measure=None))
+                self.assertNotIn("spy", view)
                 url = "/step?game=" + on["game"] + "&n=0"
                 self.assertEqual(client.post(url, json=[]).status_code, 200)
                 self.assertEqual(verify(on["game"]), 1)
@@ -791,4 +799,109 @@ class DiseaseTurnSchema(unittest.TestCase):
                                  rules.VORSORGE_TURNS)
                 self.assertEqual(world["cities"]["37"]["disease"]["grace"], rules.GRACE_TURNS - 1)
                 self.assertNotIn("disease_measure", world["cities"]["37"])
+
+
+class DiseaseVisibility(unittest.TestCase):
+    def test_snapshot_filters_own_disease_and_never_leaks_enemy_spies(self):
+        from ai.state import StateSerializer
+        w = new_hex(19, disease=True)
+        w["round"] = rules.SPY_ROUND
+        w["wars"] = ["AB"]
+        w["civs"]["A"]["gold"] = 20
+        w["civs"]["B"]["gold"] = 20
+        target = "37"
+        town = w["cities"][target]
+        self.assertEqual(town["c"], "A")
+        town["disease"]["grace"] = 0
+        scout(w, "B", "B98", town["p"])
+        w = ActionValidator.run(w, "A", [END])  # B ist am Zug
+        sent = ActionValidator.run(w, "B", [dict(type="SPY", target=target), END])
+
+        own = StateSerializer.snapshot(sent, "A")["cities"][target]["disease"]
+        self.assertEqual(set(own), {"phase", "focus", "risk", "triggers", "change", "loss",
+                                    "remaining", "recovery", "grace", "shield", "paused",
+                                    "helped", "measure"})
+        self.assertEqual((own["phase"], own["focus"]), ("warning", "pest"))
+        self.assertEqual(own["risk"]["pest"], rules.SPY_PEST)
+        self.assertEqual((own["triggers"]["pest"], own["change"]["pest"]),
+                         (rules.SPY_TRIGGER, rules.SPY_TRIGGER))
+        self.assertNotIn("spy", own)
+
+        # Der Angreifer sieht weder fremde Städte noch Mission, Spion oder Angebote.
+        enemy = StateSerializer.snapshot(sent, "B")
+        self.assertEqual(set(enemy["cities"]),
+                         {j for j, t in sent["cities"].items() if t["c"] == "B"})
+        leaked = json.dumps(enemy, ensure_ascii=False)
+        for hidden in ("spy", "attacker", "disease_missions", "disease_offers", "exposed"):
+            self.assertNotIn(hidden, leaked)
+        # Auch die gefilterte Sicht der eigenen Stadt enthält keine interne Buchführung.
+        victim = json.dumps(StateSerializer.snapshot(sent, "A")["cities"][target], ensure_ascii=False)
+        for hidden in ("disease_missions", "disease_offers", "warned", "crises", "attacker"):
+            self.assertNotIn(hidden, victim)
+
+    def test_snapshot_reports_measures_crisis_deduction_and_rest_turns(self):
+        from ai.state import StateSerializer
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 20
+        w = to_active(w, "A")
+        town = w["cities"]["37"]
+        town["disease"].update(grace=0, risk={"pest": 45, "malaria": 0, "cholera": 0},
+                               focus="pest", phase="signs")
+        planned = ActionValidator.run(w, "A", [measure("37", "vorsorge", bar="pest")],
+                                      complete=False)
+        snapshot = StateSerializer.snapshot(planned, "A")["cities"]["37"]
+        self.assertNotIn("disease_measure", snapshot)
+        view = snapshot["disease"]
+        self.assertEqual(view["measure"], rules.VORSORGE)
+        self.assertEqual(view["shield"], {"pest": rules.VORSORGE_TURNS})
+        self.assertEqual(view["phase"], "calm")
+        self.assertEqual((view["risk"]["pest"], view["change"]["pest"]), (10, -rules.STEP))
+        self.assertEqual(view["remaining"], 0)
+
+        crisis = deepcopy(w)
+        crisis["cities"]["37"]["disease"].update(
+            remaining=3, focus="malaria", phase="crisis", crises=2, risk={"pest": 0, "malaria": 100, "cholera": 0})
+        view = StateSerializer.snapshot(crisis, "A")["cities"]["37"]["disease"]
+        self.assertEqual((view["phase"], view["focus"], view["remaining"]), ("crisis", "malaria", 3))
+        self.assertEqual(view["loss"], list(rules.LOSSES["malaria"]))
+        self.assertEqual(view["risk"]["malaria"], 100)
+        self.assertEqual(view["change"], dict.fromkeys(rules.KEYS, 0))
+        self.assertNotIn("crises", view)
+
+
+class DiseasePrompt(unittest.IsolatedAsyncioTestCase):
+    async def test_model_sees_filtered_disease_and_measure_hints(self):
+        import httpx
+        from ai.ollama.client import decide_actions, disease_prompt
+        self.assertEqual(disease_prompt(new_hex(19)), "")
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 20
+        w = to_active(w, "A")
+        town = w["cities"]["37"]
+        town["disease"].update(grace=0, risk={"pest": 45, "malaria": 0, "cholera": 0},
+                               focus="pest", phase="signs")
+        calls = []
+
+        def answer(request):
+            data = json.loads(request.content)
+            calls.append(data)
+            options = json.loads(data["messages"][1]["content"])["options"]
+            index = next(i for i, item in enumerate(options)
+                         if item.get("type") == "MEASURE" and item.get("measure") == "vorsorge"
+                         and item.get("bar") == "pest")
+            plan = dict(reason="Vorsorge gegen Pest", actions=[options[index], END])
+            return httpx.Response(200, json=dict(done=True, message=dict(content=json.dumps(plan))))
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            after, event = await decide_actions(w, client)
+        self.assertEqual(event["source"], "Ollama")
+        system = calls[0]["messages"][0]["content"]
+        for word in ("MEASURE", "HELP", "ACCEPT_HELP", "SPY", "vorsorge", "ab Runde 15"):
+            self.assertIn(word, system)
+        user = json.loads(calls[0]["messages"][1]["content"])
+        disease = user["cities"]["37"]["disease"]
+        self.assertEqual((disease["phase"], disease["risk"]["pest"]), ("signs", 45))
+        self.assertTrue({"risk", "triggers", "change", "shield", "remaining"} <= set(disease))
+        self.assertNotIn("spy", disease)
+        self.assertEqual(after["cities"]["37"]["disease"]["shield"]["pest"], rules.VORSORGE_TURNS - 1)
 

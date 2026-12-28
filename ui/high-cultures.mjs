@@ -1,4 +1,8 @@
 // City management uses only the viewer's snapshot and validator-approved orders.
+import {
+  DISEASE_BARS, DISEASE_NAMES, MEASURE_NAMES, barHint, diseaseState, lossText, measureEffect,
+  measureOrder, measureShort, phaseText, turnsText,
+} from './seuchen.mjs?v=seuchen1'
 const byId = id => document.getElementById(id)
 const pages = ['Übersicht', 'Produktion', 'Bevölkerung', 'Wirtschaft', 'Kultur & Religion', 'Versorgung', 'Verteidigung']
 const icons = {
@@ -21,6 +25,8 @@ export function highOrder(a, city) {
     case 'SPECIALIST': return town + ' · ' + a.role + ' ' + signed(a.delta)
     case 'FESTIVAL': return town + ' · Fest ausrichten'
     case 'GOVERNMENT': return 'Regierungswechsel · ' + a.name
+    case 'MEASURE': case 'HELP': case 'ACCEPT_HELP': case 'SPY':
+      return measureOrder(a, city)
   }
 }
 
@@ -171,6 +177,11 @@ export function showHighCity(ctx) {
   signal(metrics,'Stabilität',town.stability)
   signal(metrics,'Gesundheit',town.health)
   signal(metrics,'Unterhalt',town.upkeep+' Gold/R')
+  const overviewDisease=diseaseState(city)
+  if(overviewDisease){
+    signal(metrics,'Seuchenlage',phaseText(overviewDisease))
+    add(metrics,'button','Risiko-Leisten und Maßnahmen ›').onclick=()=>switchPage('Versorgung')
+  }
   const skyline=block(overview,'Stadtbild')
   const district=add(skyline,'div',undefined,'high-skyline')
   const built=[...(city.buildings||[]), ...(city.wonders||[])]
@@ -252,7 +263,61 @@ export function showHighCity(ctx) {
   add(grain,'p',growthTurns===null?'Wachstum ruht':'Bevölkerungszuwachs in '+rounds(growthTurns))
   const care=block(health,'Gesundheit · '+town.health)
   add(care,'p','Lokale Versorgung · '+(local?.resources.map(resourceName).join(' · ')||'Keine erschlossenen Güter'))
-  add(care,'p','Brunnen und Gesundheitsbauten verbessern die Versorgung. Seuchen bleiben im separaten Planspiel.','muted')
+  add(care,'p','Brunnen und Abwasserkanal erhöhen die Hygiene; Speicherhof, Entwässerung und Weidepausen senken die Auslöser.','muted')
+  const plage=block(health,'Seuchenlage',true)
+  const disease=diseaseState(city)
+  if(!disease){
+    add(plage,'p','Seuchen sind für diese Partie nicht aktiv.','muted')
+  } else {
+    const chips=add(plage,'div',undefined,'high-chips')
+    const chip=text=>add(chips,'span',text)
+    chip('Phase · '+phaseText(disease))
+    if(disease.grace) chip('Startschutz · '+turnsText(disease.grace))
+    if(disease.paused) chip('Weide ruht · je Weide −1 Nahrung und −1 Arbeit')
+    if(disease.helped) chip('Nachbarschaftshilfe in dieser Krise genutzt')
+    for(const [bar,turns] of Object.entries(disease.shield||{}))
+      chip('Vorsorge '+DISEASE_NAMES[bar]+' · noch '+turnsText(turns))
+    add(plage,'p','Ertragsabzug dieser Runde · '+lossText(disease.loss)+' – bereits in den Stadterträgen verrechnet.')
+    const bars=add(plage,'div',undefined,'disease-bars')
+    for(const bar of DISEASE_BARS){
+      const value=disease.risk?.[bar] ?? 0
+      const row=add(bars,'div',undefined,'disease-row')
+      row.dataset.level=value>=100?'crisis':value>=60?'warning':value>=40?'signs':'calm'
+      const label=add(row,'div',undefined,'disease-label')
+      add(label,'strong',DISEASE_NAMES[bar]+' · '+value+' / 100')
+      add(label,'small',barHint(disease,bar))
+      addBar(row,value,100,'progress-disease-'+bar)
+    }
+    const targetName=id=>state.v.cities?.[id]?.name ||
+      state.v.visibleEnemies?.find(entry=>entry[0]==='cities:'+id)?.[3] || 'Stadt '+id
+    const actions=options.filter(a=>
+      (['MEASURE','HELP','ACCEPT_HELP'].includes(a.type) && a.city===cityId) || a.type==='SPY')
+    const actionLabel=action=>{
+      if(action.type==='HELP') return 'Nachbarschaftshilfe → '+targetName(action.target)+' · 3 Gold'
+      if(action.type==='SPY') return 'Spion → '+targetName(action.target)+' · 8 Gold'
+      if(action.type==='ACCEPT_HELP') return 'Nachbarschaftshilfe annehmen · '+
+        (state.profiles?.[action.other]?.name || action.other)+' · 3 Gold'
+      return measureShort(action,city)
+    }
+    if(actions.length){
+      const row=add(plage,'div',undefined,'disease-actions')
+      for(const action of actions){
+        const button=actionButton(row,action,actionLabel(action))
+        button.title=measureEffect(action)
+        button.setAttribute('aria-label',actionLabel(action))
+      }
+    } else if(disease.measure){
+      add(plage,'p','In diesem Zug vorgemerkt · '+(MEASURE_NAMES[disease.measure] || disease.measure)+'.','muted')
+    } else if(state.mode==='human' && state.active===state.player && !state.winner){
+      add(plage,'p','Zurzeit keine legale Gegenmaßnahme: höchstens eine je Stadt und Zug, Vorsorge nur außerhalb von Krise, Erholung und aktivem Schutz, Nothilfe und Stadtwache nur mit laufendem Bauauftrag.','muted')
+    } else {
+      add(plage,'p','Gegenmaßnahmen stehen im eigenen Zug zur Verfügung.','muted')
+    }
+    add(plage,'small','Kosten und Fristen · Vorsorge 4 Gold (−35 Punkte, 4 Züge Schutz) · Nothilfe und Stadtwache kosten den Bauzug · Nachbarschaftshilfe 3 Gold bei Annahme · Spion 8 Gold, ab Runde 15 im Krieg, einmal je Krieg, Handelssperre 5 Runden.','disease-rules')
+    add(plage,'small', planLength
+      ? 'Rücknahme bis Zugende · '+planLength+(planLength===1?' Befehl':' Befehle')+' im Zugplan; „Befehl zurücknehmen“ nimmt die letzte Maßnahme samt Kosten zurück.'
+      : 'Rücknahme bis Zugende · jede Maßnahme wirkt erst am Zugende und bleibt bis dahin über „Befehl zurücknehmen“ rücknehmbar.','disease-rules')
+  }
   const fort=block(defense,'Befestigungen')
   signal(fort,'Stadt-LP',city.hp+' / '+maxHp)
   addBar(fort,city.hp,maxHp,'progress-hp')

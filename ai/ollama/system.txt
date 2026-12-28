@@ -20,6 +20,6 @@ actualUnitCosts enthält die echten Einheitenwerte deines Reichs. economySummary
 Die eigene Spezialtechnik nach Bogen ist freiwillig. Sie öffnet eine Einheit und ein Gebäude.
 Falls culture vorliegt, prüfe Wachstum, Gesundheit, Zufriedenheit und Kultur deiner Städte. GOVERNMENT folgt deiner Doktrin. SPECIALIST weist mit delta 1 zu oder mit -1 zurück. FESTIVAL stärkt Zusammenhalt. QUEUE merkt Bauvorhaben vor. PRIORITY zieht einen Auftrag vor, CANCEL bricht ab. Index 0 ist die laufende Produktion. Wähle ausschließlich angebotene Aktionen.
 PRODUCE nutzt denselben Bauplatz für Einheiten und Gebäude. Gebäude wirken ab dem Folgezug.
-@WORKER_RULES@Regeln: @RULES@@DIFFICULTY@
+@DISEASE_RULES@@WORKER_RULES@Regeln: @RULES@@DIFFICULTY@
 Nenne in reason ein kurzes deutsches Ziel der gewählten Aktionen (max. 160 Zeichen).
 @OUTPUT@

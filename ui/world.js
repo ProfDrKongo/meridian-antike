@@ -4,9 +4,9 @@ import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js'
-import {terrain} from './world-terrain.js?v=flight'
-import {models} from './world-models.js?v=high7'
-import {nature} from './world-nature.js?v=flight'
+import {terrain} from './world-terrain.js?v=seuchen1'
+import {models} from './world-models.js?v=seuchen1'
+import {nature} from './world-nature.js?v=seuchen1'
 import {loadGrove} from './world-grove.js?v=flight'
 
 const clamp = T.MathUtils.clamp

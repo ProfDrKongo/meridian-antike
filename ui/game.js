@@ -14,8 +14,9 @@ import {
   summarizeAiTurn,
 } from './combat-feedback.mjs?v=combat1'
 
-import {createWorld} from './world.js?v=high7'
-import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=high7'
+import {createWorld} from './world.js?v=seuchen1'
+import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen1'
+import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen1'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap
@@ -37,7 +38,11 @@ function drawWorld(host, data){
 const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
 const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', X: '#c8a878'}
-const terrainColors = {Hügel:'#bd8241', Aue: '#8c9a60', Forst: '#526f55', Salzpfanne: '#d3d0bb', Ruinen: '#9b896d', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3'}
+const terrainColors = {Hügel:'#bd8241', Aue: '#8c9a60', Forst: '#526f55', Salzpfanne: '#d3d0bb', Ruinen: '#9b896d', Meer: '#477782', Gebirge: '#8e8175', Wüste: '#c79760', Fluss: '#69a5a3', Sumpf: '#5f7a55'}
+const terrainNotes = {
+  Hügel: 'Erzreiches Hügelland · Bergbau bringt Gold, der Boden liefert keine Nahrung.',
+  Sumpf: 'Sumpfgebiet · Malaria-Auslöser in der Regenzeit (Runden 5–8 je Achterzyklus); Entwässerung senkt ihn um 10.',
+}
 const leaderPortraits = {
   A: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
   B: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
@@ -619,7 +624,8 @@ async function newGame(mode) {
   state = await api(
     'new?mode=' + mode + '&player=' + $('realm').value +
     '&seed=' + encodeURIComponent($('seed').value) +
-    '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked,
+    '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked +
+    '&disease=' + Boolean($('disease-mode')?.checked),
     {}
   )
   localStorage.antike = state.game
@@ -1125,7 +1131,7 @@ function renderCityMenu(cityId) {
     add(stat,'strong',supply.resources.map(resourceName).join(' · ') || 'Keine Rohstoffe erschlossen')
     if (supply.bonus) add(stat,'small','Wirtschaftsbonus · ' + yields(supply.bonus))
     add(stat,'small','Nahrung ' + supply.food + ' · Gesundheit ' + (town?.health ?? supply.health))
-      .title='Versorgungsindikator. Seuchen bleiben im separaten Planspiel.'
+      .title='Versorgungsindikator aus erschlossenen Rohstoffen. Die Seuchenlage steht im Stadtmenü auf der Seite Versorgung.'
   }
 
   const active = $('city-menu-active')
@@ -1407,7 +1413,7 @@ function showMap(focus = false) {
   if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
   const tileYields = v.tileYields?.[selected] || state.yields[terrain]
   if (tileYields) add(info, 'p', yields(tileYields))
-  if (terrain === 'Hügel') add(info,'p','Erzreiches Hügelland · Bergbau bringt Gold, der Boden liefert keine Nahrung.')
+  if (terrainNotes[terrain]) add(info,'p',terrainNotes[terrain])
   for (const piece of pieces.filter(item => item.p === selected)) {
     const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
     const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP' +
@@ -1457,6 +1463,8 @@ function showMap(focus = false) {
     if (piece.k === 'Stadt' && 'build' in piece) {
       add(info, 'p', productionText(piece))
       add(info, 'p', 'Gebäude · ' + (piece.buildings?.join(', ') || 'Keine'))
+      const disease = diseaseState(piece)
+      if (disease) add(info, 'p', 'Seuchenlage · ' + phaseText(disease) + ' · ' + riskText(disease), 'disease-note')
     }
     if (piece.id?.startsWith('units:')) {
       const unitId = piece.id.slice('units:'.length)
@@ -1513,6 +1521,7 @@ function showTerrainLegend() {
     dot.style.backgroundColor = terrainColors[terrain] || '#9e927a'
     dot.setAttribute('aria-hidden', 'true')
     item.append(terrain)
+    if (terrainNotes[terrain]) item.title = terrainNotes[terrain]
   }
 }
 
@@ -1583,6 +1592,11 @@ function showCities() {
     if (city.hp < maxHp) addBar(card, city.hp, maxHp, 'progress-hp')
     const town=state.v.culture?.towns?.[id]
     if(town) add(card,'p',town.stage+' · Kultur '+town.culture+' · Zufriedenheit '+town.happiness)
+    const cityDisease=diseaseState(city)
+    if(cityDisease){
+      const note=add(card,'p','Seuchenlage · '+phaseText(cityDisease)+' · '+riskText(cityDisease),'disease-note')
+      note.classList.toggle('high-alert',['warning','crisis'].includes(cityDisease.phase))
+    }
     const foodTarget = town?.threshold ?? 12 * city.pop
     add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' + (city.income ? ' (+' + (town?.growth ?? city.income[0]) + '/R)' : ''), 'muted')
     addBar(card, city.food, foodTarget, 'progress-food')

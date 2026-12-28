@@ -141,7 +141,7 @@ export function nature(T, group, cells, height, library) {
       }
     }
     const woodland = library?.has('CommonTree_5') && kind==='Forst'
-    const count = woodland ? 12 : {Forst:23,Hügel:5,Aue:6,Fluss:7,Wüste:4,Gebirge:12,Ruinen:9,Salzpfanne:4}[kind] || 0
+    const count = woodland ? 12 : {Forst:23,Hügel:5,Aue:6,Fluss:7,Wüste:4,Gebirge:12,Ruinen:9,Salzpfanne:4,Sumpf:9}[kind] || 0
     for (let i=0;i<count;i++) {
       // Golden-angle distribution with jitter avoids rectangular rows and repeated silhouettes.
       const a = i*2.4+random()*.85
@@ -166,6 +166,16 @@ export function nature(T, group, cells, height, library) {
           place(shard,pick([0xfef5e7,0xa6e3ec,0xffefda]),x+.054*Math.cos(angle),y+.025,z-.054*Math.sin(angle),
             .049,.07+random()*.115,.045,angle,0,-.48)
         }
+      } else if (kind==='Sumpf') {
+        // Schilfbüschel: dünne Halme mit schmalen Blättern, tief im feuchten Grund.
+        const tuft = 4+Math.floor(random()*3)
+        for (let j=0;j<tuft;j++) {
+          const angle = j*tau/tuft+random()*.6
+          const stalk = .14+random()*.13
+          const px = x+.045*Math.cos(angle), pz = z-.045*Math.sin(angle)
+          place(trunk,pick([0x6c7c44,0x8a914d,0x59683b]),px,y+stalk/2,pz,.013,stalk,.013,angle,0,(random()-.5)*.34)
+          place(shard,pick([0x8e9b52,0xa6ab63]),px,y+stalk+.008,pz,.017,.048,.013,angle,0,.26)
+        }
       } else {
         const size = (kind==='Gebirge' ? .086 : .067)*scale
         const tint = kind==='Gebirge' ? (y>1.3 ? 0xc3bdb3 : 0x867869) : kind==='Aue' ? 0x8eaa32 : 0xc89255
@@ -175,7 +185,7 @@ export function nature(T, group, cells, height, library) {
         }
       }
     }
-    if (!library || !['Forst','Aue','Fluss','Ruinen'].includes(kind)) return
+    if (!library || !['Forst','Aue','Fluss','Ruinen','Sumpf'].includes(kind)) return
     // Edge plantings leave space for cities, ruins, crops and selectable figures.
     const n = kind==='Forst' ? 13 : 10
     for(let i=0;i<n;i++) {

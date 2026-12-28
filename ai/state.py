@@ -16,21 +16,46 @@ def shortages(city_incomes, balance):
     return result
 
 
+def city_disease(w, t):
+    """Gefilterte Seuchenlage einer eigenen Stadt fuer Modell und Oberflaeche.
+
+    Sichtbar sind Phase, Leisten, Ausloeser, Prognose, Ertragsabzug, Restzuege
+    und eigene aktive Massnahmen. Gegnerische Geheimaktionen (``spy``),
+    Missionslisten, interne Zaehler und fremde Staedte bleiben verborgen.
+    """
+    from engine import disease
+    state = disease.state(t)
+    triggers = disease.triggers(w, t)
+    return dict(
+        phase=state["phase"], focus=state["focus"],
+        risk=dict(state["risk"]), triggers=dict(triggers),
+        change=disease.changes(state, triggers),
+        loss=list(disease.deduction(w, t)),
+        remaining=state["remaining"], recovery=state["recovery"], grace=state["grace"],
+        shield={key: turns for key, turns in state["shield"].items() if turns},
+        paused=bool(state["paused"]), helped=disease.already_helped(state),
+        measure=t.get("disease_measure") or None,
+    )
+
+
 class StateSerializer:
     @staticmethod
     def snapshot(w,c,last_reason=None):
         visible = sight(w,c)
         land = borders(w)
         improvements = {int(p): imp for p, imp in w.get("improvements", {}).items() if int(p) in visible}
-        cities = {
-            i:dict(
+        cities = {}
+        for i, t in owned(w, c, "cities").items():
+            town = dict(
                 t,
                 income=income(w,t),
                 maxHp=city_max_hp(w,t),
                 buildCost=build_cost(w, t["c"], t["build"]) if t["build"] else 0,
             )
-            for i,t in owned(w,c,"cities").items()
-        }
+            if "disease" in t:
+                town["disease"] = city_disease(w, t)
+            town.pop("disease_measure", None)
+            cities[i] = town
         grid = w.get("grid", dict(width=N,height=N,layout="square"))
         economy = dict(w["civs"][c])
         last_actions = economy.pop("lastActions", [])

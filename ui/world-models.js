@@ -384,6 +384,31 @@ export function models(T, group, data, cells, height) {
     }
     if(tier) district(piece,cell,tier,{put,box,ball,stone,wood,gold,plaster,roof,cloth})
     banner(.34,tier?Math.min(1.04,.546+.115*tier):1.04,-.23,cloth)
+    sickness(piece,cell)
+  }
+
+  // Seuchenhinweis am Stadtrand: kleine Warnzeichen für Vorzeichen, Warnung und
+  // Krise, dazu feine Miasma-Punkte bei laufender Krise. Bei reduzierter
+  // Bewegung steht die Zeit still (t=0); die Zeichen bleiben lesbar.
+  function sickness(piece, cell) {
+    const info=piece.disease
+    const phase=info?.phase
+    if(!phase || phase==='calm' || phase==='recovery') return
+    const tint={pest:'#a8532b', malaria:'#2e7d70', cholera:'#3a6f9e'}[info.focus] || '#9a6b38'
+    const level=phase==='crisis' ? 2 : phase==='warning' ? 1 : 0
+    const rim=[[-.33,-.32],[.02,-.43],[.36,-.3]]
+    for(let i=0;i<=level;i++) {
+      const [x,z]=rim[i]
+      origin(cell.x+x, cell.z+z)
+      put('pole',wood,0,.085,0,.015,.17,.015)
+      put('ball',tint,0,.185,0,.05,.062,.05)
+    }
+    if(level===2) {
+      origin(cell.x, cell.z)
+      for(let i=0;i<3;i++) activity('spark',i/3,()=>
+        put('glow',tint,i*.085-.085,.3,0,.036,.082,.036))
+    }
+    origin(cell.x, cell.z)
   }
 
   function unit(piece,x,z,s) {

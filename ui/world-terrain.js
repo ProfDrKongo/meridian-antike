@@ -21,9 +21,9 @@ function noise(x, z) {
 export function terrain(T, group, cells, resolution=10) {
   const colors = {
     Hügel: 0xb69a55, Aue: 0x9cad50, Forst: 0x486736, Gebirge: 0x83684f, Ruinen: 0xaf9e58,
-    'Wüste': 0xe9ac59, Salzpfanne: 0xe6d7b5, Fluss: 0x71a348, Meer: 0x176d8e,
+    'Wüste': 0xe9ac59, Salzpfanne: 0xe6d7b5, Fluss: 0x71a348, Meer: 0x176d8e, Sumpf: 0x6f7b4a,
   }
-  const mist = new T.Color(0x637b93), stone = new T.Color(0x625e61)
+  const mist = new T.Color(0x637b93), stone = new T.Color(0x625e61), marsh = new T.Color(0x51603a)
   const snow = new T.Color(0xf6f7f0), beach = new T.Color(0xf7d48e)
   const c = new T.Color()
   const nodes = cells.map(p => ({...p, tint: p.kind ? new T.Color(colors[p.kind] ?? 0x8eaa55) : mist}))
@@ -76,7 +76,7 @@ export function terrain(T, group, cells, resolution=10) {
     const a = noise(x * .79, z * .79), b = noise(x * 2.3, z * 2.3), grain = noise(x * 7, z * 7)
     const u = x + a * .48 + b * .23 + grain * .06
     const v = z + noise(x * .91 + 50, z) * .49 + noise(z * 3, x * 3) * .18
-    let weight = 0, sea = 0, peaks = 0, hills = 0, desert = 0, fog = 0, memory = 0, summit = 0, plain = 0
+    let weight = 0, sea = 0, peaks = 0, hills = 0, desert = 0, swamp = 0, fog = 0, memory = 0, summit = 0, plain = 0
     c.setRGB(0, 0, 0)
     const nearby = bins.get(Math.floor(u) + Math.floor(v) * 1024)
     if (nearby) for (const p of nearby) {
@@ -95,6 +95,7 @@ export function terrain(T, group, cells, resolution=10) {
         peaks += w
         summit += Math.max(0, 1 - Math.sqrt(r2) * .83) * (1.22 + noise(p.x, p.z))
       } else if (p.kind === 'Wüste') desert += w
+      else if (p.kind === 'Sumpf') swamp += w
       if (p.city) plain = Math.max(plain, 1 - smooth(.2, .82, r2))
     }
     const inv = 1 / Math.max(weight, .00001)
@@ -102,6 +103,7 @@ export function terrain(T, group, cells, resolution=10) {
     peaks *= inv
     hills *= inv
     desert *= inv
+    swamp *= inv
     fog *= inv
     memory *= inv
     sea = 1 - (1 - sea * inv) * smooth(.06, .48, weight)
@@ -114,6 +116,11 @@ export function terrain(T, group, cells, resolution=10) {
     let y = .18 + (.18 * a + .055 * b + .02 * grain + desert * dune * .069) * (1 - plain)
     y += hills * (.58 + .17*coarse + .06*b) * (1 - plain)
     y += (peaks * (.31 + ridge * .6 + grain * .24) + summit) * (1 - plain)
+    // Sümpfe bilden flache, nasse Senken knapp über dem Wasserspiegel.
+    if (swamp > 0) {
+      const wetland = swamp * (1 - plain)
+      y = y * (1 - wetland) + wetland * (.112 + a * .05 + b * .03 + grain * .012)
+    }
     y = y * (1 - fog) + fog * (.22 + a * .34 + coarse * .11)
     y = (y + .14) * banks - .14
     y = y * (1 - shore) - sea * .27
@@ -121,6 +128,11 @@ export function terrain(T, group, cells, resolution=10) {
     if (hills>0) {
       c.lerp(stone, hills*smooth(.22,.7,coarse+b*.5+.32)*.75)
       c.multiplyScalar(1+hills*(grain*.22+coarse*.33))
+    }
+    if (swamp > 0) {
+      // Tümpel und Schilfflecken: unregelmäßige dunkle Flecken im Sumpfgras.
+      c.lerp(marsh, swamp * (.42 + .3 * Math.sin(x * 3.7 + z * 2.9 + b * 4)))
+      c.multiplyScalar(1 - swamp * .12)
     }
     c.lerp(stone, smooth(.25, .92, peaks) * (.76 - b * .37))
     c.lerp(snow, smooth(1.22, 1.82, y + b * .64 + grain * .64))
