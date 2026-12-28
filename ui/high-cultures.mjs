@@ -1,8 +1,8 @@
 // City management uses only the viewer's snapshot and validator-approved orders.
 import {
-  DISEASE_BARS, DISEASE_NAMES, MEASURE_NAMES, barHint, diseaseState, lossText, measureEffect,
-  measureOrder, measureShort, phaseText, turnsText,
-} from './seuchen.mjs?v=seuchen1'
+  DISEASE_BARS, DISEASE_NAMES, MEASURE_NAMES, barHint, chronicle, diseaseState, lossText,
+  measureEffect, measureOrder, measureShort, phaseText, turnsText,
+} from './seuchen.mjs?v=seuchen2'
 const byId = id => document.getElementById(id)
 const pages = ['Übersicht', 'Produktion', 'Bevölkerung', 'Wirtschaft', 'Kultur & Religion', 'Versorgung', 'Verteidigung']
 const icons = {
@@ -317,6 +317,13 @@ export function showHighCity(ctx) {
     add(plage,'small', planLength
       ? 'Rücknahme bis Zugende · '+planLength+(planLength===1?' Befehl':' Befehle')+' im Zugplan; „Befehl zurücknehmen“ nimmt die letzte Maßnahme samt Kosten zurück.'
       : 'Rücknahme bis Zugende · jede Maßnahme wirkt erst am Zugende und bleibt bis dahin über „Befehl zurücknehmen“ rücknehmbar.','disease-rules')
+    const book=add(plage,'div',undefined,'disease-chronicle')
+    add(book,'h4','Chronik')
+    const entries=chronicle(state.v.diseaseChronicle,6,state.profiles)
+    if(entries.length){
+      const list=add(book,'ol')
+      for(const line of entries) add(list,'li',line)
+    } else add(book,'p','Noch keine Einträge.','muted')
   }
   const fort=block(defense,'Befestigungen')
   signal(fort,'Stadt-LP',city.hp+' / '+maxHp)

@@ -15,8 +15,8 @@ import {
 } from './combat-feedback.mjs?v=combat1'
 
 import {createWorld} from './world.js?v=seuchen1'
-import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen1'
-import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen1'
+import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen2'
+import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap

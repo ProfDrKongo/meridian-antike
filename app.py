@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
-from ai.state import StateSerializer
+from ai.state import StateSerializer, disease_chronicle
 from engine import culture, disease, resources
 from engine.game import (
     new_hex, ActionValidator, borders, income, build_cost, tile_yields,
@@ -113,6 +113,9 @@ def view(game,n,mode,w,event):
                  wondersBuilt=w.get("wonders_built", {}),
                  economySummary=economy_summary(w, viewer))
         v.update(resources.view(w, viewer, range(len(w['tiles']))))
+        if disease.enabled(w):
+            # Beobachtersicht desselben Reichs, das gerade am Zug ist.
+            v["diseaseChronicle"] = disease_chronicle(w, viewer)
         if culture.enabled(w):
             v["culture"] = culture.view(w, viewer)
             for town in v["cities"].values():

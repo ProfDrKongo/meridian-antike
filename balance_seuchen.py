@@ -2,10 +2,10 @@
 
 Das Skript ändert keine Spielregeln. Es spielt Partien mit den
 Kampagnenvorgaben (Kultur v7 und Seuchen v1) über eine feste Seed-Reihe und
-misst Krisenzüge je 100 Stadtzüge gegen den Zielkorridor aus SEUCHEN.md
-(5–12 Krisenzüge je 100 Stadtzüge). Weil eine Krise drei eigene Züge dauert,
-nennt der Bericht zusätzlich die begonnenen Krisen je 100 Stadtzüge; beide
-Werte können gemeint sein und werden deshalb getrennt ausgewiesen. Die Züge
+misst Krisenzüge und begonnene Krisen je 100 Stadtzüge. Der Zielkorridor aus
+SEUCHEN.md (5–12 begonnene Krisen je 100 Stadtzüge) wird über ``crises_rate``
+und ``crises_in_corridor`` geprüft; Krisenzüge (``rate``, ``in_corridor``)
+stehen zum Vergleich daneben, weil eine Krise drei eigene Züge dauert. Die Züge
 stammen von einem schlichten, festen Skript-Spieler ohne Modellaufrufe:
 
 * Forschung in fester Reihenfolge: Bogen, Archiv, Gilde, Optik, Signal.
@@ -35,7 +35,7 @@ from rules.catalog import END
 
 RESEARCH = ("Bogen", "Archiv", "Gilde", "Optik", "Signal")
 LEVELS = ("food", "work", "gold", "science")
-CORRIDOR = (5.0, 12.0)
+CORRIDOR = (5.0, 12.0)  # Zielkorridor: begonnene Krisen je 100 Stadtzüge (crises_rate)
 GAME_ROUNDS = 60
 # Spielweisen der Messung: Gesundheitsbauten, Abwasserkanal, Vorsorge, Nothilfe.
 POLICIES = {
@@ -203,10 +203,10 @@ def report(name, seeds, result):
     """Kurze Textfassung einer Messung."""
     lines = [f"Messung {name}: {len(seeds)} Seeds ({seeds[0]}-{seeds[-1]}) · "
              f"{result['city_turns']} Stadtzüge · {result['crisis_turns']} Krisenzüge · "
-             f"{result['rate']:.2f} Krisenzüge je 100 Stadtzüge "
-             f"({'im Zielkorridor' if result['in_corridor'] else 'außerhalb von 5–12'}) · "
-             f"{result['crises_rate']:.2f} begonnene Krisen je 100 Stadtzüge "
-             f"({'im Zielkorridor' if result['crises_in_corridor'] else 'außerhalb von 5–12'})",
+             f"{result['rate']:.2f} Krisenzüge je 100 Stadtzüge (Vergleich, "
+             f"{'im Korridor' if result['in_corridor'] else 'außerhalb von 5–12'}) · "
+             f"{result['crises_rate']:.2f} begonnene Krisen je 100 Stadtzüge (Zielkorridor: "
+             f"{'erreicht' if result['crises_in_corridor'] else 'außerhalb von 5–12'})",
              "  Ausfall (angewandt): " + ", ".join(
                  f"{key} {result['loss'][key]}" for key in LEVELS) +
              " · Abzug vor Begrenzung: " + ", ".join(
@@ -251,7 +251,7 @@ def main():
     names = ("base", "weide") if args.scenario == "both" else (args.scenario,)
     policies = list(POLICIES) if args.policy == "all" else [args.policy]
     print("Seuchen-Balance · Schwierigkeit knight · Kultur v7 · Seuchen v1 · "
-          "Modellaufrufe: keine · Zielkorridor 5–12 Krisenzüge je 100 Stadtzüge")
+          "Modellaufrufe: keine · Zielkorridor 5–12 begonnene Krisen je 100 Stadtzüge")
     data = {}
     for name in names:
         for policy in policies:

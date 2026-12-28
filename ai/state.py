@@ -16,6 +16,26 @@ def shortages(city_incomes, balance):
     return result
 
 
+def disease_chronicle(w, c, limit=12):
+    """Sichtbare Einträge der Seuchenchronik eines Reichs.
+
+    Öffentliche Einträge (Besitzer ``None``) und eigene Einträge erscheinen;
+    fremde private Einträge, Missionen und Angebote bleiben verborgen. Ältere
+    Einträge ohne Kennung fallen auf ihren Text zurück.
+    """
+    from engine import disease
+    if not disease.enabled(w):
+        return []
+    visible = []
+    for entry in w.get("disease_events", ()):
+        owner = entry[0]
+        if owner not in (None, c):
+            continue
+        detail = entry[2] if len(entry) > 2 and isinstance(entry[2], dict) else None
+        visible.append(dict(detail) if detail else dict(kind="text", text=entry[1]))
+    return visible[-limit:]
+
+
 def city_disease(w, t):
     """Gefilterte Seuchenlage einer eigenen Stadt fuer Modell und Oberflaeche.
 
@@ -90,6 +110,9 @@ class StateSerializer:
                 else {key: value for key, value in record.items() if key != "city"}
                 for name, record in wonders.items()
             }
+        extra = {}
+        if w.get("disease_version") == 1:
+            extra["diseaseChronicle"] = disease_chronicle(w, c)
         return dict(actualUnitCosts=catalog(c),round=w["round"],me=c,**grid,
                     economy=economy,lastTurn=last_turn,
                     economySummary=balance,
@@ -106,4 +129,5 @@ class StateSerializer:
                         for key in ("units","cities") for i,o in w[key].items()
                         if o["c"]!=c and o["p"] in visible],
                     options=legal(w,c),
+                    **(extra),
                     **({"wondersBuilt": wonders} if wonders else {}))

@@ -95,3 +95,36 @@ export function measureEffect(action) {
     default: return ''
   }
 }
+
+// Chronik: deutsche Kurztexte aus den maschinenlesbaren Einträgen des
+// gefilterten Snapshots (Ausbruch, Erholung, Maßnahmen, Spion, Handelssperre).
+export function eventText(event, profiles) {
+  if (!event) return ''
+  const bar = name => DISEASE_NAMES[name] || name
+  const realm = id => profiles?.[id]?.name || id
+  switch (event.kind) {
+    case 'outbreak': return event.city + ' · ' + bar(event.bar) + ' bricht aus'
+    case 'recovery': return event.city + ' · Erholung · drei Züge Ruhe'
+    case 'vorsorge': return event.city + ' · Vorsorge ' + bar(event.bar) + ' · ' + event.name
+    case 'nothilfe': return event.city + ' · Nothilfe · ein Krisenzug entfällt'
+    case 'weide':
+      return event.city + ' · ' + (event.paused ? 'Weide ruhen lassen' : 'Weide wieder aktiv')
+    case 'wache': return event.city + ' · Stadtwache fasst den Spion'
+    case 'help': return event.city + ' bietet ' + event.target + ' Nachbarschaftshilfe an · 3 Gold'
+    case 'accept': return event.city + ' nimmt die Nachbarschaftshilfe an · Nothilfe ohne Baupause'
+    case 'spy':
+      return 'Spion aus ' + realm(event.attacker) + ' in ' + event.city + ' enttarnt · Handelssperre ' +
+        event.embargo + ' Runden'
+    case 'prevented': return event.city + ' · Vorsorge verhindert den Ausbruch'
+    case 'survived': return event.city + ' · eingeschleppte Pest überstanden'
+    default: return event.text || ''
+  }
+}
+
+export const eventLine = (event, profiles) =>
+  event ? 'Runde ' + event.round + ' · ' + eventText(event, profiles) : ''
+
+export function chronicle(events, limit = 6, profiles = null) {
+  return (Array.isArray(events) ? events : []).slice(-limit)
+    .map(event => eventLine(event, profiles)).filter(Boolean)
+}

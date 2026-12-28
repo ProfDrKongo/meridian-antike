@@ -214,10 +214,13 @@ def pauses_work(measure):
     return measure in rules.WORK_PAUSE
 
 
-def _end_crisis(s):
+def _end_crisis(w, t, s):
     s["risk"][s["focus"]] = 0
     s["warned"][s["focus"]] = 0
     s["recovery"] = rules.RECOVERY_TURNS
+    name = t.get("name", t["p"])
+    announce(w, f"{name} · Die Krise ist beendet; drei Züge Erholung.",
+             t["c"], kind="recovery", city=name)
 
 
 def tick(w, t, measure=None):
@@ -238,7 +241,7 @@ def tick(w, t, measure=None):
     elif s["remaining"]:
         s["remaining"] = max(0, s["remaining"] - 1 - int(measure in rules.CRISIS_SHORTEN))
         if not s["remaining"]:
-            _end_crisis(s)
+            _end_crisis(w, t, s)
             ended = True
     else:
         delta = changes(s, triggers(w, t))
@@ -249,14 +252,20 @@ def tick(w, t, measure=None):
         leading = focus(s, s["risk"])
         if s["risk"][leading] >= rules.CRISIS:
             s.update(remaining=rules.CRISIS_TURNS, focus=leading, crises=s["crises"] + 1)
+            name = t.get("name", t["p"])
+            announce(w, f"{name} · {rules.NAMES[leading]} bricht aus.",
+                     t["c"], kind="outbreak", city=name, bar=leading)
     spy = spy_state(s)
     if spy and spy.get("state") == "exposed":
+        name = t.get("name", t["p"])
         if ended:
             spy["state"] = "survived"
-            announce(w, f"{t.get('name', t['p'])} hat die eingeschleppte Pest überstanden.")
+            announce(w, f"{name} hat die eingeschleppte Pest überstanden.",
+                     t["c"], kind="survived", city=name)
         elif s["risk"]["pest"] == 0:
             spy["state"] = "prevented"
-            announce(w, f"{t.get('name', t['p'])} · Die Vorsorge hat den Ausbruch verhindert.")
+            announce(w, f"{name} · Die Vorsorge hat den Ausbruch verhindert.",
+                     t["c"], kind="prevented", city=name)
     refresh(s)
 
 
@@ -278,10 +287,16 @@ def initialize(w, starts):
         w["tiles"][p] = rules.SUMP
 
 
-def announce(w, message, owner=None):
-    """Chronikeintrag; ``owner`` = None bedeutet öffentlich sichtbar."""
+def announce(w, message, owner=None, kind=None, **data):
+    """Chronikeintrag; ``owner`` = None bedeutet öffentlich sichtbar.
+
+    ``kind`` und ``data`` halten den Eintrag maschinenlesbar für die Chronik
+    der Oberfläche (Runde, Art, Stadt, Leiste); der deutsche Text bleibt für
+    Prüfungen und ältere Spielstände erhalten.
+    """
     events = w.setdefault("disease_events", [])
-    events.append([owner, f'Runde {w["round"]} · {message}'])
+    detail = dict(kind=kind, round=w["round"], **data) if kind else None
+    events.append([owner, f'Runde {w["round"]} · {message}', detail])
     del events[:-60]
 
 
@@ -406,18 +421,24 @@ def measure(w, c, a):
         bar = a["bar"]
         s["shield"][bar] = max(s["shield"][bar], rules.VORSORGE_TURNS)
         s["risk"][bar] = max(0, s["risk"][bar] - rules.VORSORGE_CUT)
-        announce(w, f"{t['name']} · {rules.VORSORGE_NAMES[bar]}", c)
+        announce(w, f"{t['name']} · {rules.VORSORGE_NAMES[bar]}", c,
+                 kind="vorsorge", city=t["name"], bar=bar, name=rules.VORSORGE_NAMES[bar])
+    elif name == rules.NOTHILFE:
+        announce(w, f"{t['name']} · Nothilfe · ein Krisenzug entfällt.", c,
+                 kind="nothilfe", city=t["name"])
     elif name == rules.WEIDE:
         s["paused"] = not s["paused"]
         announce(w, f"{t['name']} · "
-                    + ("Weide ruhen lassen" if s["paused"] else "Weide wieder aktiv"), c)
+                    + ("Weide ruhen lassen" if s["paused"] else "Weide wieder aktiv"), c,
+                 kind="weide", city=t["name"], paused=bool(s["paused"]))
     elif name == rules.WACHE:
         spy = spy_state(s)
         if spy:
             spy["state"] = "caught"
         s["risk"]["pest"] = 0
         s["warned"]["pest"] = 0
-        announce(w, f"{t['name']} · Die Stadtwache hat den Spion gefasst. Ein Bauzug entfällt.", c)
+        announce(w, f"{t['name']} · Die Stadtwache hat den Spion gefasst. Ein Bauzug entfällt.", c,
+                 kind="wache", city=t["name"])
     refresh(s)
 
 
@@ -428,8 +449,8 @@ def offer_help(w, c, a):
     helper["disease_measure"] = rules.HELP
     message = (f"{helper['name']} bietet {target['name']} Nachbarschaftshilfe an "
                f"({rules.HELP_COST} Gold).")
-    announce(w, message, c)
-    announce(w, message, target["c"])
+    announce(w, message, c, kind="help", city=helper["name"], target=target["name"])
+    announce(w, message, target["c"], kind="help", city=helper["name"], target=target["name"])
 
 
 def accept_help(w, c, a):
@@ -444,7 +465,8 @@ def accept_help(w, c, a):
     s = _fill(t.setdefault("disease", initial()))
     s["helped"] = crisis_id(s)
     t["disease_measure"] = rules.HELP
-    announce(w, f"{t['name']} nimmt die Nachbarschaftshilfe an · Nothilfe ohne Baupause.", c)
+    announce(w, f"{t['name']} nimmt die Nachbarschaftshilfe an · Nothilfe ohne Baupause.", c,
+             kind="accept", city=t["name"], other=helper)
 
 
 def send_spy(w, c, a):
@@ -469,5 +491,6 @@ def send_spy(w, c, a):
     w.setdefault("disease_missions", []).append(
         dict(attacker=c, target=owner, city=a["target"], round=w["round"]))
     announce(w, f"Spion aus {c} in {target['name']} enttarnt · "
-                f"Handelssperre {rules.SPY_EMBARGO} Runden")
+                f"Handelssperre {rules.SPY_EMBARGO} Runden",
+             kind="spy", attacker=c, city=target["name"], embargo=rules.SPY_EMBARGO)
 

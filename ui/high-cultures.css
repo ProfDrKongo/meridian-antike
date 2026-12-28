@@ -86,6 +86,11 @@
 .disease-actions {display:flex;flex-wrap:wrap;gap:6px;margin:.55rem 0}
 .disease-actions button {flex:1 1 15rem;text-align:left}
 .disease-rules {display:block;margin-top:.35rem;font-size:.82rem;color:var(--muted)}
+.disease-chronicle {margin:.6rem 0 0;padding-top:.45rem;border-top:1px solid rgba(232,188,105,.25)}
+.disease-chronicle h4 {margin:0 0 .25rem;font-size:.88rem;color:#e8bc69}
+.disease-chronicle ol {margin:0;padding-left:1.15rem;display:grid;gap:.15rem}
+.disease-chronicle li {font-size:.85rem;line-height:1.35}
+.disease-chronicle p {margin:0;font-size:.85rem}
 .progress-disease-pest > span {background:linear-gradient(90deg,#8d4a2b,#d98b5a)}
 .progress-disease-malaria > span {background:linear-gradient(90deg,#2f6f66,#7fc9ae)}
 .progress-disease-cholera > span {background:linear-gradient(90deg,#2d5f86,#8fc4e8)}
