@@ -98,3 +98,37 @@
 .progress-disease-pest > span {background:linear-gradient(90deg,#8d4a2b,#d98b5a)}
 .progress-disease-malaria > span {background:linear-gradient(90deg,#2f6f66,#7fc9ae)}
 .progress-disease-cholera > span {background:linear-gradient(90deg,#2d5f86,#8fc4e8)}
+.city-nav-group {display:flex;align-items:center;gap:10px;min-width:0}
+.city-nav-btn {
+  min-width:34px;min-height:34px;padding:0;border-radius:50%;
+  border:1px solid #c9a25288;background:#16242ccc;color:#f5dfa6;font-size:1.2rem;line-height:1;
+}
+.city-nav-btn:disabled {opacity:.35;cursor:not-allowed}
+.city-round1-banner {
+  margin:.55rem 0 .2rem;padding:.55rem .85rem;border:1px solid #e6b85c;border-radius:6px;
+  background:linear-gradient(90deg,#3a2810ee,#24190aee);color:#ffe7a8;font-size:.88rem;font-weight:600;
+}
+.city-diorama {
+  margin:.65rem 0;padding:.75rem;border:1px solid #917447;border-radius:8px;
+  background:linear-gradient(180deg,#12222be6,#0b151cf0);
+  display:grid;gap:.55rem;
+}
+.city-diorama-visual {display:flex;justify-content:center}
+.city-diorama-svg {width:100%;max-width:520px;height:auto;display:block;border-radius:6px;border:1px solid #c9a25244}
+.city-citizens-strip {display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:.82rem}
+.city-citizen-badge {
+  padding:2px 7px;border-radius:999px;background:#101c22;border:1px solid #596970;color:#efe3c6;
+}
+.city-citizen-badge.is-happy {border-color:#7cc48b}
+.city-citizen-badge.is-unhappy {border-color:#e08670}
+.city-diorama-chips {display:flex;flex-wrap:wrap;gap:5px}
+.city-layer-chip {
+  font-size:.78rem;padding:2px 8px;border-radius:4px;
+  background:#182328;border:1px solid #8a7347;color:#f2e2bc;
+}
+.city-layer-chip.is-terraform {border-color:#5b9999;color:#cfeff2}
+.city-layer-chip.is-building {border-style:dashed;border-color:#f0c96e;color:#ffe6a0}
+.city-layer-chip.is-wonder {border-color:#f4cf6a;background:#2b210e;color:#ffeba8}
+@media (prefers-reduced-motion: reduce) {
+  .city-diorama, .city-layer-chip, .city-nav-btn {transition:none;animation:none}
+}

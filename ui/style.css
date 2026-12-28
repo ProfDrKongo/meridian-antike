@@ -224,6 +224,22 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
 }
 .treasury-button.is-negative > small { color: #ff9e8b }
 .treasury-button.is-negative > strong { color: #ffb18d }
+.stack-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .8rem;
+  color: #efe1bf;
+  padding: 2px 6px;
+  border: 1px solid #8a7347;
+  border-radius: 4px;
+  background: #171e1f;
+  cursor: pointer;
+}
+.disband-btn {
+  border-color: #a94c42;
+  color: #ffb8ad;
+}
 .treasury-button > .treasury-tip {
   position: absolute;
   top: calc(100% + 9px);

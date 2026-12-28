@@ -186,12 +186,18 @@
   <dialog id="city-menu" class="city-menu" aria-labelledby="city-menu-title">
     <div class="city-menu-shell">
       <header class="city-menu-header">
-        <div>
-          <h2 id="city-menu-title"></h2>
-          <p id="city-menu-meta" class="muted"></p>
+        <div class="city-nav-group">
+          <button id="city-prev" type="button" class="city-nav-btn" aria-label="Vorherige Stadt">‹</button>
+          <div>
+            <h2 id="city-menu-title"></h2>
+            <p id="city-menu-meta" class="muted"></p>
+          </div>
+          <button id="city-next" type="button" class="city-nav-btn" aria-label="Nächste Stadt">›</button>
         </div>
         <button id="city-menu-close" type="button" aria-label="Stadtmenü schließen">×</button>
       </header>
+      <p id="city-round1-banner" class="city-round1-banner" role="alert" hidden></p>
+      <section id="city-diorama" class="city-diorama" aria-label="Stadtansicht und Stadtkranz"></section>
       <nav id="districts" aria-label="Stadtverwaltung" hidden></nav>
       <div id="city-pages" hidden></div>
       <div id="city-menu-yields" class="city-menu-yields" aria-label="Stadterträge"></div>
@@ -212,6 +218,10 @@
           <section>
             <h3>Garnison</h3>
             <div id="city-menu-garrison"></div>
+          </section>
+          <section id="city-menu-health-summary" hidden>
+            <h3>Gesundheit &amp; Seuchen</h3>
+            <div id="city-menu-health-body"></div>
           </section>
         </aside>
       </div>
@@ -293,6 +303,6 @@
   </div>
   <script src="meridian_screens.js?v=knecht1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=research2"></script>
+  <script type="module" src="game.js?v=workers1"></script>
 </body>
 </html>

@@ -3,7 +3,9 @@ from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
 )
+import json
 from copy import deepcopy
+from pathlib import Path
 from random import Random
 from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_config, make_civ_rules
 from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
@@ -179,6 +181,11 @@ def place_civilization(w, c, p, scout):
     city(w,c,p)
     spawn(w,c,p,"Wache")
     spawn(w,c,scout,"Bote")
+    # Prefer the opposite side of the opening ring, without consuming RNG.
+    occupied = {u["p"] for u in w["units"].values()}
+    field = next(q for q in sorted(neighbors(w, p), key=lambda q: q != p - 1)
+                 if q not in occupied and passable(w, q))
+    spawn(w,c,field,"Bauarbeiter")
 
 def start_ring(w, rng, terrain, center, cells):
     # The second floodplain carries a site instead of a second grain deposit.
@@ -632,11 +639,15 @@ def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
     return w, "DECLINED", f"{_RULER_NAMES.get(other, other)} vernimmt Eure Ablehnung, {_RULER_NAMES.get(player, player)}. Dies wird unser Verhältnis belasten."
 
 
+_PERSONAS = json.loads(
+    (Path(__file__).resolve().parent.parent / "rules" / "personas.json").read_text(encoding="utf-8")
+)
+
+# Ruler names come from the same personas.json source as the API profiles and the
+# Ollama prompts, so chat replies and diplomacy buttons never diverge.
 _RULER_NAMES = {
-    "A": "Echnaton",
-    "B": "Xerxes",
-    "C": "Sunzi",
-    "D": "Salomon",
+    civ: profile.get("leader", profile.get("name", civ))
+    for civ, profile in _PERSONAS.items()
 }
 
 # Courtyard address and formal title share one source so the displayed ruler
@@ -1008,6 +1019,47 @@ def _fortified_in_own_city(w, unit):
     return bool(unit.get("fortified", False) and town and town["c"] == unit["c"])
 
 
+MAX_STACK_MOVE = 5
+
+
+def stack_move_destinations(w, c, unit_ids):
+    """Return sorted common legal destination tiles for up to MAX_STACK_MOVE own units on one tile."""
+    if not isinstance(unit_ids, (list, tuple)) or not (1 <= len(unit_ids) <= MAX_STACK_MOVE):
+        return []
+    if len(set(unit_ids)) != len(unit_ids):
+        return []
+    units = []
+    start = None
+    for uid in unit_ids:
+        u = w["units"].get(uid)
+        if not u or u["c"] != c or u["used"] or u.get("workshop") == "BUILD":
+            return []
+        if start is None:
+            start = u["p"]
+        elif u["p"] != start:
+            return []
+        units.append(u)
+    enemy_occupied = {u["p"] for u in w["units"].values() if u["c"] != c}
+    common = None
+    for u in units:
+        dests = set(_destinations(w, c, u, enemy_occupied))
+        common = dests if common is None else (common & dests)
+        if not common:
+            return []
+    return sorted(common)
+
+
+def is_legal_move_stack(w, c, a):
+    if not isinstance(a, dict) or a.get("type") != "MOVE_STACK":
+        return False
+    if w["winner"] or c != w["active"]:
+        return False
+    to = a.get("to")
+    if isinstance(to, bool) or not isinstance(to, int):
+        return False
+    return to in stack_move_destinations(w, c, a.get("units"))
+
+
 def buildable(w, p):
     existing_entry = improvement_entry(w, p)
     existing = improvement_at(w, p)
@@ -1066,26 +1118,28 @@ def legal(w,c):
     f = w["civs"][c]
     land = borders(w)
     occupied = {u["p"] for u in w["units"].values()}
+    enemy_occupied = {u["p"] for u in w["units"].values() if u["c"] != c}
     if f.get("economy_policy_changed_round", 0) != w["round"]:
         for policy in ECONOMY_POLICIES:
             if policy != f.get("economy_policy", "BALANCED"):
                 opts.append(dict(type="ECONOMY_POLICY", policy=policy))
     for i,u in owned(w,c,"units").items():
+        opts.append(dict(type="DISBAND", unit=i))
         if u.get("fortified", False):
             opts.append(dict(type="UNFORTIFY",unit=i))
         if u["used"]:
             continue
         p = u["p"]
-        town = w["cities"].get(str(p))
-        if town and town["c"] == c and not u.get("fortified", False):
+        if not u.get("fortified", False):
             opts.append(dict(type="FORTIFY",unit=i))
         remaining = u.get("workshop")
-        if (u["k"] in ("Bauarbeiter", "Han-Pionier") and "Maurer" in f["tech"]
+        if (u["k"] in ("Bauarbeiter", "Han-Pionier")
+                and (not UNITS[u["k"]][4] or UNITS[u["k"]][4] in f["tech"])
                 and remaining != "MOVE" and land.get(p, (None, None))[1] == c):
             for imp in buildable(w, p):
                 opts.append(dict(type="BUILD", unit=i, improvement=imp))
         if remaining != "BUILD":
-            for q in _destinations(w, c, u, occupied):
+            for q in _destinations(w, c, u, enemy_occupied):
                 opts.append(dict(type="MOVE",unit=i,to=q))
         if (u["k"]=="Siedler" and p not in land and passable(w,p)
                 and not any(unit_id!=i and other["p"]==p
@@ -1666,6 +1720,20 @@ def apply(w,c,a):
         u["fortified"] = k == "FORTIFY"
         if k == "FORTIFY":
             u["used"] = True
+    elif k == "DISBAND":
+        del w["units"][a["unit"]]
+    elif k == "MOVE_STACK":
+        dest = a["to"]
+        for uid in a["units"]:
+            u = w["units"][uid]
+            u["used"] = True
+            u["fortified"] = False
+            u["p"] = dest
+            if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
+                    and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
+                            for t in owned(w, c, "cities").values())):
+                u["workshop"] = "BUILD"
+                u["used"] = False
     elif k=="PRODUCE":
         # Build orders are paid with the city's work over the following turns.
         w["cities"][a["city"]]["build"] = a["item"]
@@ -1779,8 +1847,8 @@ def apply(w,c,a):
             reduction = 0
             if w.get("grid") and key=="units" and w["tiles"][v["p"]]=="Forst":
                 reduction += 1
-            if key == "units" and _fortified_in_own_city(w, v):
-                reduction += 2
+            if key == "units" and v.get("fortified", False):
+                reduction += 2 if _fortified_in_own_city(w, v) else 1
             elif key == "cities":
                 if _fortified_garrison(w, v):
                     reduction += 2
@@ -1834,7 +1902,7 @@ class ActionValidator:
         for n,a in enumerate(actions,1):
             if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta") if key in a):
                 raise ValueError("Ganzzahl erwartet")
-            if a not in legal(w,c) or (a==END and n!=len(actions)):
+            if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)) or (a==END and n!=len(actions)):
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])
             if a["type"] in DIPLOMACY_ACTION_TYPES:
                 if a["other"] in talked:

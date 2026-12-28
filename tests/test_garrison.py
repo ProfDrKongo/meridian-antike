@@ -33,7 +33,8 @@ class GarrisonTests(unittest.TestCase):
         world = new_hex(19)
         fortify = {"type": "FORTIFY", "unit": "A1"}
         self.assertIn(fortify, legal(world, "A"))
-        self.assertNotIn({"type": "FORTIFY", "unit": "A2"}, legal(world, "A"))
+        # Befestigen ist sowohl in eigenen Städten als auch im freien Feld legal.
+        self.assertIn({"type": "FORTIFY", "unit": "A2"}, legal(world, "A"))
 
         fortified = ActionValidator.run(world, "A", [fortify], complete=False)
         self.assertTrue(fortified["units"]["A1"]["fortified"])

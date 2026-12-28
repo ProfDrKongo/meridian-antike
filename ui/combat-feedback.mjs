@@ -50,8 +50,9 @@ export function estimateCombatPreview({
     reductions.push({label: 'Forst', value: 1})
   }
   if (targetKind === 'units' && defenderFortified) {
-    reduction += 2
-    reductions.push({label: 'Verschanzt', value: 2})
+    const bonus = defenderFortified === 'field' ? 1 : 2
+    reduction += bonus
+    reductions.push({label: bonus === 2 ? 'Verschanzt' : 'Befestigt', value: bonus})
   } else if (targetKind === 'cities') {
     if (defenderFortified) {
       reduction += 2

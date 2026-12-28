@@ -8,7 +8,8 @@ import {
   nextOpenUnit,
   openManualUnits,
   primaryTurnButtonState,
-} from './unit-cycle.mjs?v=cycle1'
+  skipSelectedUnit,
+} from './unit-cycle.mjs?v=cycle2'
 import {
   createRound1Gate,
   markRound1MenuOpened,
@@ -16,10 +17,25 @@ import {
   round1GateStatus,
 } from './round1-gate.mjs?v=gate1'
 import {
+  adjacentCityId,
+  buildCityViewModel,
+  ownCityIds,
+  renderCityDioramaSvg,
+  requiresFirstCityProduction,
+} from './city-view.mjs?v=cityview1'
+import {
   estimateCombatPreview,
   extractMapFeedback,
   summarizeAiTurn,
 } from './combat-feedback.mjs?v=combat1'
+import {
+  MAX_STACK_MOVE,
+  buildStackFortifyActions,
+  buildStackMoveAction,
+  commonMoveTargets,
+  pruneStack,
+  toggleStackUnit,
+} from './unit-stack.mjs?v=stack1'
 
 import {createWorld} from './world.js?v=terrain1'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
@@ -74,7 +90,7 @@ const improvements = {
   TRADING_POST: {name:'Handelsposten', bonus:'+2 Gold', icon:'🏪', key:'P'},
   DRAIN_MARSH: {name:'Trockenlegung', bonus:'Wandelt Salzpfanne in Aue um', icon:'🌿', key:'T'},
   CLEAR_FOREST: {name:'Rodung', bonus:'+6 Arbeit an nächste Stadt, wird Aue', icon:'🪓', key:'C'},
-  REPAIR: {name:'Reparatur', bonus:'Stellt geplünderte Anlage/Straße wieder her', icon:'🔧', key:'X'},
+  REPAIR: {name:'Reparatur', bonus:'Stellt geplünderte Anlage/Straße wieder her', icon:'🔧', key:'E'},
 }
 const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
 let state, head = 0, plan = [], busy = false, auto = false, autoBlocked = false, selected = null
@@ -89,11 +105,13 @@ let closingDiplomacyEventId = null, diplomacyChatBusy = false, diplomacyEventSch
 const unitCycle = createUnitCycleState()
 let pendingSoftFocus = false
 let pendingMapFeedback = [], feedbackSeq = 0, aiTurnDigest = []
+let unitStack = []
 const ROUTE_STORAGE_KEY = 'antike.unit-routes'
 const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
 const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
 const ROUND1_GATE_STORAGE_KEY = 'antike.round1-gate'
 let round1Gate = {game: null, ...createRound1Gate()}
+let loadedFromSave = false
 
 const human = () => Boolean(state && state.mode === 'human' && state.active === state.player)
 const shouldAutoKi = () => Boolean(
@@ -169,6 +187,13 @@ function focusNextOpenUnit() {
 
 function handlePrimaryTurnAction() {
   if (!state || busy || auto) return
+  const cityReq = firstCityProductionRequired()
+  if (cityReq.required) {
+    openCityMenu(cityReq.cityId, true)
+    write('msg', cityReq.reason)
+    window.sfx?.play('deny')
+    return
+  }
   if (atLiveTurn() && freeManualUnits().length > 0) {
     focusNextOpenUnit()
     return
@@ -182,6 +207,25 @@ function skipUnit(unitId) {
   unitCycle.pendingAutoAdvanceFrom = unitId
   write('msg', unitId + ' für diese Runde übersprungen.')
   render()
+}
+
+// Leertaste: gewählte offene Einheit für die Runde überspringen und zur nächsten
+// offenen Einheit springen; bleibt keine offen, greift die Logik des primären
+// Runden-Buttons (Zug beenden).
+function skipSelectedUnitBySpace() {
+  if (!state || busy || !atLiveTurn() || selected === null) return false
+  const outcome = skipSelectedUnit(unitCycle, {
+    units: state.v.units || {},
+    player: state.player,
+    options: options(),
+    unitRoutes,
+    selected,
+  })
+  if (!outcome) return false
+  skipUnit(outcome.skipped)
+  // Keine offene Einheit mehr: der primäre Runden-Button übernimmt (Zug beenden).
+  if (outcome.endTurn) handlePrimaryTurnAction()
+  return true
 }
 
 // Runde-1-Pflicht: Das Baumenü der ersten eigenen Stadt und das
@@ -212,12 +256,32 @@ function saveRound1Gate() {
   }
 }
 
+function firstCityProductionRequired() {
+  if (!state) return {required: false, cityId: null, reason: ''}
+  return requiresFirstCityProduction({
+    round: state.round,
+    mode: state.mode,
+    player: state.player,
+    active: state.active,
+    cities: state.v?.cities || {},
+    atLiveTurn: atLiveTurn(),
+    options: options(),
+    winner: state.winner,
+    isLoadedSave: loadedFromSave,
+  })
+}
+
 function round1GateState() {
   if (!state) return round1GateStatus({})
   ensureRound1Gate()
+  const cityReq = firstCityProductionRequired()
   return round1GateStatus({
     // Der aktuelle Spielplan hat Vorrang vor gespeicherten Menübesuchen.
-    gate: {...round1Gate, techMenu: !firstResearchRequired()},
+    gate: {
+      ...round1Gate,
+      cityBuildMenu: cityReq.required ? false : (round1Gate.cityBuildMenu || Boolean(state.v?.cities?.[firstOwnCityIdFromState()]?.build)),
+      techMenu: !firstResearchRequired(),
+    },
     round: state.round,
     mode: state.mode,
     player: state.player,
@@ -225,6 +289,10 @@ function round1GateState() {
     cities: state.v?.cities || {},
     atLiveTurn: atLiveTurn(),
   })
+}
+
+function firstOwnCityIdFromState() {
+  return ownCityIds(state?.v?.cities || {}, state?.player)[0] || null
 }
 
 function recordRound1MenuOpened(menu) {
@@ -718,6 +786,7 @@ function controls() {
 
 async function newGame(mode) {
   autoBlocked = false
+  loadedFromSave = false
   const prev = state
   const difficulty = $('difficulty')?.value || 'serf'
   state = await api(
@@ -856,7 +925,9 @@ function combatPreviewForAction(action, v = state?.v) {
   const allUnits = Object.values(v.units || {})
   const allCities = Object.values(v.cities || {})
   const defenderFortified = targetKind === 'units'
-    ? Boolean(target.fortified && allCities.some(city => city.p === target.p && city.c === target.c))
+    ? (target.fortified
+      ? (allCities.some(city => city.p === target.p && city.c === target.c) ? 'city' : 'field')
+      : false)
     : allUnits.some(unit => unit.fortified && unit.p === target.p && unit.c === target.c)
   const wondersBuilt = v.wondersBuilt || {}
   const wondersFor = civ => Object.entries(wondersBuilt)
@@ -907,7 +978,9 @@ function describeAction(action) {
       return '⚔ ' + actor + ' greift ' + (enemy?.[1] === 'X' ? 'Barbaren · ' : '') + label + ' an'
     }
     case 'FOUND_CITY': return '✦ ' + actor + ' gründet eine Stadt'
-    case 'FORTIFY': return actor + ' verschanzt sich in der Stadt'
+    case 'MOVE_STACK': return 'Stapel (' + action.units.length + ' Einheiten: ' + action.units.join(', ') + ') → Feld ' + action.to
+    case 'DISBAND': return '✖ ' + actor + ' auflösen'
+    case 'FORTIFY': return actor + ' befestigt sich (−1 Feld / −2 Stadt)'
     case 'UNFORTIFY': return actor + ' hebt die Verschanzung auf'
     case 'RESEARCH': return action.tech + ' erforschen'
     case 'PRODUCE': {
@@ -1186,6 +1259,59 @@ function renderCityProductionOptions(cityId, city) {
   }
 }
 
+function renderCityDiorama(cityId, city, town) {
+  const host = $('city-diorama')
+  if (!host) return
+  host.replaceChildren()
+  const model = buildCityViewModel({
+    cityId,
+    city,
+    town,
+    round: state.round,
+    grid: state.grid || {width: state.v.width || 9, height: state.v.width || 9, layout: 'square'},
+    tiles: state.v.tiles || [],
+    exploredTiles: state.v.exploredTiles || [],
+    tileYields: state.v.tileYields || {},
+    defaultYields: state.yields || {},
+    improvements: state.v.improvements || {},
+    roads: state.v.roads || {},
+    resources: state.v.resources || {},
+    plan,
+    units: state.v.units || {},
+    wonders: state.wonders || {},
+  })
+  if (!model) return
+  const visual = add(host, 'div', undefined, 'city-diorama-visual')
+  visual.innerHTML = renderCityDioramaSvg(model)
+
+  const citizensBar = add(host, 'div', undefined, 'city-citizens-strip')
+  citizensBar.setAttribute('aria-label', 'Bürger und Spezialisten')
+  add(citizensBar, 'span', 'Bürger (' + model.pop + '):', 'muted')
+  for (const citizen of model.citizens) {
+    const face = citizen.isSpecialist ? '🎓' : citizen.mood === 'happy' ? '🙂' : citizen.mood === 'unhappy' ? '😠' : '🧑'
+    const badge = add(citizensBar, 'span', face + (citizen.isSpecialist ? ' ' + citizen.role : ''), 'city-citizen-badge is-' + citizen.mood)
+    badge.title = citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood])
+  }
+
+  const layers = add(host, 'div', undefined, 'city-diorama-chips')
+  for (const b of model.buildingLayers) {
+    const chip = add(layers, 'span', b.icon + ' ' + b.name + (b.underConstruction ? ' (im Bau)' : ''),
+      'city-layer-chip' + (b.underConstruction ? ' is-building' : '') + (b.isWonder ? ' is-wonder' : ''))
+    chip.title = b.name + (b.underConstruction ? ' – Baustelle' : ' – errichtet')
+  }
+  const seenTf = new Set()
+  for (const tile of model.ringTiles) {
+    for (const tf of tile.terraforms) {
+      const key = tf.kind + ':' + tf.underConstruction
+      if (seenTf.has(key)) continue
+      seenTf.add(key)
+      const chip = add(layers, 'span', tf.icon + ' ' + tf.label,
+        'city-layer-chip is-terraform' + (tf.underConstruction ? ' is-building' : ''))
+      chip.title = tf.label + ' auf Feld ' + tile.cell
+    }
+  }
+}
+
 function renderCityMenu(cityId) {
   const city = state.v.cities?.[cityId]
   if (!city || city.c !== viewer()) return false
@@ -1202,9 +1328,36 @@ function renderCityMenu(cityId) {
   const remainingWork = Math.max(0, productionCostValue - (city.work || 0))
   const productionTurns = productionRounds(remainingWork, workPerTurn)
 
+  const cityReq = firstCityProductionRequired()
+  const lockedByRound1 = Boolean(cityReq.required && cityReq.cityId === cityId)
+  const myCities = ownCityIds(state.v.cities || {}, viewer())
+  const prevBtn = $('city-prev')
+  const nextBtn = $('city-next')
+  if (prevBtn && nextBtn) {
+    prevBtn.disabled = lockedByRound1 || myCities.length <= 1
+    nextBtn.disabled = lockedByRound1 || myCities.length <= 1
+  }
+  const closeBtn = $('city-menu-close')
+  if (closeBtn) {
+    closeBtn.disabled = lockedByRound1
+    closeBtn.title = lockedByRound1 ? cityReq.reason : 'Stadtmenü schließen (Escape)'
+  }
+  const banner = $('city-round1-banner')
+  if (banner) {
+    banner.hidden = !lockedByRound1
+    banner.textContent = lockedByRound1
+      ? cityReq.reason + ' Wähle unten ein Bauprojekt, um den Stadtbildschirm zu verlassen.'
+      : ''
+  }
+
   $('city-menu-title').textContent = town && city.name ? profileName(city.c) + ' · ' + city.name : cityName(city)
+  const econ = economy()
   $('city-menu-meta').textContent =
-    'Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP'
+    'Antike · Runde ' + state.round + ' · Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' +
+    city.hp + '/' + maxHp + ' LP' +
+    (econ ? ' · Schatzkammer ' + econ.gold + ' Gold' : '') +
+    (town ? ' · Kultur ' + town.culture : '')
+  renderCityDiorama(cityId, city, town)
 
   const cityStats = $('city-menu-yields')
   cityStats.replaceChildren()
@@ -1307,6 +1460,19 @@ function renderCityMenu(cityId) {
         (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · verschanzt' : ''))
     }
   }
+  const healthSection = $('city-menu-health-summary')
+  const healthBody = $('city-menu-health-body')
+  if (healthSection && healthBody) {
+    healthBody.replaceChildren()
+    const dState = diseaseState(city)
+    if (dState || town) {
+      healthSection.hidden = false
+      if (town) add(healthBody, 'p', 'Gesundheit: ' + town.health + ' · Zufriedenheit: ' + (town.happiness > 0 ? '+' : '') + town.happiness)
+      if (dState) add(healthBody, 'p', 'Seuchenlage: ' + phaseText(dState), dState.phase === 'crisis' ? 'high-alert' : 'muted')
+    } else {
+      healthSection.hidden = true
+    }
+  }
   showHighCity({state, cityId, city, town, options:options(), add, addBar, actionButton,
     planLength:plan.length, resourceName, yields, productionText, maxHp, income, growthTurns,
     portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
@@ -1342,6 +1508,13 @@ function openCityMenu(cityId, fromQueue = false) {
 
 function dismissCityMenu() {
   if (!cityMenuId) return
+  const cityReq = firstCityProductionRequired()
+  if (cityReq.required && cityReq.cityId === cityMenuId) {
+    write('msg', cityReq.reason)
+    window.sfx?.play('deny')
+    renderCityMenu(cityMenuId)
+    return
+  }
   const closingId = cityMenuId
   if (cityMenuWasQueued) {
     pendingCityMenus = pendingCityMenus.filter(id => id !== closingId)
@@ -1411,24 +1584,46 @@ function showMap(focus = false) {
   }
   const directTargets = new Map()
   const atlasTargets = []
+  unitStack = pruneStack(unitStack, v.units || {}, selected, state.player)
   if (canCommand && selected !== null) {
-    for (const action of validOpts) {
-      if (!action.unit || v.units?.[action.unit]?.p !== selected) continue
-      const targetCell = resolveTargetCell(action, v)
-      if (targetCell === undefined) continue
-      if (action.type === 'MOVE' || action.type === 'ATTACK') {
-        const preview = action.type === 'ATTACK' ? combatPreviewForAction(action, v) : null
+    if (unitStack.length >= 2) {
+      for (const dest of commonMoveTargets(unitStack, validOpts)) {
+        const stackAction = buildStackMoveAction(unitStack, dest)
+        if (!stackAction) continue
         const entry = {
-          cell: targetCell,
-          kind: action.type === 'MOVE' ? 'move' : 'attack',
-          action,
-          preview,
-          label: preview ? describeAction(action) + ' · ' + preview.summary : describeAction(action),
+          cell: dest,
+          kind: 'move',
+          action: stackAction,
+          label: describeAction(stackAction),
         }
-        directTargets.set(targetCell, entry)
+        directTargets.set(dest, entry)
         atlasTargets.push(entry)
-      } else if (action.type === 'FOUND_CITY') {
-        atlasTargets.push({cell: selected, kind: 'found', action, label: describeAction(action)})
+      }
+    } else {
+      const preferredId = unitStack[0] || unitCycle.selectedUnitId
+      const unitsOnTile = Object.entries(v.units || {}).filter(([, u]) => u.p === selected && u.c === state.player)
+      const activeId = (preferredId && unitsOnTile.some(([id]) => id === preferredId))
+        ? preferredId
+        : (unitsOnTile.find(([id]) => isFreeManualUnit(id))?.[0] || unitsOnTile[0]?.[0] || null)
+      for (const action of validOpts) {
+        if (!action.unit || v.units?.[action.unit]?.p !== selected) continue
+        if (activeId && action.unit !== activeId && unitsOnTile.length > 1) continue
+        const targetCell = resolveTargetCell(action, v)
+        if (targetCell === undefined) continue
+        if (action.type === 'MOVE' || action.type === 'ATTACK') {
+          const preview = action.type === 'ATTACK' ? combatPreviewForAction(action, v) : null
+          const entry = {
+            cell: targetCell,
+            kind: action.type === 'MOVE' ? 'move' : 'attack',
+            action,
+            preview,
+            label: preview ? describeAction(action) + ' · ' + preview.summary : describeAction(action),
+          }
+          directTargets.set(targetCell, entry)
+          atlasTargets.push(entry)
+        } else if (action.type === 'FOUND_CITY') {
+          atlasTargets.push({cell: selected, kind: 'found', action, label: describeAction(action)})
+        }
       }
     }
   }
@@ -1483,6 +1678,13 @@ function showMap(focus = false) {
     onSelect(index, activate = false, forceSelect = false) {
       const direct = directTargets.get(index)
       if (activate && direct && !busy && plan.length < 8) {
+        if (direct.action.type === 'MOVE_STACK') {
+          unitCycle.pendingAutoAdvanceFrom = direct.action.units[direct.action.units.length - 1]
+          unitStack = []
+          selected = index
+          preview([...plan, direct.action])
+          return
+        }
         unitCycle.pendingAutoAdvanceFrom = direct.action.unit
         selected = direct.action.type === 'MOVE' && (v.units[direct.action.unit].k === 'Bauarbeiter' || v.units[direct.action.unit].k === 'Han-Pionier') ? index : null
         preview([...plan, direct.action])
@@ -1510,7 +1712,7 @@ function showMap(focus = false) {
   info.replaceChildren()
   if (selected === null) {
     add(info, 'p', canCommand
-      ? 'Einheit anklicken/ziehen. Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F verschanzt, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, X Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
+      ? 'Einheit anklicken/ziehen (Stapel bis 5 Einheiten). Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F Befestigen (−1 Feld / −2 Stadt), Leertaste (Space) überspringt die Einheit, X Auflösen, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, E Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
       : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
@@ -1558,20 +1760,48 @@ function showMap(focus = false) {
     }
     if (piece.id?.startsWith('units:')) {
       const unitId = piece.id.slice('units:'.length)
+      const isOwnMovable = canCommand && piece.c === state.player && !piece.used
       const fortification = validOpts.find(action =>
         action.unit === unitId && ['FORTIFY', 'UNFORTIFY'].includes(action.type)
       )
+      const disbandAction = validOpts.find(action =>
+        action.unit === unitId && action.type === 'DISBAND'
+      )
       const canSkip = isFreeManualUnit(unitId)
-      if (fortification || canSkip) {
-        const row = add(info, 'div', undefined, 'action-row')
+      if (isOwnMovable || fortification || canSkip || disbandAction) {
+        const row = add(info, 'div', undefined, 'action-row unit-stack-row')
+        if (isOwnMovable) {
+          const checkWrap = add(row, 'label', undefined, 'stack-checkbox')
+          const cb = document.createElement('input')
+          cb.type = 'checkbox'
+          cb.checked = unitStack.includes(unitId)
+          cb.disabled = !cb.checked && unitStack.length >= MAX_STACK_MOVE
+          cb.onchange = () => {
+            const res = toggleStackUnit(unitStack, unitId, MAX_STACK_MOVE)
+            unitStack = res.stack
+            if (unitStack.length === 1) unitCycle.selectedUnitId = unitStack[0]
+            showMap()
+            showOrders()
+            controls()
+          }
+          checkWrap.append(cb, ' Stapel (' + unitStack.length + '/' + MAX_STACK_MOVE + ')')
+        }
         if (fortification) {
-          actionButton(row, fortification,
-            fortification.type === 'FORTIFY' ? 'Verschanzen' : 'Verschanzung aufheben')
+          const fBtn = actionButton(row, fortification,
+            fortification.type === 'FORTIFY' ? 'Befestigen [F]' : 'Befestigung aufheben [F]')
+          fBtn.title = 'Befestigte Einheiten erhalten −2 Schaden in eigener Stadt und −1 Schaden im Feld.'
         }
         if (canSkip) {
-          const skipBtn = add(row, 'button', 'Überspringen')
+          const skipBtn = add(row, 'button', 'Überspringen [Space]')
           skipBtn.type = 'button'
+          skipBtn.title = 'Leertaste überspringt die Einheit'
           skipBtn.onclick = () => skipUnit(unitId)
+        }
+        if (disbandAction) {
+          const disbandBtn = add(row, 'button', 'Auflösen [X]', 'disband-btn')
+          disbandBtn.type = 'button'
+          disbandBtn.title = 'Einheit auflösen (vor Zugende über „Befehl zurücknehmen“ rückgängig machbar)'
+          disbandBtn.onclick = () => confirmAndDisbandUnit(unitId)
         }
       }
     }
@@ -2310,7 +2540,7 @@ function showRules() {
   add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Ein Flussdelta bringt zusätzlich 2 Nahrung und 1 Gold. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
-  add(rules, 'p', 'Maurer schaltet Bauarbeiter frei. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
+  add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
   const stock = [
     ['Geländeausbau', Object.values(improvements).map(({name,bonus}) => [name, bonus])],
     ['Gelände', Object.entries(state.yields).map(([name, values]) => [name, yields(values)])],
@@ -2761,10 +2991,20 @@ function render() {
   write('dump', JSON.stringify(state, null, 2))
   if ($('city-menu').open) renderCityMenu(cityMenuId)
   if ($('diplomacy-modal').open) renderDiplomacyModal(activeDiplomacyCiv)
-  if ($('science-menu').open) {
+  const firstCity = firstCityProductionRequired()
+  if (firstCity.required && $('start-screen').hidden) {
+    if ($('science-menu').open) $('science-menu').close()
+    if (!$('city-menu').open || cityMenuId !== firstCity.cityId) {
+      openCityMenu(firstCity.cityId, true)
+    } else {
+      renderCityMenu(cityMenuId)
+    }
+  } else if ($('science-menu').open) {
     if (economy()?.goal && $('science-close').hidden) $('science-menu').close()
     else renderScienceMenu()
-  } else if (firstResearchRequired()) openScienceMenu()
+  } else if (firstResearchRequired() && $('start-screen').hidden && !$('city-menu').open) {
+    openScienceMenu()
+  }
   renderRound1Hint()
   controls()
   scheduleUnitRoutes()
@@ -2779,6 +3019,24 @@ $('finance-menu').addEventListener('click', event => {
   if (event.target === $('finance-menu')) $('finance-menu').close()
 })
 $('city-menu-close').onclick = dismissCityMenu
+if ($('city-prev')) {
+  $('city-prev').onclick = () => {
+    const nextId = adjacentCityId(state?.v?.cities || {}, viewer(), cityMenuId, -1)
+    if (nextId && nextId !== cityMenuId) {
+      cityMenuId = nextId
+      renderCityMenu(cityMenuId)
+    }
+  }
+}
+if ($('city-next')) {
+  $('city-next').onclick = () => {
+    const nextId = adjacentCityId(state?.v?.cities || {}, viewer(), cityMenuId, 1)
+    if (nextId && nextId !== cityMenuId) {
+      cityMenuId = nextId
+      renderCityMenu(cityMenuId)
+    }
+  }
+}
 $('diplomacy-close').onclick = dismissDiplomacyModal
 $('diplomacy-modal').addEventListener('cancel', event => {
   event.preventDefault()
@@ -2818,6 +3076,7 @@ $('city-menu').addEventListener('close', () => {
   }
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
+  if (firstResearchRequired() && !firstCityProductionRequired().required) openScienceMenu()
   flushPendingAutoSelection()
 })
 $('modal').addEventListener('close', () => {
@@ -2915,13 +3174,28 @@ const WORKER_HOTKEYS = {
   p: 'TRADING_POST',
   t: 'DRAIN_MARSH',
   c: 'CLEAR_FOREST',
-  x: 'REPAIR',
+  e: 'REPAIR',
+}
+
+function confirmAndDisbandUnit(unitId) {
+  if (!unitId || busy || !atLiveTurn() || plan.length >= 8) return false
+  const unit = state?.v?.units?.[unitId]
+  const action = options().find(item => item.type === 'DISBAND' && item.unit === unitId)
+  if (!unit || !action) return false
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    const ok = window.confirm(unit.k + ' (' + unitId + ') wirklich auflösen? (Bis Zugende über „Befehl zurücknehmen“ rückgängig machbar.)')
+    if (!ok) return false
+  }
+  unitStack = unitStack.filter(id => id !== unitId)
+  unitCycle.pendingAutoAdvanceFrom = unitId
+  preview([...plan, action])
+  return true
 }
 
 document.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
   const key = event.key.toLowerCase()
-  const isActionKey = key === 'f' || key === 'b' || Object.prototype.hasOwnProperty.call(WORKER_HOTKEYS, key)
+  const isActionKey = key === 'f' || key === 'b' || key === 'x' || Object.prototype.hasOwnProperty.call(WORKER_HOTKEYS, key)
   if (!isActionKey) return
   const target = event.target
   if (target instanceof Element && target.closest(
@@ -2930,9 +3204,40 @@ document.addEventListener('keydown', event => {
   if (hasOpenModal() || $('game-shell').hidden ||
       busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
 
+  if (key === 'x') {
+    const ownOnTile = Object.entries(state.v.units || {}).filter(([, u]) => u.p === selected && u.c === state.player)
+    const targetId = (unitStack[0] && ownOnTile.some(([id]) => id === unitStack[0]))
+      ? unitStack[0]
+      : (unitCycle.selectedUnitId && ownOnTile.some(([id]) => id === unitCycle.selectedUnitId))
+        ? unitCycle.selectedUnitId
+        : ownOnTile[0]?.[0]
+    if (!targetId) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    confirmAndDisbandUnit(targetId)
+    return
+  }
+
+  if (key === 'f' && unitStack.length >= 2) {
+    const stackFortify = buildStackFortifyActions(unitStack, options(), 8 - plan.length)
+    if (stackFortify.length) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      unitCycle.pendingAutoAdvanceFrom = stackFortify[stackFortify.length - 1].unit
+      unitStack = []
+      preview([...plan, ...stackFortify])
+      return
+    }
+  }
+
   let action = null
   if (key === 'f') {
+    const preferredId = unitStack[0] || unitCycle.selectedUnitId
     action = options().find(item =>
+      ['FORTIFY', 'UNFORTIFY'].includes(item.type) &&
+      item.unit === preferredId &&
+      state.v.units?.[item.unit]?.p === selected
+    ) || options().find(item =>
       ['FORTIFY', 'UNFORTIFY'].includes(item.type) &&
       state.v.units?.[item.unit]?.p === selected
     )
@@ -2996,6 +3301,20 @@ document.addEventListener('keydown', event => {
   unitCycle.pendingAutoAdvanceFrom = unitId
   preview([...plan, action])
 }, true)
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' && event.key !== ' ') return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.isComposing) return
+  const target = event.target
+  // Texteingaben (z. B. Diplomatie-Chat) behalten die Leertaste.
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+  )) return
+  if (hasOpenModal() || $('game-shell').hidden ||
+      busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
+  if (!skipSelectedUnitBySpace()) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}, true)
 $('undo').onclick = undoLastAction
 $('auto').onclick = () => {
   auto = !auto
@@ -3019,6 +3338,7 @@ setupMusic()
 if (localStorage.antike) {
   run(async () => {
     try {
+      loadedFromSave = true
       state = await api('frame?game=' + localStorage.antike)
       head = state.n
       $('realm').value = state.player
