@@ -9,7 +9,7 @@ Starte über `start_meridian.ps1` eine lokale Partie auf [Port 8000](http://127.
 
 ## Rohstoffwirtschaft ab v0.6
 
-Starte eine **neue Hexpartie** für die Rohstoffwirtschaft. Über 🌾 blendest du Kartensymbole ein und aus. Wähle ein Feld, um den passenden Betrieb zu sehen. Nach der Erforschung von **Maurer** zeigt ein Bauarbeiter im eigenen Gebiet die Erträge vor dem Bau. Straßen lassen sich mit einem Betrieb kombinieren.
+Starte eine **neue Hexpartie** für die Rohstoffwirtschaft. Über 🌾 blendest du Kartensymbole ein und aus. Wähle ein Feld, um den passenden Betrieb zu sehen. Jedes Reich startet mit einem Bauarbeiter und kann sofort weitere ausbilden. Ab Runde 1 zeigt ein Bauarbeiter im eigenen Gebiet die Erträge vor dem Bau. Straßen lassen sich mit einem Betrieb kombinieren.
 
 Die Schatzkammer zeigt verfügbare Güter und Verträge, das Stadtmenü die lokale Versorgung. Über Diplomatie kannst du einem bekannten Reich ein Gut im Tausch oder für einmalig drei Gold anbieten. Bestätige geplante Aktionen am Zugende. Die [Wirtschaftsregeln](ANTIKE.md) beschreiben Zugang, Boni und Laufzeiten.
 

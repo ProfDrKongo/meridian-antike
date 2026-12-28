@@ -13,8 +13,7 @@ from rules.catalog import END
 
 def worker_world():
     world = new_hex(19)
-    world["civs"]["A"]["tech"].append("Maurer")
-    spawn(world, "A", 54, "Bauarbeiter")
+    world["units"]["A3"]["p"] = 54
     return world
 
 

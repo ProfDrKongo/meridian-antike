@@ -122,7 +122,7 @@ class StrategyExpansion(unittest.TestCase):
             unit["used"] = True
         available = legal(world, "A")
         self.assertEqual(
-            [action for action in available if action["type"] != "ECONOMY_POLICY"],
+            [action for action in available if action["type"] not in ("ECONOMY_POLICY", "DISBAND")],
             [END],
         )
         for mode in MODES:

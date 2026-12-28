@@ -50,8 +50,6 @@ WORKER_RULES = (
 
 
 def worker_prompt(w, c, *, strategy):
-    if "Maurer" not in w["civs"][c]["tech"]:
-        return ""
     if w.get("economy_version") == 6:
         instruction = ('EXPAND target "ART:Feld" nur aus sites (Art → Feldnummern). '
                        'build zeigt sofort mögliche Aufträge je Einheit. '
@@ -582,17 +580,14 @@ def strategy_report(w, c, culture_state=None):
     if w.get("culture_version") == 7:
         from engine.culture import view
         summary.update(culture_summary(w, culture_state or view(w, c)))
-    if "Maurer" in civ["tech"]:
-        sites = worker_sites(w, c)
-        if w.get("economy_version") == 6:
-            grouped = {}
-            for p, kinds in sites.items():
-                for kind in kinds:
-                    grouped.setdefault(kind, []).append(p)
-            sites = grouped
-        summary.update(sites=sites, workers=[u["p"] for u in units if u["k"] in ("Bauarbeiter", "Han-Pionier")])
-    elif not civ["goal"]:
-        summary["research_option"] = "Maurer (30)"
+    sites = worker_sites(w, c)
+    if w.get("economy_version") == 6:
+        grouped = {}
+        for p, kinds in sites.items():
+            for kind in kinds:
+                grouped.setdefault(kind, []).append(p)
+        sites = grouped
+    summary.update(sites=sites, workers=[u["p"] for u in units if u["k"] in ("Bauarbeiter", "Han-Pionier")])
     return dict(
         me=c, round=w["round"],
         economy={**(economy_report(w, c) if w.get("economy_version") == 6 else {}),

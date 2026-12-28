@@ -54,7 +54,7 @@ Bei der Partieerstellung kann ein Kultursieg aktiviert werden. Er erfordert glei
 
 Auf neuen Hexkarten erhält jeder Startring Weizen oder Gerste, Holz und Salz. Weitere Vorkommen folgen den Geländetypen. Der getrennte Zufallsgenerator verwendet `seed × 65537 + 6`. Seltene Lebensräume werden zuerst belegt, danach erhalten freie geeignete Felder mit 30 % Wahrscheinlichkeit ein Vorkommen. Fische liegen auf begehbaren Flussfeldern. Nur aktuell sichtbare Felder zeigen Vorkommen.
 
-Bauarbeiter und Han-Pioniere benötigen Maurer und ein eigenes Feld. Felder tragen maximal einen Betrieb und eine Straße. Beim Roden oder Trockenlegen geht das natürliche Vorkommen verloren. Eine Reparatur reaktiviert beschädigte Infrastruktur.
+Jedes Reich beginnt mit Wache, Bote und einem Bauarbeiter. Bauarbeiter kosten 8 Arbeit und benötigen keine Forschung. Han-Pioniere benötigen weiterhin Maurer. Beide bauen nur auf eigenen Feldern. Felder tragen maximal einen Betrieb und eine Straße. Beim Roden oder Trockenlegen geht das natürliche Vorkommen verloren. Eine Reparatur reaktiviert beschädigte Infrastruktur.
 
 | Betrieb | Voraussetzung oder nutzbares Gut | Zusatzertrag pro Feld |
 |---|---|---|

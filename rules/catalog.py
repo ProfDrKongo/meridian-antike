@@ -31,7 +31,7 @@ UNITS = {"Wache":[9,2,4,1,None],"Bote":[6,1,2,1,None],
          "Han-Pionier":[12,3,0,0,"Maurer"],
          "Schleuderer":[10,3,4,2,"Schriftrollen"],
          "Makkabäer":[13,4,5,1,"Maurer"],
-         "Bauarbeiter":(8,2,0,0,"Maurer")}
+         "Bauarbeiter":(8,2,0,0,None)}
 # science cost, dependencies
 TECH = {"Bogen":[12,[]],"Archiv":[16,[]],"Gilde":[18,[]],
         "Optik":[26,["Archiv","Bogen"]],"Signal":[85,["Optik","Gilde"]],

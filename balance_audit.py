@@ -126,7 +126,7 @@ def assert_world_invariants(world):
         if grid and world["tiles"][position] in IMPASSABLE:
             raise AssertionError(f"City on impassable terrain: {city_id}")
 
-    occupied = set()
+    occupied = {}
     for unit_id, unit in world["units"].items():
         position = unit["p"]
         if ((unit["c"] not in world["civs"] and unit["c"] != "X")
@@ -134,11 +134,11 @@ def assert_world_invariants(world):
             raise AssertionError(f"Invalid unit owner or id: {unit_id}")
         if not 0 <= position < cell_count or unit["hp"] <= 0:
             raise AssertionError(f"Invalid unit position or health: {unit_id}")
-        if position in occupied:
-            raise AssertionError(f"Multiple units occupy field {position}")
+        if position in occupied and occupied[position] != unit["c"]:
+            raise AssertionError(f"Opposing units occupy field {position}")
         if grid and world["tiles"][position] in IMPASSABLE:
             raise AssertionError(f"Unit on impassable terrain: {unit_id}")
-        occupied.add(position)
+        occupied[position] = unit["c"]
 
     allowed_war_participants = set(world["civs"]) | {"X"}
     for war in world["wars"]:

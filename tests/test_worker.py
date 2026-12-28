@@ -8,14 +8,13 @@ import app
 from ai.ollama.client import check
 from ai.state import StateSerializer
 from audit import verify
-from engine.game import ActionValidator, distance_on, income, legal, new, new_hex, sight, spawn
+from engine.game import ActionValidator, distance_on, income, legal, new, new_hex, sight, passable, neighbors
 from rules.catalog import END, TECH, UNITS
 
 
 def worker_world(position=1):
     w = new(1)
-    w["civs"]["A"]["tech"].append("Maurer")
-    spawn(w, "A", position, "Bauarbeiter")
+    w["units"]["A3"]["p"] = position
     return w
 
 
@@ -59,7 +58,7 @@ class WorkerTests(unittest.TestCase):
         for w, p in ((new(1), 10), (new_hex(1), 37)):
             def ranges():
                 return {distance_on(w, p, a["to"]) for a in legal(w, "A")
-                        if a["type"] == "MOVE" and a["unit"] == "A1"}
+                        if a["type"] == "MOVE" and a["unit"] == "A1" and a["to"] != p}
             with self.subTest(p=p):
                 self.assertEqual(ranges(), {1})
                 w["improvements"][p] = {"kind": "ROAD", "built_round": 1}
@@ -67,6 +66,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_road_cannot_jump_hex_obstacles(self):
         w = new_hex(1)
+        w["units"]["A3"]["p"] = 54  # Straße über Feld 36 freihalten
         w["improvements"][37] = {"kind": "ROAD", "built_round": 1}
         move = dict(type="MOVE", unit="A1", to=35)
         w["tiles"][35] = "Aue"
@@ -77,7 +77,7 @@ class WorkerTests(unittest.TestCase):
                 w["tiles"][p] = terrain
                 self.assertNotIn(move, legal(w, "A"))
         w["tiles"][35] = "Aue"
-        w["units"]["A2"]["p"] = 36
+        w["units"]["B2"]["p"] = 36
         self.assertNotIn(move, legal(w, "A"))
 
     def test_werkstatt_bonus(self):
@@ -113,20 +113,38 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(w["winner"], "Remis")
         self.assertEqual(w["improvements"], {})
 
+    def test_start_worker_and_queue(self):
+        for w in (new(19), new_hex(19, culture=True, disease=True)):
+            for town in w["cities"].values():
+                c = town["c"]
+                workers = [u for u in w["units"].values() if u["c"] == c and u["k"] == "Bauarbeiter"]
+                self.assertEqual(len(workers), 1)
+                p = workers[0]["p"]
+                self.assertIn(p, neighbors(w, town["p"]))
+                self.assertTrue(passable(w, p))
+                self.assertEqual(sum(u["p"] == p for u in w["units"].values()), 1)
+                actions = legal(dict(w, active=c), c)
+                self.assertIn(dict(type="PRODUCE", city=str(town["p"]), item="Bauarbeiter"), actions)
+                self.assertTrue(any(a["type"] == "BUILD" for a in actions))
+        produce = dict(type="PRODUCE", city="37", item="Bauarbeiter")
+        queued = ActionValidator.run(w, "A", [produce, dict(produce, type="QUEUE")], False)
+        self.assertEqual(queued["cities"]["37"]["queue"], ["Bauarbeiter"])
+        self.assertIsNone(app.view("test", 0, "arena", w, {})["units"]["Bauarbeiter"][4])
+
     def test_research_and_production(self):
         w = new_hex(19)
         self.assertEqual(tuple(TECH["Maurer"]), (30, []))
-        self.assertEqual(tuple(UNITS["Bauarbeiter"]), (8, 2, 0, 0, "Maurer"))
+        self.assertEqual(tuple(UNITS["Bauarbeiter"]), (8, 2, 0, 0, None))
         research = dict(type="RESEARCH", tech="Maurer")
         produce = dict(type="PRODUCE", city="37", item="Bauarbeiter")
         self.assertIn(research, legal(w, "A"))
-        self.assertNotIn(produce, legal(w, "A"))
+        self.assertIn(produce, legal(w, "A"))
         w["civs"]["A"]["science"] = 29
         w = play(play(play(play(w, research))))
         self.assertIn(produce, legal(w, "A"))
         w = play(w, produce)
-        self.assertEqual(w["units"]["A3"]["k"], "Bauarbeiter")
-        self.assertEqual(w["units"]["A3"]["hp"], 6)
+        self.assertEqual(w["units"]["A4"]["k"], "Bauarbeiter")
+        self.assertEqual(w["units"]["A4"]["hp"], 6)
 
     def test_civilian_actions_sight_and_healing(self):
         w = worker_world(30)
@@ -175,18 +193,17 @@ class WorkerTests(unittest.TestCase):
         w = worker_world()
         preview = ActionValidator.run(w, "A", [build("ROAD")], complete=False)
         self.assertFalse(preview["units"]["A3"]["used"])
-        moves = [a for a in legal(preview, "A") if a.get("unit") == "A3"]
+        moves = [a for a in legal(preview, "A") if a.get("unit") == "A3" and a["type"] not in ("DISBAND", "FORTIFY")]
         self.assertTrue(moves)
         self.assertTrue(all(a["type"] == "MOVE" and distance_on(w, 1, a["to"]) == 1
                             for a in moves))
         after = play(w, build("ROAD"), moves[0])
         self.assertEqual(set(after["units"]["A3"]), set(w["units"]["A3"]))
 
-    def test_no_build_before_research(self):
+    def test_build_before_research(self):
         w = worker_world()
-        w["civs"]["A"]["tech"].remove("Maurer")
-        with self.assertRaises(ValueError):
-            play(w, build("ROAD"))
+        self.assertIn(build("ROAD"), legal(w, "A"))
+        play(w, build("ROAD"))
 
     def test_legacy_frame_without_improvements(self):
         w = new(1)

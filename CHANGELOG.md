@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Bauarbeiter ab Runde 1
+
+- Neue Reiche starten zusätzlich mit einem Bauarbeiter auf einem freien Nachbarfeld. Er erhält die dritte Einheiten-ID. Spätere Einheiten beginnen bei Nummer 4. Geladene Partien behalten ihre Einheiten und Nummern.
+- Ausbildung und Feldarbeit sind sofort verfügbar. Maurer bleibt Voraussetzung für Stadtmauer, Aquädukt, Belagerung und Han-Pioniere.
+
 ## Wissenschaft zum Spielbeginn
 
 - Im ersten eigenen Zug öffnet sich der Technologiebaum automatisch. Eine bestätigte Forschungswahl gibt die Karte frei. Wer die Wahl zurücknimmt, wählt erneut.

@@ -169,12 +169,12 @@ class HexRules(unittest.TestCase):
         world["tiles"][self.diagonal] = "Fluss"
         finish(world, "A")
         self.assertIsNone(town["build"])
-        self.assertEqual(world["units"]["A3"]["p"], self.diagonal)
+        self.assertEqual(world["units"]["A4"]["p"], self.diagonal)
 
     def test_settlement_requires_passable_land(self):
         world = self.world
         spawn(world, "A", 0, "Siedler")
-        settle = {"type": "FOUND_CITY", "unit": "A3"}
+        settle = {"type": "FOUND_CITY", "unit": "A4"}
         self.assertNotIn(settle, legal(world, "A"))
         world["tiles"][0] = "Gebirge"
         self.assertNotIn(settle, legal(world, "A"))

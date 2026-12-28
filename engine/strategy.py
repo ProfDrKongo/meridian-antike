@@ -129,8 +129,6 @@ def _move(w, c, mode, target, moves):
 
 def worker_sites(w, c):
     """Report only owned sites. The model chooses both the site and the improvement."""
-    if "Maurer" not in w["civs"][c]["tech"]:
-        return {}
     visible = sight(w, c)
     blocked = {u["p"] for u in w["units"].values() if u["c"] != c
                or u["k"] not in ("Bauarbeiter", "Han-Pionier")}

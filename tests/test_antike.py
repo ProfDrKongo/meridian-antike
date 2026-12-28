@@ -29,7 +29,7 @@ class Antike(unittest.TestCase):
             v["civs"]["B"]["gold"],
             2 - economy_summary(w, "B")["upkeep"]["total"],
         )
-        self.assertEqual(v["units"]["B3"]["k"],"Siedler")
+        self.assertEqual(v["units"]["B4"]["k"],"Siedler")
 
     def test_science(self):
         w=new(19)

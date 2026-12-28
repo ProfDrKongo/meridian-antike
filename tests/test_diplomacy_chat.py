@@ -243,7 +243,8 @@ class DiplomacyChatTests(unittest.TestCase):
         self.assertIn("event.key !== 'Enter'", handler)
         self.assertIn("target.closest(", handler)
         self.assertRegex(handler, r"input,\s*textarea,\s*select")
-        self.assertLess(handler.index("target.closest("), handler.index("step()"))
+        trigger = "handlePrimaryTurnAction()" if "handlePrimaryTurnAction()" in handler else "step()"
+        self.assertLess(handler.index("target.closest("), handler.index(trigger))
         self.assertIn('id="diplomacy-chat-input"', html)
         self.assertIn("$('diplomacy-chat-form').addEventListener('submit'", source)
 

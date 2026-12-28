@@ -83,7 +83,7 @@ class WorkerImprovementsAndHotkeysTests(unittest.TestCase):
         for key, imp in (
             ("r", "ROAD"), ("h", "FARM"), ("m", "MINE"), ("i", "IRRIGATION"),
             ("q", "QUARRY"), ("l", "LUMBER_CAMP"), ("p", "TRADING_POST"),
-            ("t", "DRAIN_MARSH"), ("c", "CLEAR_FOREST"), ("x", "REPAIR"),
+            ("t", "DRAIN_MARSH"), ("c", "CLEAR_FOREST"), ("e", "REPAIR"),
         ):
             self.assertIn(f"{key}: '{imp}'", js)
         # Ensure W, A, S, D are NOT bound inside WORKER_HOTKEYS (reserved for camera)

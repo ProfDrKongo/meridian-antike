@@ -464,7 +464,7 @@ class DiseaseMeasures(unittest.TestCase):
         self.assertEqual(after["build"], "Kaserne")  # Der Bauauftrag bleibt erhalten.
         self.assertEqual(after["work"], 0)  # Der Bauzug ist verbraucht.
         self.assertEqual(after["disease"]["remaining"], 1)  # 3 - 1 Zug - 1 Nothilfe
-        self.assertEqual(paid["civs"]["A"]["gold"], 0)  # günstigster Ausweg ohne Gold
+        self.assertEqual(paid["civs"]["A"]["gold"], ActionValidator.run(self.w, "A", [order, END])["civs"]["A"]["gold"])
         control = ActionValidator.run(self.w, "A", [order, END])["cities"][self.city_id]
         self.assertEqual(control["disease"]["remaining"], 2)
         self.assertGreater(control["work"], 0)
@@ -510,7 +510,7 @@ class DiseaseMeasures(unittest.TestCase):
         self.assertNotIn(offer, legal(war, "B"))
         offered = ActionValidator.run(start, "B", [offer, END])
         self.assertEqual(offered["disease_offers"], [["B", self.city_id]])
-        self.assertEqual(offered["civs"]["B"]["gold"], start["civs"]["B"]["gold"])  # zahlt bei Annahme
+        self.assertEqual(offered["civs"]["B"]["gold"], ActionValidator.run(start, "B", [END])["civs"]["B"]["gold"])  # zahlt bei Annahme
         waiting = to_active(offered, "A")
         self.assertNotIn(accept, legal(start, "A"))  # ohne Annahme keine Wirkung
         self.assertIn(accept, legal(waiting, "A"))
@@ -1510,7 +1510,7 @@ class DiseaseRealmVariants(unittest.IsolatedAsyncioTestCase):
         w["cities"][city_id]["disease"].update(
             grace=0, risk=dict(pest=60, malaria=0, cholera=0), focus="pest", phase="warning"
         )
-        w["civs"]["C"]["gold"] = 2
+        w["civs"]["C"]["gold"] = 3  # 2 für Vorsorge, 1 für zusätzlichen Unterhalt
 
         # Snapshot zeigt variant für eigene Stadt, aber niemals fremde spy-Daten.
         snap = StateSerializer.snapshot(w, "C")

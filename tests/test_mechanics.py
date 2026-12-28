@@ -125,7 +125,7 @@ class MechanicsTests(unittest.TestCase):
 
         self.assertEqual(
             taxed["civs"]["A"]["gold"],
-            baseline["civs"]["A"]["gold"] - 1,
+            baseline["civs"]["A"]["gold"] - 2,  # Wache und Bauarbeiter
         )
         self.assertEqual(UPKEEP.get("unknown", 0), 0)
 
@@ -265,7 +265,7 @@ class MechanicsTests(unittest.TestCase):
         world["units"]["A1"]["p"] = 29
 
         self.assertNotIn(
-            dict(type="FOUND_CITY", unit="A3"),
+            dict(type="FOUND_CITY", unit="A4"),
             legal(world, "A"),
         )
 

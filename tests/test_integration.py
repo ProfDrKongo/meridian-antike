@@ -63,6 +63,10 @@ class Integration(unittest.IsolatedAsyncioTestCase):
     def test_pre_02_save_and_audit(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
             w = new(19)
+            # Reconstruct a pre-worker save with the historical serials.
+            for c, faction in w["civs"].items():
+                del w["units"][c + "3"]
+                faction["serial"] = 2
             spawn(w, "A", 29, "Siedler")
             for t in w["cities"].values():
                 t.pop("buildings")

@@ -168,9 +168,9 @@ class EmpireFeatures(unittest.TestCase):
                     damage += 1
                 position = 40
                 spawn(world, empire, position, unit)
-                attacker = f"{empire}3"
+                attacker = f"{empire}4"
                 spawn(world, enemy, position + reach, "Wache")
-                target_id = f"{enemy}3"
+                target_id = f"{enemy}4"
                 strike = dict(type="ATTACK", unit=attacker, target=f"units:{target_id}")
                 options = legal(world, empire)
                 self.assertIn(strike, options)

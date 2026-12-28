@@ -11,14 +11,13 @@ from audit import verify
 from balance_audit import remap_realms_by_start_position
 from engine import resources as res
 from engine.game import (ActionValidator, buildable, income, legal, neighbors, new,
-                         new_hex, road_at, spawn, tile_yields)
+                         new_hex, road_at, tile_yields)
 from rules.catalog import END
 
 
 def worker():
     w = new_hex(19)
-    w["civs"]["A"]["tech"].append("Maurer")
-    spawn(w, "A", 54, "Bauarbeiter")
+    w["units"]["A3"]["p"] = 54
     return w
 
 
@@ -122,7 +121,7 @@ class Resources(unittest.TestCase):
                 w.pop(key, None)
             p = next(iter(w["cities"].values()))["p"]
             w["civs"]["A"]["tech"].append("Maurer")
-            spawn(w, "A", p, "Bauarbeiter")
+            w["units"]["A3"]["p"] = p
             w["improvements"][p] = dict(kind="FARM")
             after = ActionValidator.run(w, "A", [build("ROAD"), END])
             self.assertEqual(after["improvements"][p]["kind"], "ROAD")

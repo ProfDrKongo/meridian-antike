@@ -55,7 +55,7 @@ class Game(unittest.TestCase):
     def test_settle(self):
         w = new(1)
         spawn(w,"A",29,"Siedler")
-        self.assertIn("29",run(w,dict(type="FOUND_CITY",unit="A3"))["cities"])
+        self.assertIn("29",run(w,dict(type="FOUND_CITY",unit="A4"))["cities"])
 
     def test_combat(self):
         w = new(1)

@@ -28,7 +28,7 @@ class AntikeV04Tests(unittest.TestCase):
         world["tiles"][settle_spot] = "Wüste"
         spawn(world, "A", settle_spot, "Siedler")
         founded = ActionValidator.run(
-            world, "A", [dict(type="FOUND_CITY", unit="A3"), END]
+            world, "A", [dict(type="FOUND_CITY", unit="A4"), END]
         )
         self.assertEqual(founded["cities"][str(settle_spot)]["name"], "Theben")
 
