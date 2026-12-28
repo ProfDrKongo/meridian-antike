@@ -832,8 +832,15 @@ class DiseaseVisibility(unittest.TestCase):
         self.assertEqual(set(enemy["cities"]),
                          {j for j, t in sent["cities"].items() if t["c"] == "B"})
         leaked = json.dumps(enemy, ensure_ascii=False)
-        for hidden in ("spy", "attacker", "disease_missions", "disease_offers", "exposed"):
+        for hidden in ("disease_missions", "disease_offers", "exposed"):
             self.assertNotIn(hidden, leaked)
+        city_view = json.dumps(enemy["cities"], ensure_ascii=False)
+        for hidden in ("spy", "attacker"):
+            self.assertNotIn(hidden, city_view)
+        # Nur der öffentliche Chronikeintrag der Enttarnung erscheint beim Angreifer.
+        self.assertEqual(enemy["diseaseChronicle"],
+                         [dict(kind="spy", round=rules.SPY_ROUND, attacker="B",
+                               city="Memphis", embargo=rules.SPY_EMBARGO)])
         # Auch die gefilterte Sicht der eigenen Stadt enthält keine interne Buchführung.
         victim = json.dumps(StateSerializer.snapshot(sent, "A")["cities"][target], ensure_ascii=False)
         for hidden in ("disease_missions", "disease_offers", "warned", "crises", "attacker"):
@@ -934,4 +941,456 @@ class DiseaseBalance(unittest.TestCase):
         self.assertEqual(base["crisis_turns"], 0)
         self.assertGreater(pasture["crisis_turns"], 0)
         self.assertGreater(pasture["measures"]["vorsorge"], base["measures"]["vorsorge"])
+
+
+def chronicle(world, civ):
+    from ai.state import StateSerializer
+    return StateSerializer.snapshot(world, civ)["diseaseChronicle"]
+
+
+class DiseaseChronicle(unittest.TestCase):
+    def test_legacy_world_has_no_chronicle(self):
+        from ai.state import StateSerializer
+        self.assertNotIn("diseaseChronicle", StateSerializer.snapshot(new_hex(19), "A"))
+
+    def test_own_measures_are_structured_and_private(self):
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 10
+        w = to_active(w, "A")
+        w["cities"]["37"]["disease"].update(grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+                                           focus="pest", phase="warning")
+        after = ActionValidator.run(w, "A", [measure("37", "vorsorge", bar="pest"), END])
+        entry = after["disease_events"][-1]
+        self.assertEqual(entry[0], "A")
+        self.assertIn("Speicher sichern", entry[1])
+        self.assertEqual(entry[2], dict(kind="vorsorge", round=1, city="Memphis", bar="pest",
+                                        name="Speicher sichern"))
+        self.assertEqual(chronicle(after, "A"), [entry[2]])
+        self.assertEqual(chronicle(after, "B"), [])
+
+    def test_outbreak_recovery_nothilfe_and_guard_entries(self):
+        w = new_hex(19, disease=True)
+        t = w["cities"]["37"]
+        set_pasture(w, owned_cells(w, t)[0])
+        t["disease"].update(grace=0, risk=dict(pest=90, malaria=0, cholera=0),
+                            focus="pest", phase="warning")
+        started = ActionValidator.run(w, "A", [END])  # 90 + 10 = 100: Ausbruch
+        self.assertEqual(started["cities"]["37"]["disease"]["remaining"], rules.CRISIS_TURNS)
+        self.assertEqual(chronicle(started, "A")[-1],
+                         dict(kind="outbreak", round=1, city="Memphis", bar="pest"))
+        self.assertEqual(chronicle(started, "B"), [])  # fremde Stadt bleibt privat
+        healed = deepcopy(started)
+        healed["active"] = "A"
+        healed["cities"]["37"]["build"] = "Kaserne"
+        healed["cities"]["37"]["work"] = 0
+        healed = ActionValidator.run(healed, "A", [measure("37", "nothilfe"), END])
+        self.assertEqual(healed["cities"]["37"]["disease"]["remaining"], 1)
+        self.assertEqual(chronicle(healed, "A")[-1], dict(kind="nothilfe", round=1, city="Memphis"))
+        over = ActionValidator.run(to_active(healed, "A"), "A", [END])
+        self.assertEqual(chronicle(over, "A")[-1],
+                         dict(kind="recovery", round=over["round"], city="Memphis"))
+        guard = deepcopy(started)
+        guard["active"] = "A"
+        guard["cities"]["37"]["disease"].update(
+            remaining=0, risk=dict(pest=60, malaria=0, cholera=0), focus="pest", phase="warning",
+            spy=dict(attacker="B", round=1, state="exposed"))
+        guard["cities"]["37"]["build"] = "Kaserne"
+        guard["cities"]["37"]["work"] = 0
+        caught = ActionValidator.run(guard, "A", [measure("37", "wache"), END])
+        self.assertEqual(chronicle(caught, "A")[-1], dict(kind="wache", round=1, city="Memphis"))
+
+    def test_public_spy_entry_and_private_enemy_entries(self):
+        w = new_hex(19, disease=True)
+        w["round"] = rules.SPY_ROUND
+        w["wars"] = ["AB"]
+        w["civs"]["A"]["gold"] = 20
+        w["civs"]["B"]["gold"] = 20
+        w["cities"]["37"]["disease"]["grace"] = 0
+        scout(w, "B", "B98", w["cities"]["37"]["p"])
+        sent = ActionValidator.run(w, "A", [END])  # B ist am Zug
+        sent = ActionValidator.run(sent, "B", [dict(type="SPY", target="37"), END])
+        public = dict(kind="spy", round=rules.SPY_ROUND, attacker="B", city="Memphis",
+                      embargo=rules.SPY_EMBARGO)
+        self.assertEqual(chronicle(sent, "A"), [public])
+        self.assertEqual(chronicle(sent, "B"), [public])
+        self.assertEqual(chronicle(sent, "C"), [public])
+        # Eigene private Einträge bleiben beim fremden Reich verborgen.
+        other = new_hex(19, disease=True)
+        other["civs"]["B"]["gold"] = 10
+        other = to_active(other, "B")
+        other["cities"]["47"]["disease"].update(grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+                                               focus="pest", phase="warning")
+        done = ActionValidator.run(other, "B", [measure("47", "vorsorge", bar="pest"), END])
+        self.assertEqual(chronicle(done, "B"), [dict(kind="vorsorge", round=1, city="Susa",
+                                                     bar="pest", name="Speicher sichern")])
+        self.assertEqual(chronicle(done, "A"), [])
+
+    def test_entries_without_kind_fall_back_to_their_text(self):
+        w = new_hex(19, disease=True)
+        w["disease_events"] = [["B", "Runde 1 · Susa · Alte Meldung"], [None, "Runde 2 · öffentlich"]]
+        self.assertEqual(chronicle(w, "A"), [dict(kind="text", text="Runde 2 · öffentlich")])
+        self.assertEqual(chronicle(w, "B"), [dict(kind="text", text="Runde 1 · Susa · Alte Meldung"),
+                                             dict(kind="text", text="Runde 2 · öffentlich")])
+
+    def test_api_delivers_the_filtered_chronicle(self):
+        from fastapi.testclient import TestClient
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "chronik.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                frame = client.post("/new?seed=19&disease=true").json()
+                self.assertEqual(frame["v"]["diseaseChronicle"], [])
+                action = next(a for a in frame["v"]["options"]
+                              if a["type"] == "MEASURE" and a["measure"] == "vorsorge"
+                              and a["bar"] == "pest")
+                answer = client.post("/step?game=" + frame["game"] + "&n=0", json=[action])
+                self.assertEqual(answer.status_code, 200)
+                self.assertEqual(answer.json()["v"]["diseaseChronicle"],
+                                 [dict(kind="vorsorge", round=1, city="Memphis",
+                                       bar="pest", name="Speicher sichern")])
+
+
+class DiseaseRoutine(unittest.TestCase):
+    """Die Routine in ai/ollama/client.py entscheidet ohne Modell und ohne Zufall."""
+
+    def setUp(self):
+        self.w = new_hex(19, disease=True)
+        self.t = self.w["cities"]["37"]
+        self.t["disease"]["grace"] = 0
+        self.w["civs"]["A"]["gold"] = 10
+
+    def level(self, pest, gold=10):
+        self.w["civs"]["A"]["gold"] = gold
+        self.t["disease"].update(risk=dict(pest=pest, malaria=0, cholera=0),
+                                 focus="pest", phase=disease.level(pest))
+
+    def crisis(self, remaining=3):
+        self.w["civs"]["A"]["gold"] = 0
+        self.t["disease"].update(risk=dict(pest=100, malaria=0, cholera=0), focus="pest",
+                                 phase="crisis", remaining=remaining, crises=1)
+
+    def routine(self, civ="A"):
+        from ai.ollama.client import disease_routine
+        actions = disease_routine(self.w, civ, [END])
+        ActionValidator.run(self.w, civ, actions)  # jede Rückgabe ist legal
+        self.assertEqual(actions, disease_routine(self.w, civ, [END]))  # deterministisch
+        return actions
+
+    def test_vorsorge_from_warning_and_only_with_reserve_on_signs(self):
+        self.level(60, gold=4)
+        self.assertEqual(self.routine(), [measure("37", "vorsorge", bar="pest"), END])
+        self.level(60, gold=3)
+        self.assertEqual(self.routine(), [END])
+        self.level(45, gold=8)
+        self.assertEqual(self.routine(), [END])
+        self.level(45, gold=12)
+        self.assertEqual(self.routine(), [measure("37", "vorsorge", bar="pest"), END])
+        self.level(0, gold=20)
+        self.assertEqual(self.routine(), [END])
+
+    def test_pasture_rests_at_signs_and_wakes_below_signs(self):
+        set_pasture(self.w, owned_cells(self.w, self.t)[0])
+        self.level(45, gold=0)
+        self.assertEqual(self.routine(), [measure("37", "weide"), END])
+        self.t["disease"]["paused"] = True
+        self.level(20, gold=0)
+        self.assertEqual(self.routine(), [measure("37", "weide"), END])
+        self.level(60, gold=0)
+        self.assertEqual(self.routine(), [END])
+
+    def test_nothilfe_skips_only_a_build_that_will_not_finish(self):
+        self.crisis()
+        self.t["build"] = "Kaserne"
+        self.t["work"] = 0
+        self.assertEqual(self.routine(), [measure("37", "nothilfe"), END])
+        self.t["work"] = build_cost(self.w, "A", "Kaserne")
+        self.assertEqual(self.routine(), [END])
+
+    def test_guard_takes_priority_over_vorsorge(self):
+        self.t["disease"]["spy"] = dict(attacker="B", round=rules.SPY_ROUND, state="exposed")
+        self.level(60, gold=10)
+        self.t["build"] = "Kaserne"
+        self.t["work"] = 0
+        self.assertEqual(self.routine(), [measure("37", "wache"), END])
+        self.t["build"] = None
+        self.assertEqual(self.routine(), [measure("37", "vorsorge", bar="pest"), END])
+        self.level(60, gold=0)
+        self.assertEqual(self.routine(), [END])
+
+    def test_accept_help_comes_before_nothilfe(self):
+        self.crisis()
+        self.w["civs"]["B"]["gold"] = 10
+        self.w["disease_offers"] = [["B", "37"]]
+        self.t["build"] = "Kaserne"
+        self.t["work"] = 0
+        self.assertEqual(self.routine(), [dict(type="ACCEPT_HELP", city="37", other="B"), END])
+        self.w["disease_offers"] = []
+        self.assertEqual(self.routine(), [measure("37", "nothilfe"), END])
+
+    def test_mission_needs_war_round_sight_and_a_reserve(self):
+        from ai.ollama.client import disease_routine
+        w = new_hex(19, disease=True)
+        w["round"] = rules.SPY_ROUND
+        w["wars"] = ["AB"]
+        w["civs"]["A"]["gold"] = 20
+        scout(w, "A", "A98", w["cities"]["47"]["p"])
+        w = to_active(w, "A")
+        mission = dict(type="SPY", target="47")
+        self.assertEqual(disease_routine(w, "A", [END]), [mission, END])
+        ActionValidator.run(w, "A", [mission, END])  # legal und vollständig
+        for label, change in (
+                ("zu wenig Gold", lambda x: x["civs"]["A"].update(gold=11)),
+                ("zu früh", lambda x: x.update(round=rules.SPY_ROUND - 1)),
+                ("kein Krieg", lambda x: x.update(wars=[])),
+                ("Ziel unsichtbar", lambda x: x["units"].pop("A98")),
+                ("eigene Krise", lambda x: x["cities"]["37"]["disease"].update(
+                    remaining=2, focus="pest", phase="crisis", crises=1))):
+            with self.subTest(label):
+                case = deepcopy(w)
+                change(case)
+                self.assertEqual(disease_routine(case, "A", [END]), [END])
+
+    def test_help_offer_needs_surplus_and_a_visible_city_in_crisis(self):
+        from ai.ollama.client import disease_routine
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 20
+        w["civs"]["B"]["gold"] = 10
+        w["cities"]["47"]["disease"].update(grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+                                            focus="pest", phase="crisis", remaining=3, crises=1)
+        scout(w, "A", "A98", w["cities"]["47"]["p"])
+        w = to_active(w, "A")
+        offer = dict(type="HELP", city="37", target="47")
+        self.assertEqual(disease_routine(w, "A", [END]), [offer, END])
+        ActionValidator.run(w, "A", [offer, END])
+        w["civs"]["A"]["gold"] = 11
+        self.assertEqual(disease_routine(w, "A", [END]), [END])
+        w["civs"]["A"]["gold"] = 20
+        w["units"].pop("A98")
+        self.assertEqual(disease_routine(w, "A", [END]), [END])
+
+
+class DiseasePlanRoutine(unittest.IsolatedAsyncioTestCase):
+    """Gezielte Tests für die deterministische Seuchenroutine in _plan."""
+
+    async def _run_plan(self, w, civ="A", *, fail=True, mode="DEFEND", target=None):
+        import httpx
+        from ai.ollama.client import _plan
+
+        def transport(request):
+            if fail:
+                raise httpx.ConnectError("offline", request=request)
+            payload = dict(reason="Strategieplan", mode=mode, target=target)
+            return httpx.Response(
+                200, json=dict(done=True, message=dict(content=json.dumps(payload)))
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(transport)) as client:
+            return await _plan(w, civ, client, timeout=5, model="test-model")
+
+    async def test_plan_vorsorge_on_signs_and_warning_respects_gold_and_upkeep(self):
+        w = new_hex(19, disease=True)
+        t = w["cities"]["37"]
+        t["disease"].update(grace=0, risk=dict(pest=45, malaria=0, cholera=0),
+                            focus="pest", phase="signs")
+        # Bei signs und knappem Gold kein vorsorge.
+        w["civs"]["A"]["gold"] = 8
+        _, low = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(low["actions"], [END])
+
+        # Bei signs und ausreichender Reserve: vorsorge auf Leit-Leiste.
+        w["civs"]["A"]["gold"] = 12
+        after, ok = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(ok["actions"], [measure("37", "vorsorge", bar="pest"), END])
+        self.assertEqual(after["cities"]["37"]["disease"]["shield"]["pest"], rules.VORSORGE_TURNS - 1)
+
+        # Bei warning und laufendem Defizit wird das letzte Gold für Unterhalt geschont;
+        # mit aktiver Weide-Last greift stattdessen weide.
+        deficit_world = new_hex(19, disease=True)
+        deficit_world["rules"] = {**deficit_world.get("rules", {}), "upkeep_enabled": True, "upkeep_mult": 1.0}
+        deficit_world["cities"]["37"]["disease"].update(
+            grace=0, risk=dict(pest=60, malaria=0, cholera=0), focus="pest", phase="warning"
+        )
+        set_pasture(deficit_world, owned_cells(deficit_world, deficit_world["cities"]["37"])[0])
+        for idx in range(8):
+            deficit_world["units"][f"A9{idx}"] = dict(
+                c="A", p=100 + idx, k="Wache", hp=8, used=True, fortified=False
+            )
+        deficit_world["civs"]["A"]["gold"] = 5
+        _, tight = await self._run_plan(deepcopy(deficit_world), "A", fail=True)
+        self.assertEqual(tight["actions"], [measure("37", "weide"), END])
+
+    async def test_plan_crisis_uses_accept_help_or_nothilfe(self):
+        w = new_hex(19, disease=True)
+        t = w["cities"]["37"]
+        t["disease"].update(grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+                            focus="pest", phase="crisis", remaining=3, crises=1)
+        t["build"] = "Kaserne"
+        t["work"] = 0
+        w["civs"]["A"]["gold"] = 0
+        w["civs"]["B"]["gold"] = 10
+        w["disease_offers"] = [["B", "37"]]
+
+        _, accepted = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(accepted["actions"], [dict(type="ACCEPT_HELP", city="37", other="B"), END])
+
+        w["disease_offers"] = []
+        _, aided = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(aided["actions"], [measure("37", "nothilfe"), END])
+
+    async def test_plan_counters_exposed_spy_with_wache(self):
+        w = new_hex(19, disease=True)
+        t = w["cities"]["37"]
+        t["disease"].update(
+            grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+            focus="pest", phase="warning",
+            spy=dict(attacker="B", round=rules.SPY_ROUND, state="exposed"),
+        )
+        t["build"] = "Kaserne"
+        t["work"] = 0
+        w["civs"]["A"]["gold"] = 15
+
+        after, event = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(event["actions"], [measure("37", "wache"), END])
+        self.assertEqual(after["cities"]["37"]["disease"]["spy"]["state"], "caught")
+
+        # Auch im regulären Modell-Strategiepfad wird wache deterministisch ausgeführt.
+        after_model, model_event = await self._run_plan(deepcopy(w), "A", fail=False, mode="DEFEND")
+        self.assertIn(measure("37", "wache"), model_event["actions"])
+        self.assertEqual(after_model["cities"]["37"]["disease"]["spy"]["state"], "caught")
+
+    async def test_plan_respects_visibility_filter_and_friendly_help_guard(self):
+        w = new_hex(19, disease=True)
+        w["round"] = rules.SPY_ROUND
+        w["wars"] = ["AB"]
+        w["civs"]["A"]["gold"] = 20
+        # Fremde Stadt ist NICHT sichtbar -> SPY darf nicht ausgelöst werden,
+        # auch wenn intern risk/spy-Felder in der fremden Stadt gesetzt wären.
+        w["cities"]["47"]["disease"].update(
+            grace=0, risk=dict(pest=40, malaria=0, cholera=0),
+            focus="pest", phase="signs",
+            spy=dict(attacker="C", round=14, state="hidden"),
+        )
+        _, hidden_event = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(hidden_event["actions"], [END])
+
+        # HELP: Bei Frieden & neutral/freundlicher Beziehung erlaubt, bei Krieg oder
+        # negativer Beziehung blockiert.
+        friendly = new_hex(19, disease=True)
+        friendly["civs"]["A"]["gold"] = 20
+        friendly["cities"]["47"]["disease"].update(
+            grace=0, risk=dict(pest=100, malaria=0, cholera=0),
+            focus="pest", phase="crisis", remaining=3, crises=1,
+        )
+        scout(friendly, "A", "A98", friendly["cities"]["47"]["p"])
+        _, ok_help = await self._run_plan(deepcopy(friendly), "A", fail=True)
+        self.assertEqual(ok_help["actions"], [dict(type="HELP", city="37", target="47"), END])
+
+        hostile = deepcopy(friendly)
+        hostile.setdefault("diplomacy", {})["A|B"] = dict(relation=-10, met=True, status="PEACE")
+        _, no_help_hostile = await self._run_plan(hostile, "A", fail=True)
+        self.assertEqual(no_help_hostile["actions"], [END])
+
+        at_war = deepcopy(friendly)
+        at_war["wars"] = ["AC"]  # Im Krieg (auch mit drittem Reich) keine fremde Hilfe anbieten.
+        _, no_help_war = await self._run_plan(at_war, "A", fail=True)
+        self.assertEqual(no_help_war["actions"], [END])
+
+    async def test_plan_emits_at_most_one_disease_measure_per_city_per_turn(self):
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 30
+        t1 = w["cities"]["37"]
+        set_pasture(w, owned_cells(w, t1)[0])
+        t1["build"] = "Kaserne"
+        t1["work"] = 0
+        t1["disease"].update(
+            grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+            focus="pest", phase="warning",
+            spy=dict(attacker="B", round=rules.SPY_ROUND, state="exposed"),
+        )
+        # Zweite eigene Stadt ebenfalls mit Warnung -> jede Stadt höchstens 1 Maßnahme.
+        free = next(p for p in range(len(w["tiles"]))
+                    if p not in borders(w) and passable(w, p)
+                    and p not in {u["p"] for u in w["units"].values()})
+        city(w, "A", free)
+        city2 = str(free)
+        w["cities"][city2]["disease"].update(
+            grace=0, risk=dict(pest=65, malaria=0, cholera=0), focus="pest", phase="warning"
+        )
+
+        _, event = await self._run_plan(deepcopy(w), "A", fail=True)
+        city_measures = [a["city"] for a in event["actions"] if a["type"] in disease.ACTIONS and "city" in a]
+        self.assertEqual(len(city_measures), len(set(city_measures)))
+        self.assertIn(measure("37", "wache"), event["actions"])
+        self.assertIn(measure(city2, "vorsorge", bar="pest"), event["actions"])
+
+    async def test_plan_is_unchanged_when_disease_is_disabled_and_passes_audit(self):
+        from engine.strategy import expand
+        w = new_hex(19, disease=False)
+        self.assertFalse(disease.enabled(w))
+        _, fb = await self._run_plan(deepcopy(w), "A", fail=True)
+        self.assertEqual(fb["actions"], [END])
+
+        plan = dict(mode="DEFEND", target=None, expires_turn=w["round"] + 8)
+        expected = expand(w, "A", plan)
+        after, event = await self._run_plan(deepcopy(w), "A", fail=False, mode="DEFEND")
+        self.assertEqual(event["actions"], expected)
+
+        # Save/Load + audit.verify() auf einer Seuchenpartie nach _plan-Zug.
+        w_dis = new_hex(19, disease=True)
+        w_dis["civs"]["A"]["gold"] = 15
+        w_dis["cities"]["37"]["disease"].update(
+            grace=0, risk=dict(pest=60, malaria=0, cholera=0), focus="pest", phase="warning"
+        )
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "plan_audit.db"):
+            app.save("plan-audit", 0, "human", w_dis, {})
+            after_dis, ev_dis = await self._run_plan(deepcopy(w_dis), "A", fail=True)
+            app.save("plan-audit", 1, "human", after_dis, dict(ev_dis, actor="A"))
+            self.assertEqual(verify("plan-audit"), 1)
+
+
+
+class DiseaseRoutineTurns(unittest.IsolatedAsyncioTestCase):
+    def world(self):
+        w = new_hex(19, disease=True)
+        w["civs"]["A"]["gold"] = 10
+        w["cities"]["37"]["disease"].update(grace=0, risk=dict(pest=60, malaria=0, cholera=0),
+                                           focus="pest", phase="warning")
+        return w
+
+    def expected(self):
+        return [measure("37", "vorsorge", bar="pest"), END]
+
+    async def test_engine_routine_acts_without_model_or_http(self):
+        from ai.ollama import client as ai
+        w = self.world()
+        control = ActionValidator.run(w, "A", [END])
+        w["plans"] = {"A": dict(mode="IDLE", target=None, expires_turn=5)}
+        with patch.object(ai.httpx, "AsyncClient", side_effect=AssertionError("HTTP")):
+            after, event = await ai.decide(w)
+        self.assertEqual(event["source"], "Engine-Routine")
+        self.assertEqual(event["actions"], self.expected())
+        self.assertEqual(after["cities"]["37"]["disease"]["shield"]["pest"], rules.VORSORGE_TURNS - 1)
+        self.assertEqual(after["civs"]["A"]["gold"],
+                         control["civs"]["A"]["gold"] - rules.VORSORGE_COST)
+        self.assertEqual(chronicle(after, "A")[-1]["kind"], "vorsorge")
+
+    async def test_model_plan_and_fallback_get_the_same_routine(self):
+        import httpx
+        from ai.ollama import client as ai
+
+        def reply(mode):
+            plan = dict(reason="Wissen", mode=mode, target=None)
+            return httpx.Response(200, json=dict(done=True, message=dict(content=json.dumps(plan))))
+
+        control = ActionValidator.run(self.world(), "A", [END])
+        for source, mode in (("Ollama", "IDLE"), ("Fallback", "UNSUPPORTED")):
+            with self.subTest(source):
+                transport = httpx.MockTransport(lambda request: reply(mode))
+                async with httpx.AsyncClient(transport=transport) as client:
+                    after, event = await ai.decide(self.world(), client, model_name="plain")
+                self.assertEqual(event["source"], source)
+                self.assertEqual(event["actions"], self.expected())
+                self.assertEqual(after["cities"]["37"]["disease"]["shield"]["pest"],
+                                 rules.VORSORGE_TURNS - 1)
+                self.assertEqual(after["civs"]["A"]["gold"],
+                                 control["civs"]["A"]["gold"] - rules.VORSORGE_COST)
+                self.assertEqual(chronicle(after, "A")[-1]["kind"], "vorsorge")
 

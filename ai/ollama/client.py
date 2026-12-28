@@ -6,8 +6,10 @@ import time
 from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, ValidationError
-from ai.state import StateSerializer, shortages
-from engine.game import ActionValidator, contacts, owned, legal, sight, income, economy_summary
+from ai.state import StateSerializer, city_disease, shortages
+from engine.game import (
+    ActionValidator, build_cost, contacts, diplomacy_pair_key, owned, legal, sight, income, economy_summary,
+)
 from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order, deal_target, civic_options
 from rules.catalog import END, YIELDS
 from rules.antike import BUILDINGS, SPECIAL, catalog, tech_catalog
@@ -83,6 +85,128 @@ def disease_prompt(w):
 
 def compact(data):
     return json.dumps(data,ensure_ascii=False,separators=(",",":"))
+
+
+# Goldpolster, ab dem die Seuchenroutine Vorsorge bei Vorzeichen, ein
+# Hilfeangebot oder eine Spionagemission wagt.
+TREASURY_RESERVE = 12
+
+
+def _disease_rank(w, c, action, *, deficit=None, own_views=None):
+    """Sortierschlüssel einer legalen Seuchenaktion; ``None`` heißt abwarten.
+
+    Nutzt für eigene Städte ausschließlich die gefilterte Sicht ``city_disease``
+    und für fremde Ziele ausschließlich die bereits legalen Optionen ohne
+    Zugriff auf verborgene Spionage- oder Krankheitsdaten fremder Städte.
+    """
+    from rules import disease as rules
+
+    kind = action["type"]
+    if kind == "ACCEPT_HELP":
+        return (0, action["city"], action["other"])
+    if own_views is None:
+        own_views = {j: city_disease(w, t) for j, t in w["cities"].items() if t["c"] == c}
+    if deficit is None:
+        deficit = max(0, -economy_summary(w, c)["net_per_turn"])
+    sick = any(view["remaining"] or view["recovery"] for view in own_views.values())
+    gold = w["civs"][c]["gold"]
+    if kind == "MEASURE":
+        t = w["cities"][action["city"]]
+        view = own_views[action["city"]]
+        name = action["measure"]
+        if name == rules.WACHE:
+            return (1, action["city"])
+        if name == rules.NOTHILFE:
+            # Ein Bauzug, der den Auftrag in diesem Zug fertigstellt, bleibt frei.
+            build = t.get("build")
+            if view["remaining"] < 2 or not build:
+                return None
+            done = t.get("work", 0) + income(w, t)[1] >= build_cost(w, t["c"], build)
+            return None if done else (2, action["city"])
+        if name == rules.VORSORGE:
+            if action["bar"] != view["focus"]:
+                return None
+            if view["phase"] == "warning":
+                # Laufendes Unterhaltsdefizit nicht mit dem letzten Gold verschärfen.
+                return (3, action["city"]) if gold - rules.VORSORGE_COST >= deficit else None
+            if view["phase"] == "signs":
+                reserve = max(TREASURY_RESERVE, rules.VORSORGE_COST + 2 * deficit)
+                return (4, action["city"]) if gold >= reserve else None
+            return None
+        if name == rules.WEIDE:
+            pest = view["risk"]["pest"]
+            if view["paused"]:
+                return (6, action["city"]) if pest < rules.SIGNS else None
+            if view["phase"] not in ("signs", "warning") or view["focus"] != "pest":
+                return None
+            return (5, action["city"]) if view["triggers"]["pest"] else None
+        return None
+    if kind == "SPY":
+        spy_reserve = max(TREASURY_RESERVE, rules.SPY_COST + deficit)
+        return None if gold < spy_reserve or sick else (7, action["target"])
+    if kind == "HELP":
+        if any(c in link for link in w.get("wars", ())):
+            return None
+        target_owner = w["cities"][action["target"]]["c"]
+        relation = (
+            w.get("diplomacy", {})
+            .get(diplomacy_pair_key(c, target_owner), {})
+            .get("relation", 0)
+        )
+        if relation < 0:
+            return None
+        help_reserve = max(TREASURY_RESERVE, rules.HELP_COST + 2 * deficit)
+        return None if gold < help_reserve or sick else (8, action["city"], action["target"])
+    return None
+
+
+def disease_routine(w, c, actions):
+    """Deterministic, conservative health routine for routine and strategy turns.
+
+    Runs after the plan actions of ``expand`` and before the closing END, so
+    model plans and engine routines obey the same rules. Only options from
+    ``legal(w, c)`` and filtered ``city_disease`` views are used; foreign
+    cities, spies and offers stay behind the engine's visibility checks.
+    At most one health measure per city and turn, at most three steps total,
+    and at most one spy mission and one help offer per turn.
+    """
+    from engine import disease
+    from engine.game import legal
+
+    if not disease.enabled(w) or c not in w.get("civs", {}):
+        return actions
+    end, body = actions[-1], actions[:-1]
+    budget = min(3, 8 - len(body))
+    if budget <= 0:
+        return actions
+    scratch = ActionValidator.run(w, c, body, complete=False) if body else w
+    chosen = []
+    used_cities = {
+        a["city"] for a in body
+        if a["type"] in disease.ACTIONS and "city" in a
+    }
+    for _ in range(budget):
+        own_views = {j: city_disease(scratch, t) for j, t in scratch["cities"].items() if t["c"] == c}
+        deficit = max(0, -economy_summary(scratch, c)["net_per_turn"])
+        ranked = []
+        for action in legal(scratch, c):
+            if action["type"] not in disease.ACTIONS:
+                continue
+            if "city" in action and action["city"] in used_cities:
+                continue
+            if action["type"] in ("SPY", "HELP") and any(a["type"] == action["type"] for a in chosen):
+                continue
+            rank = _disease_rank(scratch, c, action, deficit=deficit, own_views=own_views)
+            if rank is not None:
+                ranked.append((rank, action))
+        if not ranked:
+            break
+        action = min(ranked, key=lambda item: item[0])[1]
+        chosen.append(action)
+        if "city" in action:
+            used_cities.add(action["city"])
+        scratch = ActionValidator.run(scratch, c, [action], complete=False)
+    return body + chosen + [end]
 
 def check(plan):
     err = next(GUARD.iter_errors(plan),None)
@@ -169,7 +293,8 @@ def snapshots(view):
         # Keep UI descriptions and map previews out of both model requests.
         state = view["culture"]
         view = {key: value for key, value in view.items()
-                if key not in ("buildPreview", "tileYields", "resourceWorks", "citySupply")}
+                if key not in ("buildPreview", "tileYields", "resourceWorks", "citySupply",
+                               "diseaseChronicle")}
         view["culture"] = {key: state[key] for key in ("government", "golden", "cooldown", "prestige")}
         view["culture"]["towns"] = {
             k: {name: report[name] for name in ("rate", "happiness", "health", "stability", "growth", "slots")}
@@ -214,6 +339,7 @@ async def decide_actions(w,client,timeout=TIMEOUT,last_reason=None,model_name=No
     if w.get("economy_version") == 6:
         for field in ("buildPreview", "tileYields", "resourceWorks", "citySupply"):
             view.pop(field, None)
+    view.pop("diseaseChronicle", None)
     options, snapshot, retry_snapshot = snapshots(view)
     log = []
     feedback = ""
@@ -468,7 +594,7 @@ def strategy_report(w, c, culture_state=None):
 
 
 def _execute(w, c, plan, source, reason, model, attempts):
-    actions = expand(w, c, plan)
+    actions = disease_routine(w, c, expand(w, c, plan))
     result = apply_plan(w, c, plan, actions)
     return result, dict(source=source, reason=reason, model=model, attempts=attempts,
                         actions=actions, strategy=dict(plan))
@@ -913,5 +1039,6 @@ async def _plan(w, c, client, timeout, model):
         duration = 1 if target and target.startswith(("DEAL:", "CITY:")) else PLAN_ROUNDS
         plan = dict(mode=answer["mode"], target=target, expires_turn=w["round"]+duration)
         return _execute(w, c, plan, "Ollama", answer["reason"], model, log)
-    return ActionValidator.run(w,c,[END]), dict(source="Fallback", attempts=log, model=model,
-        reason="Zwei Fehlversuche. Zug ausgesetzt.", actions=[END])
+    actions = disease_routine(w, c, [END.copy()])
+    return ActionValidator.run(w,c,actions), dict(source="Fallback", attempts=log, model=model,
+        reason="Zwei Fehlversuche. Zug ausgesetzt.", actions=actions)
