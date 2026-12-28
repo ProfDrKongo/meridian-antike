@@ -1,4 +1,4 @@
-from engine import resources, contracts
+from engine import resources, contracts, culture as civic
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
@@ -77,7 +77,7 @@ def city_max_hp(w, town):
         limit += 6
     if has_wonder(w, town["c"], "Große Mauer"):
         limit += 4
-    return limit
+    return limit + (civic.defense(town) if civic.enabled(w) else 0)
 
 def spawn(w,c,p,k,bonus_hp=0):
     w["civs"][c]["serial"] += 1
@@ -107,6 +107,10 @@ def production_cost(c,k):
     Only the work element is charged; starting or continuing an order never
     deducts gold. The second element stays as balance reference for callers
     that display the rules tables."""
+    if k in civic.WONDERS:
+        return civic.WONDERS[k][:2]
+    if k in civic.BUILDINGS:
+        return civic.BUILDINGS[k][:2]
     if k in WONDERS:
         return WONDERS[k][:2]
     if k in BUILDINGS:
@@ -250,7 +254,7 @@ def hex_map(w, rng, starts):
         terrain[p] = "Hügel"
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
@@ -278,6 +282,8 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
     ensure_diplomacy(w)
     w.update(economy_version=6, resources=resources.generate(w, starts), contracts=[], roads={})
+    if culture or culture_victory:
+        w.update(culture_version=7, culture_victory=culture_victory, culture_events=[])
     return w
 
 def passable(w, p):
@@ -294,6 +300,11 @@ def borders(w):
             # A center beats adjacent claims. Ties go to the lower city cell.
             claim = (int(p != center), center, t["c"])
             claims[p] = min(claim, claims.get(p, claim))
+    if civic.enabled(w):
+        for town in w["cities"].values():
+            for p in town.get("domain", ()):
+                claim = (2, town["p"], town["c"])
+                claims[p] = min(claim, claims.get(p, claim))
     return {p: claims[p][1:] for p in sorted(claims)}
 
 def sight(w,c):
@@ -990,7 +1001,10 @@ def buildable(w, p):
 def legal(w,c):
     if w["winner"] or c!=w["active"]:
         return []
+    modern = civic.enabled(w)
     opts = [END] + contracts.options(w, c)
+    if modern:
+        opts.extend(civic.orders(w, c))
     f = w["civs"][c]
     land = borders(w)
     occupied = {u["p"] for u in w["units"].values()}
@@ -1030,25 +1044,33 @@ def legal(w,c):
     unit_catalog = catalog(c)
     special_building = SPECIAL[c]["building"]
     wonders_built = w.get("wonders_built", {})
-    wonders_in_progress = {t["build"] for t in owned(w,c,"cities").values() if t["build"] in WONDERS}
+    wonders = WONDERS | civic.WONDERS if modern else WONDERS
+    buildings = BASIC_BUILDINGS | civic.BUILDINGS if modern else BASIC_BUILDINGS
+    wonders_in_progress = {name for t in owned(w,c,"cities").values()
+                           for name in [t["build"], *t.get("queue", ())] if name in wonders}
     for j,t in owned(w,c,"cities").items():
         if t["build"]:
             remaining = city_work_remaining(w, c, t)
             if remaining and f["gold"] >= rush_gold(remaining):
                 opts.append(dict(type="RUSH_BUY", city=j))
-            continue
+            if not modern or len(t.get("queue", ())) >= 4:
+                continue
+        order = "QUEUE" if t["build"] else "PRODUCE"
         # Regular build orders cost city work only; gold is never a prerequisite.
         for k,(_,_gold,_,_,need) in unit_catalog.items():
             if not need or need in f["tech"]:
-                opts.append(dict(type="PRODUCE",city=j,item=k))
-        for bname,(_bwork,_bgold,btech) in {**BASIC_BUILDINGS, special_building: BUILDINGS[special_building]}.items():
+                opts.append(dict(type=order,city=j,item=k))
+        for bname,(_bwork,_bgold,btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():
             if (bname not in t.get("buildings",())
+                    and bname != t["build"] and bname not in t.get("queue", ())
+                    and (not modern or civic.permitted(w, t, bname))
                     and (not btech or btech in f["tech"])):
-                opts.append(dict(type="PRODUCE",city=j,item=bname))
-        for wname,(_wwork,_wgold,wtech) in WONDERS.items():
+                opts.append(dict(type=order,city=j,item=bname))
+        for wname,(_wwork,_wgold,wtech) in wonders.items():
             if (wname not in wonders_built and wname not in wonders_in_progress
+                    and (not modern or civic.permitted(w, t, wname))
                     and (not wtech or wtech in f["tech"])):
-                opts.append(dict(type="PRODUCE",city=j,item=wname))
+                opts.append(dict(type=order,city=j,item=wname))
     for k,(_,deps) in tech_catalog(c).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
             opts.append(dict(type="RESEARCH",tech=k))
@@ -1104,7 +1126,7 @@ def _happiness_mult(w, civ=None):
         return 1.25
     return 1.0
 
-def income(w,t):
+def income(w,t, *, base=False):
     c = t["c"]
     tech = w["civs"][c]["tech"]
     buildings = t.get("buildings",())
@@ -1165,7 +1187,7 @@ def income(w,t):
         result[2] += 1
     elif policy == "WAR_ECONOMY":
         result[1] += 1
-    return result
+    return civic.adjust(w, t, result) if civic.enabled(w) and not base else result
 
 
 def work_breakdown(w, t):
@@ -1208,7 +1230,9 @@ def work_breakdown(w, t):
     mult = _happiness_mult(w, c)
     scaled = int(subtotal * mult)
     policy = int(w["civs"][c].get("economy_policy", "BALANCED") == "WAR_ECONOMY")
+    local = income(w, t)[1] - scaled - policy if civic.enabled(w) else 0
     return dict(
+        **({"civic": local} if civic.enabled(w) else {}),
         population=int(t["pop"]),
         terrain=int(work_terrain),
         improvements=int(work_improvements),
@@ -1219,7 +1243,7 @@ def work_breakdown(w, t):
         happiness_mult=mult,
         scaled=int(scaled),
         policy=policy,
-        total=int(scaled + policy),
+        total=int(scaled + policy + local),
     )
 
 
@@ -1228,7 +1252,7 @@ def _economy_upkeep(w, c):
     policy = civ.get("economy_policy", "BALANCED")
     cities = owned(w, c, "cities")
     territory = borders(w)
-    buildings = sum(len(t.get("buildings", ())) for t in cities.values())
+    buildings = sum(civic.upkeep(w, t) for t in cities.values())
     scale = _rule_value(w, "upkeep_mult") if _rule_value(w, "upkeep_enabled") else 0
     units_civil = 0
     units_military = 0
@@ -1252,6 +1276,8 @@ def _economy_upkeep(w, c):
         1 for key, record in w.get("diplomacy", {}).items()
         if c in key.split("|", 1) and record.get("open_borders")
     )
+    if civic.enabled(w) and units_military:
+        units_military = max(0, units_military + civic.government(w, c)[2])
     values = {
         "buildings": int(round(buildings * scale)),
         "units_civil": int(round(units_civil * scale)),
@@ -1261,7 +1287,7 @@ def _economy_upkeep(w, c):
     }
     top_cities = [
         dict(id=city_id, name=town.get("name", city_id),
-             upkeep=int(round(len(town.get("buildings", ())) * scale)))
+             upkeep=int(round(civic.upkeep(w, town) * scale)))
         for city_id, town in cities.items()
     ]
     return values, top_cities, top_units
@@ -1296,6 +1322,9 @@ def economy_summary(w, c):
     road_trade_income = sum(route["gold"] for route in road_routes)
     trade_policy_raw = len(cities) * int(civ.get("economy_policy") == "MERCANTILISM")
     building_income = int(building_gold_raw * happiness)
+    if civic.enabled(w):
+        building_income += sum(civic.PROJECTS[b][-1].get("gold", 0)
+                               for t in cities.values() for b in t["buildings"] if b in civic.PROJECTS)
     wonder_income = int(wonder_gold_raw * happiness) + wonder_global
     trade_events = w.get("economy_events", {}).get(c, {}).get("trade", 0)
     loot = w.get("economy_events", {}).get(c, {}).get("loot", 0)
@@ -1369,7 +1398,7 @@ def _complete_city_project(w, c, city_id, town):
     item = town.get("build")
     if not item or town["work"] < production_cost(c, item)[0]:
         return False
-    if item in WONDERS:
+    if item in WONDERS or item in civic.WONDERS:
         built = w.setdefault("wonders_built", {})
         if item not in built:
             built[item] = dict(civ=c, city=city_id, round=w["round"])
@@ -1377,15 +1406,20 @@ def _complete_city_project(w, c, city_id, town):
             if item == "Große Mauer":
                 for own_city in owned(w, c, "cities").values():
                     own_city["hp"] = min(city_max_hp(w, own_city), own_city["hp"] + 4)
+            if civic.enabled(w):
+                civic.monument(w, c, item)
             for other_city in w["cities"].values():
                 if other_city is not town and other_city.get("build") == item:
                     # The rival loses the invested work; no gold changes hands
                     # because build orders are paid with work only.
                     other_city.update(build=None, work=0)
+                    civic.advance(other_city)
         town.update(build=None, work=0)
         return True
-    if item in BUILDINGS:
+    if item in BUILDINGS or item in civic.BUILDINGS:
         town.setdefault("buildings", []).append(item)
+        if item in civic.PROJECTS:
+            town["hp"] += civic.PROJECTS[item][-1].get("defense", 0)
         if item == "Stadtmauer":
             town["hp"] = min(city_max_hp(w, town), town["hp"] + 6)
         town.update(build=None, work=0)
@@ -1398,6 +1432,7 @@ def _complete_city_project(w, c, city_id, town):
         if borders(w).get(p, (None, None))[1] != c:
             continue
         bonus_hp = 2 if "Kaserne" in town.get("buildings", ()) else 0
+        bonus_hp += int("Arsenal" in town.get("buildings", ()))
         spawn(w, c, p, item, bonus_hp=bonus_hp)
         town.update(build=None, work=0)
         return True
@@ -1446,7 +1481,10 @@ def finish(w,c):
         food,work,gold,science = income(w,t)
         f["gold"] += gold
         science_earned += science
-        t["food"] += food
+        if civic.enabled(w):
+            civic.grow(w, t, food)
+        else:
+            t["food"] += food
         if t["food"]>=12*t["pop"]:
             t["food"] -= 12*t["pop"]
             t["pop"] += 1
@@ -1455,7 +1493,8 @@ def finish(w,c):
             # Every round adds the city's full work yield: population, fertile
             # tiles, mines, quarries and lumber camps shorten the build time.
             t["work"] += work
-            _complete_city_project(w, c, city_id, t)
+            if _complete_city_project(w, c, city_id, t):
+                civic.advance(t)
     f["gold"] -= ledger["upkeep"]["total"]
     f["deficit_streak"] = f.get("deficit_streak", 0) + 1 if f["gold"] < 0 else 0
     if c == "C" and w["round"] % 4 == 0:
@@ -1481,6 +1520,10 @@ def finish(w,c):
     if "Signal" in f["tech"] or len(w["civs"])==1:
         w["winner"] = c
         return
+    if civic.enabled(w):
+        civic.end_turn(w, c)
+        if w["winner"]:
+            return
     order = sorted(w["civs"])
     w["active"] = order[(order.index(c)+1)%len(order)]
     if w["active"]==order[0]:
@@ -1514,6 +1557,8 @@ def apply(w,c,a):
     f = w["civs"][c]
     if k=="END_TURN":
         finish(w,c)
+    elif k in civic.ACTIONS:
+        civic.apply(w, c, a)
     elif k=="DEAL":
         contracts.apply(w, c, a)
     elif k=="RESEARCH":
@@ -1526,7 +1571,8 @@ def apply(w,c,a):
         remaining = city_work_remaining(w, c, town)
         w["civs"][c]["gold"] -= rush_gold(remaining)
         town["work"] += remaining
-        _complete_city_project(w, c, a["city"], town)
+        if _complete_city_project(w, c, a["city"], town):
+            civic.advance(town)
     elif k in ("FORTIFY", "UNFORTIFY"):
         u = w["units"][a["unit"]]
         u["fortified"] = k == "FORTIFY"
@@ -1664,6 +1710,10 @@ def apply(w,c,a):
                 else:
                     b = v["c"]
                     v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
+                    if civic.enabled(w):
+                        v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
+                        for wonder in v["wonders"]:
+                            w["wonders_built"][wonder]["civ"] = c
                     for unit in w["units"].values():
                         if unit["p"] == v["p"]:
                             unit["fortified"] = False
@@ -1689,6 +1739,8 @@ class ActionValidator:
         w = deepcopy(world)
         talked = set()
         for n,a in enumerate(actions,1):
+            if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta") if key in a):
+                raise ValueError("Ganzzahl erwartet")
             if a not in legal(w,c) or (a==END and n!=len(actions)):
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])
             if a["type"] in DIPLOMACY_ACTION_TYPES:

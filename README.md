@@ -1,4 +1,13 @@
-# Meridian · Antike v0.6 – Die Reiche erwachen
+# Meridian · Antike v0.7 – Aufstieg der Hochkulturen
+
+Starte über `start_meridian.ps1` eine lokale Partie auf [Port 8000](http://127.0.0.1:8000). Wähle vor dem Start, ob neben Signal und dem letzten verbliebenen Reich auch der Kultursieg zählen soll. Die Standardpartie behält die bisherigen Siegbedingungen.
+
+- Klicke eine eigene Stadt an. Die sieben Bereiche zeigen Wachstum, Bau, Spezialisten, Wirtschaft, Kultur und Religion, Versorgung sowie Verteidigung.
+- Unter Produktion kannst du vier Folgeaufträge vormerken. Vorziehen erhält geleistete Arbeit. Abbruch verwirft den Fortschritt. Der Zugplan lässt sich vor Zugende korrigieren.
+- Unter Kultur & Religion kannst du Feste ausrichten und die Regierung wechseln. Die Siegvorschau zeigt die Ziele. Das Turmsymbol schaltet die Kulturkarte um. Über die Sonne lassen sich Grafikeffekte reduzieren.
+- Neue Hexpartien unterstützen die Stadterweiterung. Alte Partien bleiben bei ihren gespeicherten Regeln. [Spielregeln und Balance](ANTIKE.md) erklären die Kosten und Schwellenwerte.
+
+## Rohstoffwirtschaft ab v0.6
 
 Starte eine **neue Hexpartie** für die Rohstoffwirtschaft. Über 🌾 blendest du Kartensymbole ein und aus. Wähle ein Feld, um den passenden Betrieb zu sehen. Nach der Erforschung von **Maurer** zeigt ein Bauarbeiter im eigenen Gebiet die Erträge vor dem Bau. Straßen lassen sich mit einem Betrieb kombinieren.
 
@@ -20,10 +29,10 @@ Wenn du die bestehende Python-Umgebung aus dem Vorgängerprojekt nutzt, reichen 
 Set-Location C:\Meridian-Antike
 C:\Meridian\.venv\Scripts\python.exe -m unittest -v
 C:\Meridian\.venv\Scripts\python.exe smoke_ollama.py
-C:\Meridian\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001
+C:\Meridian\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Öffne [Meridian](http://127.0.0.1:8001). Für eine Neuinstallation folge dem Schnellstart.
+Öffne [Meridian](http://127.0.0.1:8000). Für eine Neuinstallation folge dem Schnellstart.
 
 ## Schnellstart unter Windows
 
@@ -41,10 +50,10 @@ Installiere [Ollama](https://ollama.com/download) und starte die Anwendung. Fall
 ollama pull qwen2.5:7b
 ollama list
 .\.venv\Scripts\python.exe smoke_ollama.py
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001
+.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Öffne [Meridian](http://127.0.0.1:8001). Für F5 wähle über **Python: Select Interpreter** die Datei .venv/Scripts/python.exe und starte „Meridian lokal“. Beende vorher den Terminalserver mit Strg+C. Unter Linux/macOS ersetze `py -3.12` durch `python3.12` und verwende `.venv/bin/python`. Ein Node-Build entfällt.
+Öffne [Meridian](http://127.0.0.1:8000). Für F5 wähle über **Python: Select Interpreter** die Datei .venv/Scripts/python.exe und starte „Meridian lokal“. Beende vorher den Terminalserver mit Strg+C. Unter Linux/macOS ersetze `py -3.12` durch `python3.12` und verwende `.venv/bin/python`. Ein Node-Build entfällt.
 
 **Schnellstart auf Port 8000.** `.\start_meridian.ps1` wechselt fest nach `C:\Meridian-Antike`, prüft `C:\Meridian\.venv\Scripts\python.exe` und Port `8000` und startet den Server auf [http://127.0.0.1:8000](http://127.0.0.1:8000). Ist der Port belegt, zeigt das Skript PID und Prozessnamen und fragt `[J]`/`[N]` (Standard: abbrechen); `.\start_meridian.ps1 -Restart` (oder `-Force`) beendet den laufenden Server ohne Rückfrage. Bei UI-Änderungen im Browser Strg+F5 drücken. Blockiert PowerShell die Skriptausführung, hilft `powershell -ExecutionPolicy Bypass -File .\start_meridian.ps1`.
 

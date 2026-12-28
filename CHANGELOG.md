@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## Aufstieg der Hochkulturen · v0.7
+
+- Sechs Stadtstufen, sieben Bereiche im Stadtmenü, Ertragsvorschau, Arbeitswarteschlange und 22 zusätzliche Gebäude. Städtische Versorgung, Gesundheit, Zufriedenheit und örtliche Arbeitsausfälle ergänzen den Wirtschaftsberater.
+- Kulturerträge erschließen freie Felder. Heiligtümer, Tempel und Feste fördern Zusammenhalt und diplomatischen Austausch. Fünf neue Wunder ergänzen die acht bisherigen. Die Kulturkarte und neue 3D-Modelle zeigen die Entwicklung.
+- Fünf Regierungsformen, sieben Spezialisten, ein sechs Runden dauerndes Goldenes Zeitalter und optionaler Kultursieg. Ollama erhält nummerierte legale Stadtaufträge.
+- Neue API-Partien nutzen Version 7. Keine nachträgliche Migration alter Spielstände. Die getrennte Seuchenvorschau bleibt bestehen.
+
 ## Entwicklungsstand v0.7 (`feature/antike-v07-high-cultures`)
 
 - Vier Staatsoberhäupter sind überall einheitlich benannt: Echnaton (Ägypten), Xerxes (Persien), Sunzi (China) und Salomon (Israel). `rules/personas.json` führt je Reich das Feld `leader`, die Engine dieselbe Namenstabelle für Diplomatieantworten.

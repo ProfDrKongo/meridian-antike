@@ -252,7 +252,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     }
     ctx.closePath()
     ctx.fillStyle=color
-    ctx.globalAlpha=.32
+    ctx.globalAlpha=c.city ? .09 : .21
     ctx.fill()
     ctx.restore()
   }
@@ -355,7 +355,9 @@ export function createWorld(host, fallback, forceCPU=false) {
       let length=18
       if(city){
         const town=data.culture?.towns?.[p.p]
-        const suffix=showCulture && town?' · ♜ '+town.culture+' (+'+town.rate+')':p.pop?' · '+p.pop:''
+        const culture=town?.culture??p.culture
+        const rate=town?' (+'+town.rate+')':''
+        const suffix=showCulture && culture!=null?' · ♜ '+culture+rate:p.pop?' · '+p.pop:''
         const text=(p.golden?'☀ ':p.festival?'✦ ':'')+(p.name || 'Stadt')+suffix
         length=ctx.measureText(text).width+16
         ctx.fillStyle='#061521ed'

@@ -1,9 +1,10 @@
+import {stages, monument} from './world-civic.js?v=high7'
 import {visibleResources,visibleRoads} from './resources.mjs'
 
 // One draw call per shape, including buildings and tiny details across all realms.
 export function models(T, group, data, cells, height) {
   let unitId
-  const moving = []
+  const moving = [], animated=[]
   const batches = new Map()
   const transform = new T.Object3D()
   const chimneys = []
@@ -15,12 +16,13 @@ export function models(T, group, data, cells, height) {
     ox=x; oz=z; oy=height(x,z)+.02; scale=s
   }
   function put(shape,color,x,y,z,w,h,d,yaw=0,roll=0,pitch=0) {
-    if (!batches.has(shape)) batches.set(shape, [])
+    const key=typeof unitId==='object'?'live:'+shape:shape
+    if (!batches.has(key)) batches.set(key, [])
     transform.position.set(ox+x*scale, oy+y*scale, oz+z*scale)
     transform.rotation.set(pitch,yaw,roll,'YXZ')
     transform.scale.set(w*scale,h*scale,d*scale)
     transform.updateMatrix()
-    batches.get(shape).push([transform.matrix.clone(),new T.Color(color),unitId])
+    batches.get(key).push([transform.matrix.clone(),new T.Color(color),unitId])
   }
   const box = (...args) => put('box',...args)
   const ball = (...args) => put('ball',...args)
@@ -43,18 +45,159 @@ export function models(T, group, data, cells, height) {
     }
   }
 
+  // The animation tag lives on an instance, never on a game entity.
+  function activity(kind,phase,fn) {
+    unitId={kind,phase}
+    fn()
+    unitId=undefined
+  }
+  function district(piece,cell,tier,palette) {
+    const {c}=piece, {cloth,roof,plaster}=palette
+    const has=b=>piece.buildings?.includes(b)
+    const festival=piece.golden||piece.festival
+    const at=(x,z,s=1)=>origin(cell.x+x,cell.z+z,s)
+    const woodTone={A:'#9d693a',B:'#a95b3a',C:'#ae3824',D:'#815739'}[c]
+    // A plaza with paving and a raised civic platform. Rooflines follow the local style.
+    if(tier>=3||has('Festplatz')){
+      for(let j=0;j<5;j++) for(let k=0;k<3;k++){
+        at((j-2)*.079,.455+k*.076)
+        box((j+k)%2?plaster:stone,0,.024,0,.077,.037,.074)
+      }
+    }
+    if(has('Brunnen')||has('Badeanlage')||has('Zisterne')||has('Aquädukt')){
+      at(.116,.535)
+      put('pole',stone,0,.078,0,.17,.12,.17)
+      put('pole','#4ba8bb',0,.142,0,.146,.016,.146)
+      put('pole',plaster,0,.193,0,.043,.105,.043)
+      for(let i=0;i<5;i++) activity('water',i/5,()=>ball('#abeaff',0,.245,0,.025,.043,.027))
+    }
+    const palace=has('Palast')
+    if(palace||tier>=4||has('Rathaus')||has('Gerichtshaus')){
+      at(.44,-.319)
+      const levels=palace?3:tier>=5?2:1
+      for(let i=0;i<levels;i++) {
+        const w=.243-i*.038,y=.177*i
+        box(c==='C'?woodTone:plaster,0,y+.078,0,w,.179,w*.78)
+        for(const x of [-.35,0,.35]) box(wood,x*w,y+.094,w*.401,.041,.092,.012)
+        if(c==='A'||c==='D') {
+          box(c==='A'?stone:woodTone,0,y+.175,0,w+.028,.034,w*.92)
+          for(const x of [-1,1]) box(plaster,x*w*.49,y+.21,0,.035,.065,w*.93)
+        }else put('roof',roof,0,y+.187,0,w+.087,c==='C' ? .089 : .043,w+.066)
+      }
+      if(palace) banner(.072,.754,0,cloth)
+    }
+    if(has('Tempel')||has('Heiligtum')){
+      at(.19,-.538)
+      const temple=has('Tempel')
+      box(plaster,0,.05,0,.236,.127,.241)
+      for(const x of [-.087,.087]) for(const z of [-.084,.084])
+        put('pole',woodTone,x,.226,z,.027,.257,.027)
+      if(c==='A'||c==='D'){
+        box(stone,0,.358,0,.24,.048,.22)
+        box(gold,0,.394,0,.253,.023,.24)
+        if(c==='A') put('pyramid',gold,0,.468,0,.12,.146,.12)
+        else box(plaster,0,.45,0,.152,.113,.156)
+      }else if(c==='C'){
+        for(let i=0;i<(temple?2:1);i++) put('roof',roof,0,.399+i*.092,0,.29-i*.08,.137,.29-i*.08)
+      }else{
+        put('robe','#994624',0,.223,0,.131,.217,.132)
+        put('spire','#fa7124',0,.432,0,.114,.219,.114)
+        put('lamp','#ffea84',0,.391,0,.06,.074,.061)
+      }
+      if(temple) banner(-.128,.628,-.094,cloth)
+    }
+    if(tier>=5){
+      for(const z of [-.47,.47]) for(const x of [-.47,.47]){
+        at(x,z)
+        put('pole',plaster,0,.17,0,.057,.332,.057)
+        ball(gold,0,.373,0,.07,.092,.07)
+      }
+    }
+    if(tier===6){
+      for(let i=0;i<28;i++){
+        const a=i*pi/14
+        at(.808*Math.cos(a),.808*Math.sin(a))
+        box(i%2?plaster:stone,0,.022,0,.063,.029,.183,-a)
+      }
+    }
+    const shoppers=(has('Markt')||has('Karawanserei'))?2:0
+    for(let i=0;i<Math.min(3,tier)+shoppers+(festival?3:0);i++){
+      const merchant=i<shoppers
+      at(merchant ? .426 : 0, merchant?.462:.61+i*.012)
+      activity(merchant?'market':'walk',i*2.35+cell.x,()=>{
+        put('robe',i%2?cloth:festival?gold:woodTone,0,.094,0,.048,.087,.048)
+        ball('#b87c54',0,.155,0,.044,.047,.044)
+        if(merchant) put('spire',stone,0,.19,0,.066,.049,.066)
+      })
+    }
+    if(piece.build){
+      at(-.118,.585)
+      put('pole',wood,-.104,.314,0,.022,.635,.022)
+      box(wood,0,.624,0,.32,.021,.036)
+      activity('winch',cell.z,()=>{
+        put('pole',wood,.115,.489,0,.009,.222,.009)
+        box(stone,.115,.365,0,.076,.045,.089)
+      })
+    }
+    if(festival){
+      for(let side of [-1,1]){
+        at(side*.34,.514)
+        put('pole',wood,0,.262,0,.019,.523,.019)
+        put('flag',piece.golden?gold:cloth,0,.435,0,.167,.152,.085)
+        put('glow','#ffdc72',0,.549,0,.057,.08,.057)
+      }
+      for(let i=0;i<12;i++){
+        const a=i*pi/6
+        at(.677*Math.cos(a),.677*Math.sin(a))
+        activity('spark',i/12,()=>put('glow','#ffe598',0,.352,0,.024,.044,.024))
+      }
+      if(piece.golden){
+        at(0,0)
+        put('halo','#ffbf3b',0,.076,0,1.597,1.597,1.597,0,0,pi/2)
+      }
+    }
+    const wonders=piece.wonders||[]
+    wonders.forEach((name,i)=>{
+      const angle=Math.PI*(.73+i*2/Math.max(4,wonders.length))
+      at(.572*Math.cos(angle),.572*Math.sin(angle),wonders.length>8 ? .57 : wonders.length>5 ? .86 : 1.04)
+      // A plinth elevates monuments above the surrounding domestic roofline.
+      box(stone,0,.129,0,.369,.298,.299)
+      oy+=.274*scale
+      monument(name,palette)
+    })
+    at(0,0)
+  }
+
   function city(piece,cell) {
     origin(cell.x,cell.z)
     const {c}=piece, cloth=silk[c] || iron
     const plaster=c==='D'?'#f7f0df':c==='C'?'#f2dfc1':'#ffe1a0'
     const roof=c==='D'?'#c9973e':c==='C'?'#193f50':c==='B'?'#1c6788':'#c88340'
-    for (const angle of [0,pi/2,pi,-pi/2]) road(angle)
+    const tier=stages.indexOf(piece.stage)+1
+    const has=b=>piece.buildings?.includes(b)
+    const hasMarket=has('Markt')||has('Karawanserei')
+    const spokes=tier===1?2:tier>=4?8:4
+    for (let i=0;i<spokes;i++) road((i+.5*(spokes===2?1:0))*pi*2/spokes)
+    if(tier) scale=Math.min(1,.51+tier*.098)
     // Raised central court and ascending steps.
     for (let i=0;i<4;i++) box(i===3?plaster:stone,0,-.045+i*.039,0,.84-i*.06,.155,.75-i*.055)
     for (let i=0;i<5;i++) box(plaster,0,.025+i*.028,.45-.035*i,.2,.04,.055)
     if (c==='A') {
-      put('pyramid','#f2ca7b',-.075,.45,-.04,.62,.62,.62)
-      put('pyramid',gold,-.075,.716,-.04,.105,.105,.105)
+      if(!tier) {
+        put('pyramid','#f2ca7b',-.075,.45,-.04,.62,.62,.62)
+        put('pyramid',gold,-.075,.716,-.04,.105,.105,.105)
+      } else {
+        // Reserve the pyramid silhouette for the completed wonder.
+        for(let side of [-1,1]){
+          put('roof','#e8b36a',side*.174,.36,-.09,.308,.461,.47)
+          box(plaster,side*.174,.599,-.09,.21,.045,.367)
+          box('#227594',side*.174,.559,.092,.146,.039,.037)
+          box(gold,side*.174,.51,.092,.115,.019,.04)
+        }
+        box('#976135',0,.311,-.057,.154,.32,.282)
+        box(stone,0,.485,-.02,.246,.059,.346)
+        ball(gold,0,.55,.145,.093,.092,.032)
+      }
       for (const x of [-.235,.235]) {
         box('#d4994d',x,.264,.296,.147,.25,.13)
         box(plaster,x,.4,.296,.17,.04,.15)
@@ -108,20 +251,33 @@ export function models(T, group, data, cells, height) {
       }
       put('spire',gold,0,1.036,0,.073,.21,.073)
     }
-    const pop = piece.pop || 1
+    scale=1
+    const pop = tier || piece.pop || 1
     // Fixed plots keep older homes in place as new districts appear.
-    const houses = Math.min(16, 4 + pop * 3)
+    const houses = tier ? [0,3,6,9,12,14,16][tier] : Math.min(16, 4 + pop * 3)
     for (let i=0;i<houses;i++) {
       const angle=(i%4 + [.125,.625,.375,.875][Math.floor(i/4)])*pi/2
       if (piece.build && i===1) continue
       if (piece.buildings?.length && i===5) continue
       if (pop>=3 && i===2) continue
       const x=.608*Math.cos(angle),z=.608*Math.sin(angle)
-      const y=height(ox+x,oz+z)-oy+.15+(i%3)*.035
+      if(tier && piece.wonders?.some((_,j)=>{
+        const a=pi*(.73+j*2/Math.max(4,piece.wonders.length))
+        return Math.hypot(x-.572*Math.cos(a),z-.572*Math.sin(a))<.245
+      })) continue
+      if(tier && ((hasMarket && x>.26 && z>.20) ||
+        ((tier>=4||has('Palast')||has('Rathaus')||has('Gerichtshaus')) && x>.27 && z<-.15) ||
+        ((has('Tempel')||has('Heiligtum')) && x>0 && x<.34 && z<-.4))) continue
+      const y=height(ox+x,oz+z)-oy+.15+(i%3)*.035+(tier>4&&i%2 ? .089 : 0)
       box(i%2?stone:plaster,x,y-.146,z,.158,.29,.15,-angle)
       box(wood,x,y-.068,z+.05,.044,.08,.063)
       put('lamp',i%2?'#ffcd68':'#ff9636',x,y-.058,z+.061,.059,.071,.085)
+      if(tier>=5&&i%2) box(plaster,x,y-.3,z,.16,.17,.153,-angle)
       if(c==='A') box('#f9d896',x,y,z,.18,.04,.177,-angle)
+      else if(c==='D'&&tier) {
+        box(plaster,x,y,z,.178,.043,.166,-angle)
+        box(wood,x,y+.027,z,.163,.012,.151,-angle)
+      }
       else put('roof',i%3?roof:'#bd5737',x,y+.03,z,.22,.11,.21,-angle)
       if(i===0) chimneys.push([ox+x,oy+y+.09,oz+z])
     }
@@ -130,9 +286,9 @@ export function models(T, group, data, cells, height) {
       put('roof',roof,-.49,.51,.23,.24,.14,.24)
       ball(gold,-.49,.622,.23,.074,.1,.074)
     }
-    if(piece.buildings?.includes('Markt')){
+    if(hasMarket){
       for(let j=-2;j<=2;j++){
-        box(j%2?'#b3402b':'#f9da99',.433+.065*j,.226,.337,.067,.028,.208,0,0,.32)
+        box(j%2?(tier?cloth:'#b3402b'):'#f9da99',.433+.065*j,.226,.337,.067,.028,.208,0,0,.32)
         put('robe','#98512b',.433+.065*j,.07,.407,.056,.12,.064)
       }
       for(const x of [.3,.568]) box(wood,x,.119,.292,.02,.231,.02)
@@ -158,9 +314,9 @@ export function models(T, group, data, cells, height) {
     }
 
     // Four gate openings remain aligned with the radial roads.
-    if (pop>=2) {
+    if (tier?tier>=3||has('Stadtmauer'):pop>=2) {
       const wallColor=c==='D'?'#e6dcc4':c==='C'?'#9a8a74':c==='B'?'#cf9162':'#dfbb82'
-      const wallH=Math.min(.235,.108+.028*(pop-2))
+      const wallH=Math.min(.235,.108+.028*(pop-2))+(tier&&has('Stadtmauer') ? .078 : 0)
       for (let i=0;i<32;i++) {
         if (i%8===0) continue
         const a=i*pi/16
@@ -226,7 +382,8 @@ export function models(T, group, data, cells, height) {
       box(wood,x,y+.211,z+.097,.019,.416,.021,0,.51)
       box(cloth,x,y+.417,z,.264,.021,.216,0,0,.12)
     }
-    banner(.34,1.04,-.23,cloth)
+    if(tier) district(piece,cell,tier,{put,box,ball,stone,wood,gold,plaster,roof,cloth})
+    banner(.34,tier?Math.min(1.04,.546+.115*tier):1.04,-.23,cloth)
   }
 
   function unit(piece,x,z,s) {
@@ -469,6 +626,9 @@ export function models(T, group, data, cells, height) {
     })
   }
   const shapes={
+    glow:()=>new T.IcosahedronGeometry(.5),
+    ring:()=>new T.TorusGeometry(.5,.041,5,21),
+    halo:()=>new T.TorusGeometry(.5,.017,6,40),
     lamp:()=>new T.BoxGeometry(),
     box:()=>new T.BoxGeometry(),
     pole:()=>new T.CylinderGeometry(.5,.5,1,10),
@@ -480,17 +640,19 @@ export function models(T, group, data, cells, height) {
     flag:()=>new T.PlaneGeometry(1,1,9,2).translate(.5,0,0)
   }
   let cloth,smoke,lights
-  for(const [key,items] of batches) {
+  for(const [tag,items] of batches) {
+    const key=tag.replace(/^live:/,'')
     const geo=shapes[key]()
     if(key==='flag') cloth=geo.attributes.position
-    const mat=key==='lamp'?new T.MeshBasicMaterial():new T.MeshStandardMaterial({roughness:.79,flatShading:true,side:key==='flag'?T.DoubleSide:T.FrontSide})
+    const mat=['lamp','glow','halo'].includes(key)?new T.MeshBasicMaterial():new T.MeshStandardMaterial({roughness:.79,flatShading:true,side:key==='flag'?T.DoubleSide:T.FrontSide})
     const mesh=new T.InstancedMesh(geo,mat,items.length)
     if(key==='lamp') lights=mesh
     else mesh.castShadow=mesh.receiveShadow=true
     items.forEach(([matrix,color,id],i)=>{
       mesh.setMatrixAt(i,matrix)
       mesh.setColorAt(i,color)
-      if(id) moving.push({mesh,i,matrix,id})
+      if(typeof id==='object') animated.push({mesh,i,matrix,...id})
+      else if(id) moving.push({mesh,i,matrix,id})
     })
     group.add(mesh)
   }
@@ -503,7 +665,26 @@ export function models(T, group, data, cells, height) {
   }
   let displaced=false
   const pose = new T.Matrix4()
-  function animate(time, shifts, light) {
+  function animate(time, shifts, light, spare=false) {
+    for(const {mesh,i,matrix,kind,phase} of animated){
+      mesh.visible=!spare
+      if(spare) continue
+      pose.copy(matrix)
+      const m=pose.elements
+      if(kind==='market'||kind==='walk'){
+        m[12]+=Math.sin(time*1.35+phase)*(kind==='market' ? .124 : .274)
+        m[13]+=.008*Math.abs(Math.sin(time*7+phase))
+      }else if(kind==='water'){
+        const t=(time*1.15+phase)%1
+        m[12]+=(phase-.4)*.109*t
+        m[13]+=t*(.33-.432*t)
+      }else if(kind==='spark'){
+        m[13]+=(time*.42+phase)%1*.395
+      }else if(kind==='winch') m[13]+=.047*Math.cos(time*2.35+phase)
+      mesh.setMatrixAt(i,pose)
+      mesh.instanceMatrix.needsUpdate=true
+    }
+    if(smoke) smoke.visible=!spare
     if(lights) lights.visible=light==='night'||light==='dusk'||light==='dawn' 
     if (shifts || displaced) {
       for (const {mesh,i,matrix,id} of moving) {
@@ -526,7 +707,7 @@ export function models(T, group, data, cells, height) {
       }
       cloth.needsUpdate=true
     }
-    if(smoke) {
+    if(smoke && !spare) {
       for(let i=0;i<smoke.count;i++) {
         const [x,y,z]=chimneys[Math.floor(i/5)]
         const t=(time*.37+i*.217)%1

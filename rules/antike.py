@@ -134,6 +134,9 @@ def catalog(c):
 
 def build_work(c, k):
     """Arbeitskosten eines Bauauftrags (Weltwunder, Gebäude oder Einheit)."""
+    from rules.high_cultures import BUILDINGS as additions, WONDERS as monuments
+    if k in additions or k in monuments:
+        return (additions.get(k) or monuments[k])[0]
     if k in WONDERS:
         return WONDERS[k][0]
     if k in BUILDINGS:

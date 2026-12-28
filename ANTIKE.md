@@ -1,4 +1,54 @@
-# Meridian · Antike v0.6
+# Meridian · Antike v0.7 – Aufstieg der Hochkulturen
+
+## Städte, Kultur und Herrschaft
+
+Neue Partien starten mit den zusätzlichen Regeln. Ältere Spielstände behalten ihre gespeicherten Versionen. Das Stadtmenü berechnet Erträge nach dem aktuellen Zustand. Zeitangaben zur Warteschlange nehmen gleichbleibende Produktion an. Ein aktiver Auftrag und vier vorgemerkte Aufträge speichern ihre Arbeit getrennt. Nur Beschleunigen kostet Gold. Vorziehen verschiebt die übrigen Positionen. Abbruch und ein verlorenes Wunder-Rennen verwerfen die jeweilige Arbeit. Wenn kein Aufstellungsfeld frei ist, bleibt eine ausgebildete Einheit im aktiven Auftrag.
+
+### Stadtleben
+
+Ab 1, 2, 3, 5, 7 und 9 Einwohnern heißen die Stufen Siedlung, Dorf, Kleinstadt, Stadt, Großstadt und Metropole. Die Nahrungsschwelle zum Aufstieg beträgt weiterhin das Zwölffache der Bevölkerung. Vom Nahrungsertrag gehen die Einwohner über zwei und die Einwohner oberhalb der Versorgungskapazität ab. Gesundheit liefert bis zu drei Wachstumspunkte. Negative Stabilität halbiert den positiven Rest. Die Bevölkerung schrumpft auch bei Stillstand nicht.
+
+Die Grundkapazität beträgt vier. Kornspeicher und Aquädukt bringen je zwei Plätze. Die weiteren Gebäude nennt der Baukatalog. Gesundheit entsteht durch erschlossene lokale Nahrung, Wasserbauten und medizinische Versorgung. Der Wert dient auch als Schnittstelle für spätere Gesundheitsregeln.
+
+Zufriedenheit berücksichtigt Nahrung, Luxus, öffentliche Einrichtungen, Schutz, Kultur ab 40 Punkten, Feste, Regierung, Blüte und merkantilistische Besteuerung. Je vier Kriegsrunden geht ein Punkt verloren, höchstens drei. Überlastung kostet ebenfalls höchstens drei Punkte. Stabilität ergänzt Regierung, Einrichtungen und Spezialisten. Unter null entfällt je fehlendem Punkt eine Arbeit, maximal die Hälfte. Ab −4 fällt jede dritte Runde die Hälfte aus. Versorgung ausbauen, Feste feiern oder Friedensangebote nutzen.
+
+Ab zwei Einwohnern entsteht pro Einwohnerpaar ein Spezialistenplatz. Tempel und Schreibschule schaffen je einen weiteren Platz. Höchstens sieben Personen und stets weniger als die ganze Stadt können gleichzeitig spezialisiert sein. Jede Zuweisung kostet eine Nahrung pro Runde. Gelehrte bringen 3 Wissen, Händler 4 Gold, Handwerker 2 Arbeit und 1 Gold, Schreiber 1 Wissen und 2 Kultur, Baumeister 3 Arbeit, Heiler 2 Gesundheit und 1 Zufriedenheit, Ritualdiener 3 Kultur und 1 Stabilität.
+
+### Kultur und Monumente
+
+Jede Stadt erzeugt eine Kultur pro Runde und eine weitere je vier Einwohner. Gebäude und Spezialisten erhöhen sie. Lokale Wunder liefern je zwei zusätzliche Punkte. Bei 20, 45, 80, 125, 180 und 250 Kultur wächst die Grenze um ein freies, anliegendes Landfeld, sofern vorhanden. Die nächste Entfernung zum Zentrum und danach die kleinere Feldnummer entscheiden, maximal bis Distanz drei. Frühere Ansprüche und die Stadtkerne bleiben geschützt. Nur militärische Eroberung wechselt den Stadtbesitzer. Der Palast erfordert 30 lokale Kultur.
+
+Regionale Traditionen haben gleichwertige Regeln. Ein Heiligtum oder Festplatz ermöglicht ein dreiründiges Fest für fünf Gold. Es bringt jede Runde 3 Kultur und 2 Zufriedenheit. Ein Tempel stärkt die Stabilität während des Festes um eins. Mit Heiligtum verbessert die Einladung die Beziehung zu bekannten friedlichen Reichen um eins. Alle 50 Kultur und pro Weltwunder steigt das Prestige. Ein neuer Höchststand fördert den friedlichen Austausch.
+
+Alle 13 Wunder sind als kulturell inspirierte Bauvorhaben allen Reichen zugänglich, jeweils weltweit einmal. Die acht besonderen 3D-Modelle umfassen die bestehenden Großen Pyramiden, die Apadana und die Große Mauer sowie fünf Ergänzungen. Diese fünf benötigen jeweils 25 lokale Kultur, eine Technik und ein Vorläufergebäude. Ihre Boni gelten im ganzen Reich.
+
+| Wunder | Arbeit | Technik und Gebäude | Bonus |
+|---|---:|---|---|
+| Tempel von Karnak | 60 | Maurer, Tempel | 3 Kultur und 1 Zufriedenheit |
+| Königlicher Garten | 54 | Gilde, Brunnen | 2 Nahrung und 2 Gesundheit |
+| Kaiserliches Observatorium | 64 | Optik, Bibliothek | 3 Wissen und 1 Kultur |
+| Tempel von Jerusalem | 62 | Archiv, Tempel | 4 Kultur und 2 Stabilität |
+| Monumentales Wasserwerk | 58 | Maurer, Zisterne | 4 Versorgung, 2 Gesundheit und 1 Nahrung |
+
+Die 22 neuen Gebäude kosten 12 bis 42 Arbeit und 0 bis 2 Grundunterhalt. Der passende Rohstoff beschleunigt ein neues Gebäude oder Wunder um zwei Arbeit pro Runde. Im [Katalog](rules/high_cultures.py) stehen alle Einzelwerte. Aquädukt deckt die Wasserleitung ab. Die Akademie bleibt Chinas Sondergebäude. Das Archiv ist ein Stadtbau nach der gleichnamigen Forschung.
+
+### Regierungsformen und Sieg
+
+Regierungswechsel binden acht Runden. Das Spiel abstrahiert historische Herrschaftsformen. Gold, Wissen, Verwaltung, Zufriedenheit und Stabilität gelten je Stadt. Heereskosten gelten einmal pro Reich bei kostenpflichtigem Militär. Der Schwierigkeitsgrad skaliert den Unterhalt.
+
+| Modell | Gold | Wissen | Heer | Verwaltung | Zufriedenheit | Stabilität |
+|---|---:|---:|---:|---:|---:|---:|
+| Fürstenherrschaft | 0 | 0 | 0 | 0 | 0 | 0 |
+| Erbmonarchie | +2 | −1 | −1 | +1 | −1 | +2 |
+| Beamtenstaat | 0 | +2 | +1 | +1 | 0 | +1 |
+| Provinzialverwaltung | +1 | −1 | +1 | −1 | −1 | +1 |
+| Ratsverfassung | −1 | +1 | +2 | 0 | +2 | −1 |
+
+Einmal pro Reich lösen 100 Kultur, vier erforschte Technologien und 30 Gold am Zugende ab der Folgerunde sechs Runden Blüte aus. Pro Stadt kommen 2 Arbeit, 1 Gold, 2 Kultur und 1 Zufriedenheit hinzu.
+
+Bei der Partieerstellung kann ein Kultursieg aktiviert werden. Er erfordert gleichzeitig 400 Kultur, zwei Weltwunder, zwei Städte mit mindestens fünf Einwohnern und fünf Technologien. Signal und das letzte verbliebene Reich behalten Vorrang. Das Rundenlimit bleibt 60.
+
+## Regeln der Rohstoffwirtschaft
 
 ## Rohstoffe und Betriebe
 
@@ -137,7 +187,7 @@ python3 -m unittest discover -v
 Aus diesem Ordner starten:
 
 ```bash
-python3 -m uvicorn app:app --host 127.0.0.1 --port 8001
+python3 -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Die API speichert Frames in `saves/antike.db`. Der Browser verwendet `localStorage.antike`. Für den Menschenmodus werden gegnerische Ereignisdetails und nicht sichtbare Gebäude herausgefiltert. Für die Arena zeigt die UI den vollständigen Beobachterstand. `audit.py PARTIE_ID` führt alle gespeicherten Aktionen ab Frame 0 erneut aus und vergleicht jeden Zustand.

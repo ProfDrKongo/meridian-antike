@@ -1,0 +1,232 @@
+import tempfile
+import unittest
+from copy import deepcopy
+from itertools import permutations
+from pathlib import Path
+from unittest.mock import patch
+
+import app
+from audit import verify
+from engine import culture
+from engine.game import (ActionValidator, borders, city, finish, income, legal, new, new_hex,
+                         production_cost, work_breakdown, city_max_hp)
+from rules.catalog import END, TECH
+from rules.antike import WONDERS
+
+
+def play(w, *actions):
+    return ActionValidator.run(w, w["active"], list(actions), complete=False)
+
+
+def order(kind, **fields):
+    return dict(type=kind, city="37", **fields)
+
+
+class Cities(unittest.TestCase):
+    def setUp(self):
+        self.w = new_hex(19, culture=True)
+        self.t = self.w["cities"]["37"]
+
+    def test_six_stages_and_growth(self):
+        self.assertEqual([culture.stage(dict(pop=p)) for p in (1, 2, 3, 5, 7, 9)], list(culture.STAGES))
+        self.t["pop"] = 7
+        first = culture.view(self.w, "A")["towns"]["37"]
+        self.t["buildings"] = ["Kornspeicher", "Brunnen", "Heilhaus", "Stadtmauer"]
+        second = culture.view(self.w, "A")["towns"]["37"]
+        for key in ("health", "growth", "defense", "capacity", "stability"):
+            self.assertGreater(second[key], first[key])
+        self.assertEqual(sum(second["causes"].values()), second["happiness"])
+
+    def test_queue_preserves_work_no_refund_and_unique(self):
+        self.w["civs"]["A"]["gold"] = 0
+        self.t.update(build="Wache", work=5)
+        w = play(self.w, order("QUEUE", item="Brunnen"), order("PRIORITY", index=1))
+        self.assertEqual(w["cities"]["37"]["queueWork"], [5])
+        self.assertNotIn(order("QUEUE", item="Brunnen"), legal(w,"A"))
+        w = play(w, order("CANCEL", index=0))
+        self.assertEqual(w["cities"]["37"]["work"], 5)
+        self.assertEqual(w["civs"]["A"]["gold"], 0)
+        w = play(w, order("QUEUE", item="Lagerhaus"))
+        finish(w, "A")
+        self.assertEqual(w["cities"]["37"]["build"], "Lagerhaus")
+        self.assertEqual(w["cities"]["37"]["work"], 0)
+
+    def test_catalog_and_civic_effects(self):
+        self.w["civs"]["A"]["tech"] = list(TECH)
+        self.t["culture"] = 100
+        self.w["tiles"][38] = "Fluss"
+        for name, (work, _, upkeep, good, effect) in culture.PROJECTS.items():
+            w = deepcopy(self.w)
+            t = w["cities"]["37"]
+            if name in culture.REQUIRES:
+                t["buildings"].append(culture.REQUIRES[name])
+            self.assertIn(order("PRODUCE", item=name), legal(w, "A"))
+            self.assertEqual(production_cost("A", name), [work, 0])
+            cost = culture.upkeep(w, t)
+            t.update(build=name, work=work)
+            finish(w, "A")
+            self.assertIn(name, t["buildings"])
+            self.assertEqual(culture.upkeep(w, t), cost + upkeep)
+            self.assertTrue(effect)
+            self.assertEqual(work_breakdown(w, t)["total"], income(w, t)[1])
+            self.assertGreaterEqual(city_max_hp(w,t), t["hp"])
+
+    def test_invalid_and_overflow_orders(self):
+        self.t["build"] = "Wache"
+        w = play(self.w, *[order("QUEUE", item="Wache") for _ in range(4)])
+        for a in (order("QUEUE",item="Wache"), order("CANCEL",index=True),
+                  order("PRIORITY",index=0), order("QUEUE",item="Palast"),
+                  order("CANCEL",index=-1), order("CANCEL",index=1.0)):
+            with self.assertRaises(ValueError):
+                play(w, a)
+
+    def test_legacy_and_v7_replay(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"cities.db"):
+            for name, w in (("hex", new_hex(19)), ("square",new(19)), ("modern",self.w)):
+                actions = [END]
+                if name == "modern":
+                    actions = [order("PRODUCE",item="Brunnen"),order("QUEUE",item="Wache"), END]
+                else:
+                    self.assertFalse(any(a["type"] in culture.ACTIONS for a in legal(w,"A")))
+                app.save(name,0,"arena",w,{})
+                for n in range(1,10):
+                    actor = w["active"]
+                    w = ActionValidator.run(w, actor, actions)
+                    app.save(name,n,"arena",w,dict(actor=actor, actions=actions))
+                    actions = [END]
+                self.assertEqual(verify(name),9)
+                self.assertEqual(culture.enabled(app.load(name)[2]), name=="modern")
+
+    def test_domain_growth_preserves_core_and_prior_claims(self):
+        w = self.w
+        original = borders(w)
+        self.t["culture"] = culture.THRESHOLDS[0] - 1
+        cell = culture.expansion(w, self.t)
+        self.assertNotIn(cell, original)
+        finish(w, "A")
+        self.assertEqual(self.t["domain"], [cell])
+        self.assertEqual(borders(w)[cell], (37, "A"))
+        for p, claim in original.items():
+            self.assertEqual(borders(w)[p], claim)
+        self.assertTrue(all(borders(w)[t["p"]] == (t["p"], t["c"]) for t in w["cities"].values()))
+
+    def test_festival_and_peaceful_prestige(self):
+        w = self.w
+        self.t.update(buildings=["Heiligtum", "Tempel"], culture=49)
+        w["civs"]["A"]["known"] = ["B"]
+        a = order("FESTIVAL")
+        active = play(w, a)
+        self.assertNotIn(a, legal(active, "A"))
+        self.assertEqual(active["civs"]["A"]["gold"], 5)
+        self.assertGreater(active["diplomacy"]["A|B"]["relation"], 0)
+        first = culture.view(w, "A")["towns"]["37"]
+        self.assertGreater(culture.view(active, "A")["towns"]["37"]["rate"], first["rate"])
+        finish(active,"A")
+        self.assertGreater(active["civs"]["A"]["prestige"], 0)
+        self.assertEqual(len(set(culture.TRADITIONS.values())), 4)
+
+    def test_monument_race_and_queue_cleanup(self):
+        for name in culture.WONDERS:
+            w = deepcopy(self.w)
+            t = w["cities"]["37"]
+            t.update(culture=25, buildings=[culture.REQUIRES[name]])
+            w["civs"]["A"]["tech"] = ["Maurer","Gilde","Archiv","Optik"]
+            self.assertIn(order("PRODUCE", item=name), legal(w, "A"))
+            t.update(build=name, work=63)
+            w["cities"]["47"].update(build=name, work=23, queue=["Wache"], queueWork=[4])
+            w["cities"]["190"].update(build="Bote", queue=[name], queueWork=[0])
+            finish(w, "A")
+            self.assertEqual(w["wonders_built"][name]["civ"], "A")
+            self.assertEqual(w["cities"]["47"]["build"], "Wache")
+            self.assertEqual(w["cities"]["47"]["work"], 4)
+            self.assertFalse(w["cities"]["190"]["queue"])
+            self.assertTrue(any(name in text for _, text in w["culture_events"]))
+            self.assertFalse(any(a.get("item")==name for a in legal(w,"B")))
+
+    def test_governments_and_specialist_limits(self):
+        self.t["pop"] = 3
+        base = income(self.w, self.t)
+        for role in culture.ROLES:
+            a = order("SPECIALIST", role=role, delta=1)
+            w = play(self.w, a)
+            t = w["cities"]["37"]
+            self.assertEqual(income(w,t)[0], base[0]-1)
+            self.assertNotIn(a, legal(w,"A"))
+            self.assertEqual(income(w,t)[1], work_breakdown(w,t)["total"])
+            restored = play(w, dict(a,delta=-1))
+            self.assertEqual(income(restored,restored["cities"]["37"]), base)
+        for name in list(culture.GOVERNMENTS)[1:]:
+            w = play(self.w, dict(type="GOVERNMENT",name=name))
+            for turn in (1, 8, 9):
+                w["round"] = turn
+                self.assertEqual(any(a["type"]=="GOVERNMENT" for a in legal(w,"A")), turn == 9)
+
+    def test_war_and_unrest_are_bounded(self):
+        w = self.w
+        self.t.update(pop=10, specialists=["Gelehrter"]*5)
+        w["civs"]["A"].update(war_turns=12, economy_policy="MERCANTILISM")
+        w["wars"] = ["AB"]
+        w["round"] = 12
+        stats = culture.view(w,"A")["towns"]["37"]
+        self.assertLess(stats["stability"], 0)
+        self.assertEqual(stats["growth"], 0)
+        self.assertGreater(stats["lostWork"], 0)
+        self.assertGreaterEqual(income(w,self.t)[1], stats["lostWork"])
+
+    def test_golden_age_exactly_six_turns_and_not_repeatable(self):
+        w = self.w
+        self.t["culture"] = 100
+        w["civs"]["A"].update(gold=30, tech=["Bogen","Archiv","Gilde","Maurer"])
+        base = income(w, self.t)
+        for r in range(1,20):
+            w["round"] = r
+            culture.end_turn(w,"A")
+            active = 2 <= r <= 7
+            self.assertEqual(bool(culture.golden(w,"A")), active)
+            self.assertEqual(income(w,self.t)[1], base[1]+2*active)
+            self.assertEqual(income(w,self.t)[2], base[2]+active)
+        self.assertEqual(w["civs"]["A"]["golden_until"], 8)
+
+    def test_optional_multidimensional_victory(self):
+        w = self.w
+        self.t.update(pop=6, culture=500)
+        w["civs"]["A"]["tech"] = ["Bogen","Archiv","Gilde","Optik","Maurer"]
+        city(w, "A", 72)
+        w["cities"]["72"]["pop"] = 5
+        w["culture_victory"] = True
+        culture.end_turn(w,"A")
+        self.assertFalse(w["winner"])
+        w["wonders_built"] = {name:dict(civ="A",city="37") for name in list(WONDERS)[:2]}
+        w["culture_victory"] = False
+        culture.end_turn(w,"A")
+        self.assertFalse(w["winner"])
+        w["culture_victory"] = True
+        finish(w,"A")
+        self.assertEqual((w["winner"],w["victory_reason"]), ("A","Kultur"))
+
+    def test_api_forecast_and_health_use_the_same_rules(self):
+        w = self.w
+        w["civs"]["A"]["tech"] = ["Maurer"]
+        self.t["buildings"].append("Brunnen")
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"preview.db"):
+            before = deepcopy(w)
+            v = app.view("test", 0, "human", w, {})["v"]
+            self.assertEqual(v["projectForecast"]["37"]["Werkstatt"], [0,3,0,0])
+            self.assertEqual(v["citySupply"]["37"]["health"], 1)
+            self.assertEqual(v["culture"]["towns"]["37"]["health"], 1)
+            self.assertEqual(w, before)
+
+    def test_api_opt_in_and_verified_civic_plan(self):
+        from fastapi.testclient import TestClient
+        with tempfile.TemporaryDirectory() as d, patch.object(app,"DB",Path(d)/"post.db"):
+            with TestClient(app.app, headers={"X-Meridian":"1"}) as client:
+                game = client.post("/new?culture_victory=true").json()
+                self.assertTrue(game["v"]["culture"]["victory"]["enabled"])
+                actions = [order("PRODUCE",item="Heiligtum"),order("QUEUE",item="Brunnen"),
+                           order("PRIORITY",index=1),dict(type="GOVERNMENT",name="Ratsverfassung")]
+                url = "/step?game=" + game["game"] + "&n=0"
+                preview = client.post(url+"&preview=true",json=actions).json()
+                self.assertEqual(preview["v"]["cities"]["37"]["queue"], ["Heiligtum"])
+                self.assertEqual(app.load(game["game"])[0], 0)
+                self.assertEqual(client.post(url,json=actions).status_code,200)
+                self.assertEqual(verify(game["game"]),1)

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="style.css?v=buildwork2">
   <link rel="stylesheet" href="meridian_screens.css?v=portrait1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
+  <link rel="stylesheet" href="high-cultures.css?v=high7">
 </head>
 <body>
   <section id="start-screen" class="start-screen" role="dialog" aria-modal="true"
@@ -52,6 +53,7 @@
           <span id="start-difficulty-hint" class="start-difficulty-hint"></span>
         </label>
       </div>
+      <label id="culture-start"><input type="checkbox" id="culture-victory"> Kultursieg ermöglichen</label>
       <div class="start-actions">
         <button id="start-human" type="button">Neues Spiel</button>
         <button id="start-arena" type="button">KI-Arena</button>
@@ -122,6 +124,7 @@
         </div>
         <div id="traits"></div>
         <div id="stats"></div>
+        <div id="court" hidden></div>
         <div class="row turn-actions">
           <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
           <label id="autoki-wrap" class="inline-toggle" title="KI-Züge im Menschenmodus automatisch ausführen">
@@ -185,12 +188,16 @@
         </div>
         <button id="city-menu-close" type="button" aria-label="Stadtmenü schließen">×</button>
       </header>
+      <nav id="districts" aria-label="Stadtverwaltung" hidden></nav>
+      <div id="city-pages" hidden></div>
       <div id="city-menu-yields" class="city-menu-yields" aria-label="Stadterträge"></div>
       <div class="city-menu-columns">
         <section class="city-menu-orders">
           <h3>Aktive Produktion</h3>
           <div id="city-menu-active" class="city-menu-active"></div>
+          <div id="city-pipeline" hidden></div>
           <h3>Produktion wählen</h3>
+          <div id="catalog-filter" hidden></div>
           <div id="city-menu-options" class="city-menu-options"></div>
         </section>
         <aside class="city-menu-details">

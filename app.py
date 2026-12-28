@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer
-from engine import resources
+from engine import culture, resources
 from engine.game import (
     new_hex, ActionValidator, borders, income, production_cost, tile_yields,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
@@ -113,7 +113,15 @@ def view(game,n,mode,w,event):
                  wondersBuilt=w.get("wonders_built", {}),
                  economySummary=economy_summary(w, viewer))
         v.update(resources.view(w, viewer, range(len(w['tiles']))))
+        if culture.enabled(w):
+            v["culture"] = culture.view(w, viewer)
+            for town in v["cities"].values():
+                town.update(culture.visual(w, town))
+    modern = culture.enabled(w)
+    extra = culture.BUILDINGS if modern else {}
     # UI-only advisor rows; kept out of the AI prompt snapshot.
+    if human and v and modern:
+        v["projectForecast"] = culture.forecasts(w, viewer, v["options"])
     if v:
         v["economyAdvisor"] = economy_advisor(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
@@ -122,15 +130,16 @@ def view(game,n,mode,w,event):
                 difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
                 event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
-                catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS,
-                basicBuildings=BASIC_BUILDINGS,uniqueBuildings=UNIQUE_BUILDINGS,
-                buildingEffects=BUILDING_EFFECTS,unitEffects=UNIT_EFFECTS,
-                wonders=WONDERS,wonderEffects=WONDER_EFFECTS,
-                wondersBuilt=w.get("wonders_built", {}),
-                units=catalog(viewer),yields=YIELDS)
+                catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS | extra,
+                basicBuildings=BASIC_BUILDINGS | extra,uniqueBuildings=UNIQUE_BUILDINGS,
+                buildingEffects=BUILDING_EFFECTS | (culture.EFFECTS if modern else {}),unitEffects=UNIT_EFFECTS,
+                wonders=WONDERS | (culture.WONDERS if modern else {}),
+                wonderEffects=WONDER_EFFECTS | (culture.WONDER_EFFECTS if modern else {}),
+                wondersBuilt=v.get("wondersBuilt", {}),
+                victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
-async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL):
+async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False):
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     if mode not in ("human","arena"):
@@ -138,7 +147,7 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
     if difficulty not in LEVELS:
         raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
     game = uuid.uuid4().hex
-    w = new_hex(seed,difficulty=difficulty,
+    w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
                 human_player=player if mode=="human" else None)
     w["player"]=player
     register_diplomacy_contacts(w, player)

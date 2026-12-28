@@ -14,7 +14,8 @@ import {
   summarizeAiTurn,
 } from './combat-feedback.mjs?v=combat1'
 
-import {createWorld} from './world.js?v=economy6'
+import {createWorld} from './world.js?v=high7'
+import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=high7'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap
@@ -618,7 +619,7 @@ async function newGame(mode) {
   state = await api(
     'new?mode=' + mode + '&player=' + $('realm').value +
     '&seed=' + encodeURIComponent($('seed').value) +
-    '&difficulty=' + encodeURIComponent(difficulty),
+    '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked,
     {}
   )
   localStorage.antike = state.game
@@ -780,6 +781,8 @@ function resolveTargetCell(action, v = state.v) {
 }
 
 function describeAction(action) {
+  const high = highOrder(action, state.v.cities?.[action.city])
+  if (high) return high
   const unit = state.v.units?.[action.unit]
   const actor = unit ? unit.k + ' ' + action.unit : action.unit
   switch (action.type) {
@@ -852,6 +855,7 @@ const workFactorParts = [
   ['buildings', 'Gebäude'],
   ['wonders', 'Weltwunder'],
   ['supply', 'Rohstoffbonus'],
+  ['civic', 'Stadtentwicklung'],
 ]
 
 function workFactors(cityId) {
@@ -960,6 +964,7 @@ function anotherDialogIsOpen() {
 
 function renderCityProductionOptions(cityId, city) {
   const list = $('city-menu-options')
+  const operation = city.build && state.v.culture ? 'QUEUE' : 'PRODUCE'
   list.replaceChildren()
   const faction = state.v.civs?.[city.c] ||
     (city.c === state.player ? state.v.economy : undefined)
@@ -983,7 +988,7 @@ function renderCityProductionOptions(cityId, city) {
   const buildingEntries = [
     ...basicBuildings.map(([item, definition]) => ({
       item, definition, requiredTech: definition[2], kind: 'Gebäude',
-      icon: window.MeridianScreens?.buildingIcon(item) || '🏛',
+      icon: monumentIcon(item) || window.MeridianScreens?.buildingIcon(item) || '🏛',
       effect: state.buildingEffects?.[item] || '',
     })),
     ...(specialBuilding && state.buildings?.[specialBuilding] ? [{
@@ -995,7 +1000,7 @@ function renderCityProductionOptions(cityId, city) {
   ]
   const wonderEntries = Object.entries(state.wonders || {}).map(([item, definition]) => ({
     item, definition, requiredTech: definition[2], kind: 'Weltwunder',
-    icon: window.MeridianScreens?.wonderIcon(item) || '✦',
+    icon: monumentIcon(item) || window.MeridianScreens?.wonderIcon(item) || '✦',
     effect: state.wonderEffects?.[item] || '',
   }))
 
@@ -1007,9 +1012,10 @@ function renderCityProductionOptions(cityId, city) {
 
   for (const [groupTitle, entries] of groups) {
     if (!entries.length) continue
-    add(list, 'h4', groupTitle, 'city-menu-group-title')
+    add(list, 'h4', groupTitle, 'city-menu-group-title').dataset.group = groupTitle
     for (const entry of entries) {
       const row = add(list, 'article', undefined, 'city-menu-build')
+      row.dataset.group = groupTitle
       const detail = add(row, 'div', undefined, 'city-menu-build-detail')
       const workCost = entry.definition[0]
       const rounds = productionRounds(workCost, workPerTurn)
@@ -1021,6 +1027,12 @@ function renderCityProductionOptions(cityId, city) {
       add(detail, 'span', entry.kind + ' · ' + costText +
         (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
       if (entry.effect) add(detail, 'small', entry.effect, 'city-menu-build-effect')
+      const forecast = state.v.projectForecast?.[cityId]?.[entry.item]
+      if (forecast?.some(Boolean)) {
+        const labels = ['Nahrung','Arbeit','Gold','Wissen']
+        const changes = forecast.map((value,i)=>value ? (value>0?'+':'')+value+' '+labels[i] : '').filter(Boolean)
+        add(detail,'small','Stadtertrag nach Bau · '+changes.join(' · ')+' pro Runde vor Unterhalt','high-effect')
+      }
       const reasons = []
       if ((entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude') && city.buildings?.includes(entry.item)) {
         reasons.push('Bereits errichtet')
@@ -1029,26 +1041,28 @@ function renderCityProductionOptions(cityId, city) {
         const owner = wondersBuilt[entry.item].civ
         reasons.push('Bereits errichtet von ' + profileName(owner))
       }
-      if (city.build) reasons.push('Aktiver Auftrag: ' + city.build)
+      if (city.build && !state.v.culture) reasons.push('Aktiver Auftrag: ' + city.build)
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
       if (!atLiveTurn()) reasons.push('Nicht dein aktiver Zug')
       if (plan.length >= 8) reasons.push('Zugplan voll')
       const action = options().find(item =>
-        item.type === 'PRODUCE' && item.city === cityId && item.item === entry.item
+        item.type === operation && item.city === cityId && item.item === entry.item
       )
+      if(!action && city.build===entry.item) reasons.push('In Arbeit')
+      if(!action && city.queue?.includes(entry.item)) reasons.push('Bereits eingeplant')
       if (!reasons.length && !action) reasons.push('Derzeit nicht verfügbar')
 
       if (action && !reasons.length) {
-        const button = add(row, 'button', 'Bauen')
+        const button = add(row, 'button', operation === 'QUEUE' ? 'Einreihen' : 'Bauen')
         button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
           ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold' +
           (breakdown ? ' (' + breakdown + ')' : '')
         button.dataset.action = ''
         button.onclick = () => {
           const currentAction = options().find(item =>
-            item.type === 'PRODUCE' && item.city === cityId && item.item === entry.item
+            item.type === operation && item.city === cityId && item.item === entry.item
           )
           if (!currentAction || busy || !atLiveTurn()) {
             write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
@@ -1056,7 +1070,7 @@ function renderCityProductionOptions(cityId, city) {
             return
           }
           preview([...plan, currentAction])
-          dismissCityMenu()
+          if (!state.v.culture) dismissCityMenu()
         }
       } else {
         add(row, 'span', reasons.join(' · '), 'city-menu-build-status')
@@ -1070,16 +1084,18 @@ function renderCityMenu(cityId) {
   if (!city || city.c !== viewer()) return false
   const maxHp = city.maxHp || cityMaxHp(city.c)
   const income = city.income || [0, 0, 0, 0]
-  const foodTarget = city.pop * 12
-  const growthTurns = income[0] > 0
-    ? Math.ceil(Math.max(0, foodTarget - city.food) / income[0])
+  const town = state.v.culture?.towns?.[cityId]
+  const foodTarget = town?.threshold ?? city.pop * 12
+  const growth = town?.growth ?? income[0]
+  const growthTurns = growth > 0
+    ? Math.ceil(Math.max(0, foodTarget - city.food) / growth)
     : null
   const productionCostValue = productionRequirement(city)
   const workPerTurn = cityWorkPerTurn(city)
   const remainingWork = Math.max(0, productionCostValue - (city.work || 0))
   const productionTurns = productionRounds(remainingWork, workPerTurn)
 
-  $('city-menu-title').textContent = cityName(city)
+  $('city-menu-title').textContent = town && city.name ? profileName(city.c) + ' · ' + city.name : cityName(city)
   $('city-menu-meta').textContent =
     'Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP'
 
@@ -1087,7 +1103,7 @@ function renderCityMenu(cityId) {
   cityStats.replaceChildren()
   const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat')
   add(foodStat, 'span', 'Nahrung', 'city-menu-stat-label')
-  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · +' + (income[0] || 0) + '/R')
+  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · ' + (growth >= 0 ? '+' : '') + growth + '/R')
   add(foodStat, 'small', growthTurns === null ? 'Wachstum wartet auf Nahrung' :
     'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
   const factors = workFactors(cityId)
@@ -1108,7 +1124,7 @@ function renderCityMenu(cityId) {
     add(stat,'span','Wirtschaft im Umland','city-menu-stat-label')
     add(stat,'strong',supply.resources.map(resourceName).join(' · ') || 'Keine Rohstoffe erschlossen')
     if (supply.bonus) add(stat,'small','Wirtschaftsbonus · ' + yields(supply.bonus))
-    add(stat,'small','Nahrung ' + supply.food + ' · Gesundheit ' + supply.health)
+    add(stat,'small','Nahrung ' + supply.food + ' · Gesundheit ' + (town?.health ?? supply.health))
       .title='Versorgungsindikator. Seuchen bleiben im separaten Planspiel.'
   }
 
@@ -1158,7 +1174,7 @@ function renderCityMenu(cityId) {
   buildings.replaceChildren()
   if (city.buildings?.length) {
     for (const building of city.buildings) {
-      const icon = window.MeridianScreens?.buildingIcon(building) || '🏛'
+      const icon = monumentIcon(building) || window.MeridianScreens?.buildingIcon(building) || '🏛'
       add(buildings, 'li', icon + ' ' + building)
     }
   } else {
@@ -1166,7 +1182,7 @@ function renderCityMenu(cityId) {
   }
   if (city.wonders?.length) {
     for (const wonder of city.wonders) {
-      const icon = window.MeridianScreens?.wonderIcon(wonder) || '✦'
+      const icon = monumentIcon(wonder) || window.MeridianScreens?.wonderIcon(wonder) || '✦'
       add(buildings, 'li', icon + ' ' + wonder + ' (Weltwunder)')
     }
   }
@@ -1184,6 +1200,9 @@ function renderCityMenu(cityId) {
         (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · verschanzt' : ''))
     }
   }
+  showHighCity({state, cityId, city, town, options:options(), add, addBar, actionButton,
+    planLength:plan.length, resourceName, yields, productionText, maxHp, income, growthTurns,
+    portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
   return true
 }
 
@@ -1197,6 +1216,9 @@ function openCityMenu(cityId, fromQueue = false) {
     pendingCityMenus = pendingCityMenus.filter(id => id !== cityId)
   }
   cityMenuId = cityId
+  dialog.dataset.page = fromQueue ? 'Produktion' : 'Übersicht'
+  dialog.dataset.group = 'Alle'
+  dialog.querySelector('.city-menu-shell').scrollTop = 0
   cityMenuWasQueued = fromQueue || wasPending
   selected = city.p
   showMap(true)
@@ -1304,7 +1326,10 @@ function showMap(focus = false) {
   const pieces = [
     ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unitMaxHp(unit.k)})),
     ...Object.entries(v.cities || {}).map(([id, city]) => ({
-      ...city, buildCost: productionRequirement(city), id: 'cities:' + id, k: 'Stadt', maxHp: city.maxHp || cityMaxHp(city.c)
+      ...city, stage:v.culture?.towns?.[id]?.stage ?? city.stage,
+      golden: city.golden ?? (city.c === viewer() && v.culture?.golden > 0),
+      festival:city.festival ?? city.festival_until>state.round,
+      buildCost: productionRequirement(city), id: 'cities:' + id, k: 'Stadt', maxHp: city.maxHp || cityMaxHp(city.c)
     })),
     ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => {
       const isCity = id.startsWith('cities:')
@@ -1325,7 +1350,7 @@ function showMap(focus = false) {
     grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
     feedback: {seq: feedbackSeq, items: pendingMapFeedback},
-    resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
+    culture: v.culture, resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
     wars: v.wars || [], tradeCooldowns: v.tradeCooldowns || {},
     targets: atlasTargets, readyCells, focusCells, draggableCells: [...draggableCells],
@@ -1556,8 +1581,10 @@ function showCities() {
     const maxHp = city.maxHp || cityMaxHp(city.c)
     add(card, 'p', city.pop + ' Bevölkerung · ' + city.hp + '/' + maxHp + ' LP' + (city.income ? ' · ' + yields(city.income) : ''), 'muted')
     if (city.hp < maxHp) addBar(card, city.hp, maxHp, 'progress-hp')
-    const foodTarget = 12 * city.pop
-    add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' + (city.income ? ' (+' + city.income[0] + '/R)' : ''), 'muted')
+    const town=state.v.culture?.towns?.[id]
+    if(town) add(card,'p',town.stage+' · Kultur '+town.culture+' · Zufriedenheit '+town.happiness)
+    const foodTarget = town?.threshold ?? 12 * city.pop
+    add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' + (city.income ? ' (+' + (town?.growth ?? city.income[0]) + '/R)' : ''), 'muted')
     addBar(card, city.food, foodTarget, 'progress-food')
     add(card, 'p', productionText(city) + (city.income ? ' (+' + city.income[1] + '/R)' : ''))
     if (city.build) addBar(card, city.work, productionRequirement(city), 'progress-work')
@@ -2467,7 +2494,7 @@ function render() {
   const {event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
   $('slider').value = n
-  const phase = winner ? 'Ende · ' + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
+  const phase = winner ? (state.victoryReason === 'Kultur' ? 'Kultursieg · ' : 'Ende · ') + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
   write('status', phase + ' · Zug ' + n + ' von ' + head)
   const headingRealm = mode === 'arena' ? active : state.player
   write('title', mode === 'arena' ? 'KI-Arena · ' + rulerLabel(active) : rulerLabel(state.player))
@@ -2484,6 +2511,7 @@ function render() {
     line.style.borderLeft = '3px solid ' + colors[realm]
   }
   showStats()
+  showCourt(state, add, addBar, openCityMenu)
   renderFinance()
   showMap(focusMode)
   showTerrainLegend()
@@ -2495,6 +2523,7 @@ function render() {
   syncMoodMusic()
   write('reason', plan.length ? 'Vorschau · ' + plan.length + '/8 Befehle' : [event.actor ? rulerLabel(event.actor) : '', event.source, event.reason].filter(Boolean).join(' · ') || 'Die Partie hat begonnen.')
   write('log', plan.length ? plan.map(describeAction).join('\n') : [
+    ...(state.v.culture?.events || []),
     ...(event.actions || []).map(describeAction),
     ...(event.attempts || []).map(attempt => attempt.ms + ' ms · Tokens ' + (attempt.tokensIn ?? '–') + '/' + (attempt.tokensOut ?? '–') + ' · ' + (attempt.error || 'OK'))
   ].join('\n'))

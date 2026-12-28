@@ -135,8 +135,11 @@ def city_supply(w, town):
     local = domestic(w, town["c"], town["p"])
     food = income(w, town)[0]
     terrain = Counter(w["tiles"][p] for p, (center, _) in borders(w).items() if center == town["p"])
-    return dict(resources=sorted(local), terrain=dict(terrain), food=food,
-                health=int(bool(FOOD.keys() & local.keys())) + int("Aquädukt" in town.get("buildings", ())),
+    health = int(bool(FOOD.keys() & local.keys())) + int("Aquädukt" in town.get("buildings", ()))
+    if w.get("culture_version") == 7:
+        from engine.culture import effects
+        health += effects(w, town)["health"]
+    return dict(resources=sorted(local), terrain=dict(terrain), food=food, health=health,
                 bonus=bonus(w, town))
 
 

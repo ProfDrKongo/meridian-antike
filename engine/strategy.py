@@ -197,10 +197,31 @@ def deal_target(action):
     return f"DEAL:{action['other']}:{action['give']}:{action['take']}"
 
 
+def civic_options(w, c):
+    """Stable numbered menu. Selection belongs to the model, never this adapter."""
+    if w.get("culture_version") != 7:
+        return []
+    types = {"GOVERNMENT", "PRODUCE", "QUEUE", "FESTIVAL", "CANCEL", "PRIORITY", "SPECIALIST"}
+    options = [a for a in legal(w, c) if a["type"] in types]
+    # Bound large empires' prompts and rotate pages independently of plan length.
+    if len(options) > 60:
+        start = (w["round"] * 31) % len(options)
+        options = (options[start:] + options[:start])[:60]
+    return options
+
+
 def expand(w, c, plan):
     if not _active(plan, w["round"]):
         raise ValueError("Invalid or expired strategy")
     mode, target = plan["mode"], plan["target"]
+    if target and target.startswith("CITY:"):
+        # A menu index is valid only for the round that produced it.
+        if mode != "EXPAND" or plan["expires_turn"] != w["round"] + 1:
+            raise ValueError("Invalid city order")
+        for index, option in enumerate(civic_options(w, c)):
+            if target == f"CITY:{index}":
+                return [option, END.copy()]
+        raise ValueError("Unknown city option")
     if mode == "IDLE":
         return [END.copy()]
 

@@ -52,6 +52,19 @@ class StateSerializer:
         else:
             details = {"tileYields": {p: tile_yields(dict(w, improvements=improvements), p)
                                       for p in improvements}}
+        wonders = w.get("wonders_built", {})
+        if w.get("culture_version") == 7:
+            from engine.culture import view, visual
+            details["culture"] = view(w, c)
+            for key, town in cities.items():
+                town.update(visual(w, w["cities"][key]))
+            # Wonder announcements are public. The coordinates of an undiscovered
+            # foreign city are not.
+            wonders = {
+                name: dict(record) if record["civ"] == c or int(record["city"]) in visible
+                else {key: value for key, value in record.items() if key != "city"}
+                for name, record in wonders.items()
+            }
         return dict(actualUnitCosts=catalog(c),round=w["round"],me=c,**grid,
                     economy=economy,lastTurn=last_turn,
                     economySummary=balance,
@@ -68,4 +81,4 @@ class StateSerializer:
                         for key in ("units","cities") for i,o in w[key].items()
                         if o["c"]!=c and o["p"] in visible],
                     options=legal(w,c),
-                    **({"wondersBuilt": w["wonders_built"]} if w.get("wonders_built") else {}))
+                    **({"wondersBuilt": wonders} if wonders else {}))

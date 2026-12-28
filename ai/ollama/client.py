@@ -8,7 +8,7 @@ import httpx
 from jsonschema import Draft202012Validator, ValidationError
 from ai.state import StateSerializer, shortages
 from engine.game import ActionValidator, contacts, owned, legal, sight, income, economy_summary
-from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order, deal_target
+from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order, deal_target, civic_options
 from rules.catalog import END, YIELDS
 from rules.antike import BUILDINGS, SPECIAL, catalog, tech_catalog
 
@@ -150,6 +150,15 @@ def snapshots(view):
     def numbered(options):
         return [f"{i} | {compact(a)}" for i, a in enumerate(options)]
 
+    if "culture" in view:
+        # Keep UI descriptions and map previews out of both model requests.
+        state = view["culture"]
+        view = {key: value for key, value in view.items()
+                if key not in ("buildPreview", "tileYields", "resourceWorks", "citySupply")}
+        view["culture"] = {key: state[key] for key in ("government", "golden", "cooldown", "prestige")}
+        view["culture"]["towns"] = {
+            k: {name: report[name] for name in ("rate", "happiness", "health", "stability", "growth", "slots")}
+            for k, report in state["towns"].items()}
     options = view["options"]
     if len(compact(dict(view, options=numbered(options))).encode()) > 12000:
         rest = options[1:]
@@ -274,7 +283,7 @@ STRATEGY_SCHEMA = {
         "reason": {"type": "string", "minLength": 1, "maxLength": 120},
         "mode": {"type": "string", "enum": list(MODES)},
         "target": {"type": ["string", "null"], "maxLength": 64,
-                   "description": "Reich, Technologie, ART:Feld oder DEAL:Reich:Ware:Gegenleistung"},
+                   "description": "Reich, Technologie, ART:Feld, CITY:Nummer oder DEAL:Reich:Ware:Gegenleistung"},
     },
     "required": ["reason", "mode", "target"],
 }
@@ -353,12 +362,72 @@ def economy_report(w, c):
     return report
 
 
-def strategy_report(w, c):
+def culture_summary(w, state):
+    towns = {}
+    for key, data in state["towns"].items():
+        town = w["cities"][key]
+        towns[key] = [
+            town["pop"], data["growth"], data["health"], data["happiness"], data["stability"],
+            data["culture"], data["rate"], data["slots"], town.get("specialists", []),
+            town["build"], town.get("queue", []), town.get("wonders", []),
+        ]
+    result = dict(towns=towns, government=state["government"], cooldown=state["cooldown"],
+                  golden=state["golden"], prestige=state["prestige"])
+    if state["victory"]["enabled"]:
+        result["goals"] = state["victory"]["goals"]
+    return result
+
+
+def civic_prompt(state, choices):
+    """Expose the current page once, without repeating JSON keys in each action."""
+    from rules.high_cultures import MONUMENTS, PROJECTS, SYSTEMS, describe
+    from rules.antike import WONDERS
+
+    def label(action):
+        kind = action["type"]
+        city = action.get("city")
+        if kind == "GOVERNMENT":
+            name = action["name"]
+            return f"Regierung {name} {compact(SYSTEMS[name])}"
+        if kind == "SPECIALIST":
+            return f"{city} {action['delta']:+d} {action['role']}"
+        if kind in ("CANCEL", "PRIORITY"):
+            return f"{city} {kind} {action['index']}"
+        if kind in ("PRODUCE", "QUEUE"):
+            name = action["item"]
+            prefix = "Wunder " if name in WONDERS or name in MONUMENTS else ""
+            return f"{city} {kind} {prefix}{name}"
+        return f"{city} Fest"
+
+    menu = " | ".join(f"{i} {label(action)}" for i, action in enumerate(choices))
+    roles = sorted({a["role"] for a in choices if a["type"] == "SPECIALIST"})
+    role_info = " ".join(f"{role} {state['roles'][role]}" for role in roles)
+    goods = {a["item"] for a in choices if a["type"] in ("PRODUCE", "QUEUE")}
+    effects = []
+    for name in sorted(goods):
+        if name in PROJECTS or name in MONUMENTS:
+            entry = PROJECTS.get(name) or MONUMENTS[name]
+            effects.append(f"{name} {entry[0]}A {describe(entry[-1])}")
+    return (
+        f" Aktuelle Regierung {compact(SYSTEMS[state['government']])}. Wechsel bindet 8 Runden."
+        " towns je Stadt=[Einwohner,Wachstum,Gesundheit,Zufriedenheit,Stabilität,Kultur,Rate,"
+        "Plätze,Spezialisten,Bau,Warteliste,Wunder]. Regierung nach Doktrin und Lage wählen. "
+        "Regierungswerte=[Gold,Wissen,Heereskosten,Verwaltungskosten,Zufriedenheit,Stabilität]. "
+        "Einzelauftrag nur EXPAND target CITY:Nummer aus Liste (erste Zahl, danach Stadt-ID). "
+        "QUEUE vormerken, PRIORITY vorziehen, CANCEL abbrechen, 0 laufend. Fest kostet 5 Gold. " + role_info + " " + menu
+        + " Gebäude (A=Arbeit) " + " / ".join(effects)
+    )
+
+
+def strategy_report(w, c, culture_state=None):
     civ = w["civs"][c]
     towns = list(owned(w, c, "cities").values())
     units = list(owned(w, c, "units").values())
     summary = dict(count=len(towns), population=sum(t["pop"] for t in towns),
                    building=sum(bool(t["build"]) for t in towns))
+    if w.get("culture_version") == 7:
+        from engine.culture import view
+        summary.update(culture_summary(w, culture_state or view(w, c)))
     if "Maurer" in civ["tech"]:
         sites = worker_sites(w, c)
         if w.get("economy_version") == 6:
@@ -762,7 +831,13 @@ async def _plan(w, c, client, timeout, model):
                    "DIPLOMACY: target exakt aus accept oder DEAL:Reich:Ware:Gegenleistung "
                    "aus sell, goods, payments. Kein Selbsttausch. Gold als Gegenleistung=3 Gold einmalig. "
                    "contracts=[Verkäufer,Käufer,Ware,Gegenleistung,bis,aktiv].")
-    report = compact(strategy_report(w,c))
+    state, choices = None, []
+    if w.get("culture_version") == 7:
+        from engine.culture import view
+        state = view(w, c)
+        choices = civic_options(w, c)
+        system += civic_prompt(state, choices)
+    report = compact(strategy_report(w, c, state))
     log = []
     feedback = ""
     for attempt in range(2):
@@ -797,7 +872,10 @@ async def _plan(w, c, client, timeout, model):
             STRATEGY_GUARD.validate(answer)
             target = answer["target"]
             if target and ":" in target:
-                if target.startswith("DEAL:"):
+                if target.startswith("CITY:"):
+                    if answer["mode"] != "EXPAND" or target not in {f"CITY:{i}" for i in range(len(choices))}:
+                        raise ValueError("Stadtauftrag nur EXPAND mit CITY:Nummer aus der Liste.")
+                elif target.startswith("DEAL:"):
                     if answer["mode"] != "DIPLOMACY" or not any(
                             a["type"] == "DEAL" and deal_target(a) == target for a in legal(w, c)):
                         raise ValueError("Ungültiger Vertrag. Nur DIPLOMACY mit accept oder sell.")
@@ -815,8 +893,8 @@ async def _plan(w, c, client, timeout, model):
             continue
         finally:
             record["ms"] = round((time.monotonic()-start)*1000)
-        # A contract is a one-off instruction, never a standing order to renew.
-        duration = 1 if target and target.startswith("DEAL:") else PLAN_ROUNDS
+        # Contracts and civic menu choices are one-off instructions.
+        duration = 1 if target and target.startswith(("DEAL:", "CITY:")) else PLAN_ROUNDS
         plan = dict(mode=answer["mode"], target=target, expires_turn=w["round"]+duration)
         return _execute(w, c, plan, "Ollama", answer["reason"], model, log)
     return ActionValidator.run(w,c,[END]), dict(source="Fallback", attempts=log, model=model,

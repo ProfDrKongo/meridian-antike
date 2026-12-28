@@ -17,7 +17,7 @@ from engine.game import new_hex
 
 
 async def play(client, seed, index):
-    w = new_hex(seed, human_player=None)
+    w = new_hex(seed, human_player=None, culture=True)
     game = str(index)
     app.save(game, 0, "arena", w, {})
     sources = Counter()
