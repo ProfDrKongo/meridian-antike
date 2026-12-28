@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Wissenschaft zum Spielbeginn
+
+- Im ersten eigenen Zug öffnet sich der Technologiebaum automatisch. Eine bestätigte Forschungswahl gibt die Karte frei. Wer die Wahl zurücknimmt, wählt erneut.
+- Der Baum zeigt Kosten, Voraussetzungen, Freischaltungen und den eigenen Reichszweig. KI-Arena und historische Ansichten bleiben frei zugänglich.
+
 ## Gelände und Gewässer
 
 - Neue Karten haben Fundstellen auf Auen im Startring (1 Nahrung, 1 Arbeit, 2 Wissen). Alte Ruinen- und Glasfelder behalten ihre Erträge und bisherigen Bauregeln.

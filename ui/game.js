@@ -1,3 +1,4 @@
+import {researchLayout, requiresFirstResearch, techIcon} from './research-tree.mjs?v=1'
 import {adjacentCells, extendPath, findPath, hexStepByNumpad, NUMPAD_HEX_DIRECTIONS, selectPathMove} from './unit-routes.mjs?v=routes2'
 import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
 import {
@@ -8,6 +9,12 @@ import {
   openManualUnits,
   primaryTurnButtonState,
 } from './unit-cycle.mjs?v=cycle1'
+import {
+  createRound1Gate,
+  markRound1MenuOpened,
+  normalizeRound1Gate,
+  round1GateStatus,
+} from './round1-gate.mjs?v=gate1'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -85,6 +92,8 @@ let pendingMapFeedback = [], feedbackSeq = 0, aiTurnDigest = []
 const ROUTE_STORAGE_KEY = 'antike.unit-routes'
 const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
 const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
+const ROUND1_GATE_STORAGE_KEY = 'antike.round1-gate'
+let round1Gate = {game: null, ...createRound1Gate()}
 
 const human = () => Boolean(state && state.mode === 'human' && state.active === state.player)
 const shouldAutoKi = () => Boolean(
@@ -103,7 +112,8 @@ const rulerLabel = realm => realm === 'X' ? 'Barbaren' : leaderName(realm) + ' �
 function hasOpenModal() {
   return Boolean(
     $('modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
-    $('finance-menu')?.open || ($('start-screen') && !$('start-screen').hidden)
+    $('finance-menu')?.open || $('science-menu')?.open ||
+    ($('start-screen') && !$('start-screen').hidden)
   )
 }
 
@@ -172,6 +182,95 @@ function skipUnit(unitId) {
   unitCycle.pendingAutoAdvanceFrom = unitId
   write('msg', unitId + ' für diese Runde übersprungen.')
   render()
+}
+
+// Runde-1-Pflicht: Das Baumenü der ersten eigenen Stadt und das
+// Wissenschaftsmenü müssen in Runde 1 geöffnet werden, bevor der Zug endet.
+// Die Flags leben nur im Client (localStorage) und je Partie getrennt; die
+// Engine und audit.verify() bleiben unberührt.
+function ensureRound1Gate() {
+  if (!state || round1Gate.game === state.game) return
+  let saved = null
+  try {
+    const raw = localStorage.getItem(ROUND1_GATE_STORAGE_KEY)
+    saved = raw ? JSON.parse(raw) : null
+  } catch (error) {
+    write('msg', 'Runde-1-Pflicht konnte nicht gelesen werden: ' + error.message)
+  }
+  round1Gate = {game: state.game, ...normalizeRound1Gate(saved, state.game)}
+}
+
+function saveRound1Gate() {
+  if (!state?.game) return
+  try {
+    localStorage.setItem(ROUND1_GATE_STORAGE_KEY, JSON.stringify({
+      game: state.game,
+      ...normalizeRound1Gate(round1Gate, state.game),
+    }))
+  } catch (error) {
+    write('msg', 'Runde-1-Pflicht konnte nicht gespeichert werden: ' + error.message)
+  }
+}
+
+function round1GateState() {
+  if (!state) return round1GateStatus({})
+  ensureRound1Gate()
+  return round1GateStatus({
+    // Der aktuelle Spielplan hat Vorrang vor gespeicherten Menübesuchen.
+    gate: {...round1Gate, techMenu: !firstResearchRequired()},
+    round: state.round,
+    mode: state.mode,
+    player: state.player,
+    active: state.active,
+    cities: state.v?.cities || {},
+    atLiveTurn: atLiveTurn(),
+  })
+}
+
+function recordRound1MenuOpened(menu) {
+  if (!state) return
+  const before = round1GateState()
+  if (!before.active) return
+  const next = markRound1MenuOpened(round1Gate, menu)
+  if (next.cityBuildMenu === round1Gate.cityBuildMenu && next.techMenu === round1Gate.techMenu) return
+  round1Gate = next
+  saveRound1Gate()
+  const after = round1GateState()
+  if ($('msg').textContent === before.message) write('msg', after.complete ? '' : after.message)
+  renderRound1Hint()
+  controls()
+}
+
+function round1GateBlocksTurnEnd() {
+  const status = round1GateState()
+  if (!status.active || status.complete) return false
+  write('msg', status.message)
+  window.sfx?.play('deny')
+  renderRound1Hint()
+  $('round1-hint')?.querySelector('button')?.focus()
+  return true
+}
+
+function renderRound1Hint() {
+  const hint = $('round1-hint')
+  if (!hint) return
+  const status = round1GateState()
+  hint.replaceChildren()
+  hint.hidden = !status.active || status.complete
+  if (hint.hidden) return
+  add(hint, 'strong', 'Runde 1 · Pflicht vor dem Zugende')
+  add(hint, 'p', status.message)
+  const row = add(hint, 'div', undefined, 'action-row')
+  if (status.missing.includes('city')) {
+    const button = add(row, 'button', 'Baumenü der ersten Stadt öffnen')
+    button.type = 'button'
+    button.onclick = () => openCityMenu(status.cityId, true)
+  }
+  if (status.missing.includes('tech')) {
+    const button = add(row, 'button', 'Wissenschaftsmenü öffnen')
+    button.type = 'button'
+    button.onclick = openScienceMenu
+  }
 }
 
 function syncAutoUnitSelection() {
@@ -397,6 +496,7 @@ function scheduleUnitRoutes() {
 }
 
 function dispatchUnitRoutes() {
+  if (firstResearchRequired()) return
   if (routeBatchBlocked || busy || !human() || !atLiveTurn() || plan.length >= 8) return
   const actions = []
   const reservedTargets = new Set(plan.filter(action => action.type === 'MOVE').map(action => action.to))
@@ -580,7 +680,7 @@ async function run(fn, routeBatch = false) {
 }
 
 function controls() {
-  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu']) {
+  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'science-button']) {
     if ($(id)) $(id).disabled = busy || auto || !state
   }
   $('human').disabled = $('arena').disabled = $('realm').disabled = busy || auto
@@ -611,6 +711,9 @@ function controls() {
   $('go').classList.toggle('is-units-pending', goState.isUnitsPending)
   write('auto', auto ? 'Pause' : 'Automatik')
   write('go', goState.label)
+  if ($('science-button')) $('science-button').hidden = state.mode !== 'human'
+  const gate = round1GateState()
+  $('go').title = gate.blocked ? gate.message : ''
 }
 
 async function newGame(mode) {
@@ -652,6 +755,8 @@ function seek(n) {
 }
 
 function step() {
+  // Runde 1 erfordert die erste Forschung und einen Besuch im Baumenü.
+  if (round1GateBlocksTurnEnd()) return
   autoBlocked = false
   const wasHuman = human()
   const prev = state
@@ -1229,6 +1334,8 @@ function openCityMenu(cityId, fromQueue = false) {
   if (!renderCityMenu(cityId)) return false
   dialog.showModal()
   $('city-menu-close').focus()
+  const gateStatus = round1GateState()
+  if (gateStatus.active && gateStatus.cityId === cityId) recordRound1MenuOpened('city')
   saveCityMenuTracking()
   return true
 }
@@ -2507,6 +2614,107 @@ function openFinanceMenu() {
   $('finance-close').focus()
 }
 
+// Wissenschaftsmenü: laufende Forschung, verfügbare Technologien und der
+// vollständige Katalog des eigenen Reichs. Nur Anzeige und reguläre
+// RESEARCH-Aufträge; das Öffnen setzt in Runde 1 die Pflicht für das Zugende.
+function firstResearchRequired() {
+  return requiresFirstResearch(state?.round, atLiveTurn(), economy(), options())
+}
+
+function openScienceMenu() {
+  if (!state || $('science-menu').open || hasOpenModal()) return false
+  renderScienceMenu()
+  $('science-menu').showModal()
+  $('science-title').focus({preventScroll: true})
+  return true
+}
+
+function renderScienceMenu() {
+  const body = $('science-body')
+  if (!body) return
+  body.replaceChildren()
+  if (!state) return
+  const faction = economy()
+  if (!faction) {
+    add(body, 'p', 'Keine Forschungsdaten verfügbar.', 'muted')
+    return
+  }
+  const catalog = state.catalogs?.[viewer()]?.tech || state.tech || {}
+  const researched = faction.tech || []
+  const goal = faction.goal || null
+
+  const required = firstResearchRequired()
+  $('science-close').hidden = required
+  write('science-subtitle', required ? 'Wähle deine erste Technologie, um die Runde zu beginnen.'
+    : goal ? goal + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen'
+    : atLiveTurn() ? 'Wähle ein verfügbares Forschungsziel.' : 'Forschung ist im eigenen Zug möglich.')
+  if (goal) addBar(body, faction.science, catalog[goal][0], 'progress-sci')
+  const choices = new Map(options().filter(a => a.type === 'RESEARCH').map(a => [a.tech, a]))
+  const scroll = add(body, 'div', undefined, 'tree-scroll')
+  scroll.tabIndex = 0
+  scroll.setAttribute('aria-label', 'Technologiebaum · horizontal verschiebbar')
+  const tree = add(scroll, 'div', undefined, 'tech-tree')
+  for (const [i, title] of ['Grundlagen', 'Fortschritte', 'Forschungsziel'].entries()) {
+    const heading = add(tree, 'div', title, 'tree-heading')
+    heading.style.gridColumn = 1 + 2*i
+  }
+  const {nodes, edges} = researchLayout(catalog)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 1000 500')
+  svg.setAttribute('preserveAspectRatio', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  tree.append(svg)
+  for (const {from, to, path} of edges) {
+    const line = document.createElementNS(svg.namespaceURI, 'path')
+    line.setAttribute('d', path)
+    line.setAttribute('class', researched.includes(from) ? 'known' : '')
+    line.dataset.to = to
+    svg.append(line)
+  }
+  const advice = add(tree, 'aside', undefined, 'tree-advice')
+  const portrait = add(advice, 'img')
+  portrait.src = leaderPortraits[viewer()]
+  portrait.alt = ''
+  add(advice, 'strong', rulerLabel(viewer()))
+  const tip = add(advice, 'p')
+  const intro = required ? 'Die vier hellen Karten stehen dir offen. Folge den Pfeilen bis zum Signal.'
+    : 'Die Pfeile zeigen, welche Kenntnisse du für den nächsten Schritt brauchst.'
+  tip.textContent = intro
+  const unlocks = [...Object.entries(state.units), ...Object.entries(state.buildings), ...Object.entries(state.wonders)]
+  for (const {name, col, row} of nodes) {
+    const [cost, needs] = catalog[name]
+    const action = choices.get(name)
+    const missing = needs.filter(n => !researched.includes(n))
+    const status = researched.includes(name) ? 'Erforscht' : goal === name ? 'In Forschung'
+      : missing.length ? 'Gesperrt' : action ? 'Wählen' : 'Verfügbar'
+    const card = action ? actionButton(tree, action, '') : add(tree, 'div')
+    card.className = 'tech-card'
+    card.dataset.tech = name
+    card.dataset.status = status
+    card.style.gridArea = (row + 2) + ' / ' + (col * 2 + 1)
+    if (!action) card.tabIndex = 0
+    const icon = add(card, 'span', undefined, 'tech-icon')
+    icon.innerHTML = techIcon(name)
+    add(card, 'strong', name)
+    add(card, 'small', cost + ' Wissen')
+    add(card, 'b', status)
+    const benefits = unlocks.filter(([, data]) => data[data.length - 1] === name).map(([item]) => item)
+    if (name === 'Archiv') benefits.unshift('+2 Wissen je Stadt')
+    if (name === 'Gilde') benefits.unshift('+2 Gold je Stadt')
+    if (name === 'Signal') benefits.push('Forschungssieg')
+    const text = [missing.length ? 'Benötigt ' + missing.join(' und ') + '.' : '',
+      benefits.length ? 'Ermöglicht ' + benefits.join(', ') + '.' : ''].filter(Boolean).join(' ')
+    if (benefits.length) add(card, 'span', benefits[0], 'tech-preview')
+    card.setAttribute('aria-description', text)
+    card.title = text
+    card.onmouseenter = card.onfocus = () => {
+      tip.textContent = text || intro
+      for (const line of svg.children) line.classList.toggle('highlight', line.dataset.to === name)
+    }
+  }
+}
+
+
 function render() {
   observeCityProduction()
   loadDiplomacySession(state.game)
@@ -2553,6 +2761,11 @@ function render() {
   write('dump', JSON.stringify(state, null, 2))
   if ($('city-menu').open) renderCityMenu(cityMenuId)
   if ($('diplomacy-modal').open) renderDiplomacyModal(activeDiplomacyCiv)
+  if ($('science-menu').open) {
+    if (economy()?.goal && $('science-close').hidden) $('science-menu').close()
+    else renderScienceMenu()
+  } else if (firstResearchRequired()) openScienceMenu()
+  renderRound1Hint()
   controls()
   scheduleUnitRoutes()
   scheduleNextCityMenu()
@@ -2621,6 +2834,24 @@ $('finance-menu').addEventListener('close', () => {
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
 })
+$('science-button').onclick = openScienceMenu
+function dismissScienceMenu() {
+  if (!firstResearchRequired()) $('science-menu').close()
+}
+$('science-close').onclick = dismissScienceMenu
+$('science-menu').addEventListener('click', event => {
+  if (event.target === $('science-menu')) dismissScienceMenu()
+})
+$('science-menu').addEventListener('cancel', event => {
+  event.preventDefault()
+  dismissScienceMenu()
+})
+$('science-menu').addEventListener('close', () => {
+  scheduleUnitRoutes()
+  scheduleNextCityMenu()
+  scheduleNextDiplomacyEvent()
+  flushPendingAutoSelection()
+})
 $('human').onclick = () => start('human')
 $('arena').onclick = () => start('arena')
 $('start-human').onclick = () => {
@@ -2639,6 +2870,7 @@ $('start-arena').onclick = () => {
 }
 $('continue-game').onclick = () => {
   window.MeridianScreens.showGame()
+  if (firstResearchRequired()) openScienceMenu()
   flushPendingAutoSelection()
 }
 $('menu').onclick = () => window.MeridianScreens.showStart({
@@ -2655,12 +2887,10 @@ document.addEventListener('keydown', event => {
   if (target instanceof Element && target.closest(
     'input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], audio, video'
   )) return
-  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open || !$('start-screen').hidden ||
-      $('game-shell').hidden || $('go').disabled) return
+  if (hasOpenModal() || $('game-shell').hidden || $('go').disabled) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  if (atLiveTurn() && freeManualUnits().length > 0) focusNextOpenUnit()
-  else step()
+  handlePrimaryTurnAction()
 }, true)
 document.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
@@ -2669,8 +2899,7 @@ document.addEventListener('keydown', event => {
   if (target instanceof Element && target.closest(
     'input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable="false"])'
   )) return
-  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
-      !$('start-screen').hidden || $('game-shell').hidden || busy || !state ||
+  if (hasOpenModal() || $('game-shell').hidden || busy || !state ||
       $('treasury-button').disabled || !state.v.economySummary) return
   event.preventDefault()
   event.stopImmediatePropagation()
@@ -2698,8 +2927,7 @@ document.addEventListener('keydown', event => {
   if (target instanceof Element && target.closest(
     'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])'
   )) return
-  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
-      !$('start-screen').hidden || $('game-shell').hidden ||
+  if (hasOpenModal() || $('game-shell').hidden ||
       busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
 
   let action = null
@@ -2739,8 +2967,7 @@ document.addEventListener('keydown', event => {
   if (target instanceof Element && target.closest(
     'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])'
   )) return
-  if ($('modal').open || $('city-menu').open || $('diplomacy-modal').open || $('finance-menu').open ||
-      !$('start-screen').hidden || $('game-shell').hidden ||
+  if (hasOpenModal() || $('game-shell').hidden ||
       busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
 
   const unitEntry = Object.entries(state.v.units || {}).find(([uid, u]) =>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian · Antike</title>
-  <link rel="stylesheet" href="style.css?v=terrain1">
+  <link rel="stylesheet" href="style.css?v=research2">
   <link rel="stylesheet" href="meridian_screens.css?v=portrait1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
   <link rel="stylesheet" href="high-cultures.css?v=seuchen1">
@@ -128,11 +128,14 @@
         <div id="court" hidden></div>
         <div class="row turn-actions">
           <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+          <button id="science-button" type="button" aria-haspopup="dialog" aria-controls="science-menu"
+                  title="Wissenschaftsmenü öffnen">Wissenschaft</button>
           <label id="autoki-wrap" class="inline-toggle" title="KI-Züge im Menschenmodus automatisch ausführen">
             <input type="checkbox" id="autoki" checked> Auto-KI
           </label>
         </div>
         <p id="msg" role="status"></p>
+        <section id="round1-hint" class="round1-hint" aria-label="Pflichten in Runde 1" hidden></section>
       </div>
       <details class="music-panel">
         <summary>Hintergrundmusik</summary>
@@ -275,9 +278,21 @@
       </section>
     </div>
   </dialog>
+  <dialog id="science-menu" class="science-menu" aria-labelledby="science-title">
+    <div class="science-shell">
+      <header class="science-header">
+        <div>
+          <h2 id="science-title" tabindex="-1">Wissenschaft · Antike</h2>
+          <p id="science-subtitle" aria-live="polite"></p>
+        </div>
+        <button id="science-close" type="button" aria-label="Wissenschaftsmenü schließen">×</button>
+      </header>
+      <div id="science-body" class="science-body"></div>
+    </div>
+  </dialog>
   </div>
   <script src="meridian_screens.js?v=knecht1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=terrain1"></script>
+  <script type="module" src="game.js?v=research2"></script>
 </body>
 </html>
