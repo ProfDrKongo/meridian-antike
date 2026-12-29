@@ -19,6 +19,21 @@ Mechanik → china-han-pionier.webp. Modellpakete, Vendor-Beispiele und
 negative Testassertionen werden separat gemeldet. Exit 0 bedeutet keine
 blockierenden Funde, 1 bedeutet Befunde und 2 einen Lesefehler.
 
+## Probelauf und Release-Schema
+
+`& $py tools/build_unit_sprites.py --dry-run` dekodiert und skaliert
+Inbox-Kandidaten im temporären Verzeichnis. Die Ausgabe nennt geänderte
+Ziele. WebP-Dateien, Manifest und Quellen im Projekt bleiben unverändert.
+`--delete-source` ist damit unzulässig. Mit `--test` laufen Audit und
+Node-Tests gegen den veröffentlichten Bestand. Die geplanten Änderungen
+durchlaufen vorher den gemeinsamen Schema-Check.
+
+Build und Audit nutzen `tools/image_schema.py` für eindeutige JSON-Schlüssel,
+endliche Zahlen, relative WebP-Pfade, Fraktionsvarianten und normierte
+Fußanker. Inbox- und Archivverweise im Release-Manifest sind Fehler.
+Beim Verpacken nur die registrierten Bilder und ihre benötigten UI- und
+Modellressourcen mitgeben. Die ignorierte Inbox nicht mitkopieren.
+
 ## Inbox
 
 - Laufzeitdateien liegen in `assets/images/` und sind in manifest.json

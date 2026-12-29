@@ -24,6 +24,20 @@ class ImageTools(unittest.TestCase):
         issues = [row for row in audit()["findings"] if row["kind"] not in INFO]
         self.assertEqual(issues, [])
 
+    def test_release_schema_rejects_raw_data_and_invalid_anchors(self):
+        from tools.image_schema import parse, validate
+        for path in ["inbox/draft.webp", "INBOX/raw.webp", "%69nbox/test.webp",
+                     "../private.webp", "archive-1.webp", "x.webp?query"]:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                validate({"sprites": {"a": {"civs": {"B": {"file": path}}}}})
+        for y in [True, -0.01, 1.01, "0.9"]:
+            with self.assertRaises(ValueError):
+                validate({"images": {"a": {"file": "a.webp", "footAnchorY": y}}})
+        with self.assertRaises(ValueError):
+            parse('{"images": {}, "images": {}}')
+        self.manifest.write_text('{"images":{"a":{"file":"inbox/a.webp"}}}', encoding="utf8")
+        self.assertIn("raw_reference", audit(self.root)["counts"])
+
     def test_paths_and_lines(self):
         (self.images / "A.webp").touch()
         (self.images / "A-1.webp").touch()
@@ -41,7 +55,7 @@ class ImageTools(unittest.TestCase):
         ui.mkdir()
         (ui / "sample.js").write_text("image = 'sample." + "JPG'", encoding="utf8")
         self.assertEqual([(x["kind"], x["line"]) for x in audit(self.root)["findings"]],
-                         [("case", 4), ("missing", 5), ("path_mismatch", 6),
+                         [("release_schema", 1), ("case", 4), ("missing", 5), ("path_mismatch", 6),
                           ("invalid_path", 6), ("unlisted", None), ("invalid_webp", None), ("legacy", 1)])
 
     @unittest.skipUnless(importlib.util.find_spec("PIL") and shutil.which("node"),
@@ -51,6 +65,7 @@ class ImageTools(unittest.TestCase):
         script = self.root / "tools/build_unit_sprites.py"
         script.parent.mkdir()
         shutil.copyfile(ROOT / "tools" / script.name, script)
+        shutil.copyfile(ROOT / "tools/image_schema.py", script.with_name("image_schema.py"))
 
         def run(expected, *args):
             result = subprocess.run([sys.executable, str(script), *args], cwd=self.root,
@@ -63,6 +78,12 @@ class ImageTools(unittest.TestCase):
         source = self.inbox / "Unit.webp"
         Image.new("RGBA", (8, 8), "red").save(source)
         self.manifest.write_text('{"sprites":{"unit":{"unit":"Label"}}}', encoding="utf8")
+        raw = self.manifest.read_bytes()
+        run(2, "--dry-run", "--delete-source")
+        run(0, "--dry-run")
+        self.assertEqual(self.manifest.read_bytes(), raw)
+        self.assertFalse((self.images / "unit.webp").exists())
+        self.assertTrue(source.exists())
         run(0, "--size", "64", "--bottom-margin", "0.1", "--quality", "82")
         self.assertTrue(source.exists())
         with Image.open(self.images / "unit.webp") as image:

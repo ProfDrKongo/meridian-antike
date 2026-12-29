@@ -5,6 +5,12 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote
 
+if __package__:
+    from . import image_schema
+else:
+    import image_schema
+
+
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = re.compile(r"\.(?:jpe?g|png)\b", re.I)
 FIELDS = ("file", "path", "fallback")
@@ -21,12 +27,17 @@ def audit(root=ROOT) -> dict:
     images = root / "assets/images"
     manifest = images / "manifest.json"
     raw = manifest.read_text("utf8")
-    data = json.loads(raw)
+    data = image_schema.parse(raw)
     findings = []
 
     def report(kind, path, line, value):
         findings.append(dict(kind=kind, file=path.relative_to(root).as_posix(),
                              line=line, value=value))
+
+    try:
+        image_schema.validate(data)
+    except ValueError as exc:
+        report("release_schema", manifest, 1, str(exc))
 
     files = {}
     for p in sorted(images.rglob("*")):
@@ -70,6 +81,7 @@ def audit(root=ROOT) -> dict:
             if field == "path" and name != entry.get("file"):
                 report("path_mismatch", manifest, line, value)
             if "inbox" in name.lower().split("/") or name.lower().endswith("-1.webp"):
+                report("raw_reference", manifest, line, value)
                 continue
             if not name or any(x in name for x in ("\\", ":")) or any(
                     part in {"", ".", ".."} for part in name.split("/")):

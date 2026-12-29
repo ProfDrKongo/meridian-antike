@@ -29,6 +29,12 @@ from pathlib import Path
 
 from PIL import Image
 
+if __package__:
+    from . import image_schema
+else:
+    import image_schema
+
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IMAGES_DIR = REPO_ROOT / "assets" / "images"
 INBOX_DIR = IMAGES_DIR / "inbox"
@@ -109,7 +115,7 @@ def load_manifest(path: Path) -> dict:
     if not path.exists():
         return {"images": {}}
     with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+        data = image_schema.parse(f.read())
     if not isinstance(data, dict):
         raise ValueError(f"Unerwartetes manifest.json-Format: {path}")
     return data
@@ -146,8 +152,14 @@ def process_inbox(
     quality: int,
     backup: Path,
     rollback: ExitStack,
+    dry_run: bool,
 ) -> dict[Path, bytes]:
+    manifest = load_manifest(MANIFEST_PATH)
+    if INBOX_DIR.is_symlink():
+        raise ValueError("Inbox darf keine Verknüpfung sein")
     if not INBOX_DIR.exists():
+        if MANIFEST_PATH.exists():
+            image_schema.validate(manifest)
         return {}
     candidates = sorted(
         p
@@ -155,15 +167,16 @@ def process_inbox(
         if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS
     )
     if not candidates:
+        if MANIFEST_PATH.exists():
+            image_schema.validate(manifest)
         print(f"Keine neuen Dateien in {INBOX_DIR} gefunden.")
         return {}
 
-    manifest = load_manifest(MANIFEST_PATH)
     keys = [normalize_stem(src.stem) for src in candidates]
     if not all(keys) or len(set(keys)) != len(keys):
         raise ValueError("Leere oder doppelte Sprite-Namen")
     sources = {}
-    with tempfile.TemporaryDirectory(dir=IMAGES_DIR) as tmp:
+    with tempfile.TemporaryDirectory(dir=backup) as tmp:
         stage = Path(tmp)
         for src, key in zip(candidates, keys):
             if src.is_symlink() or key.endswith("-1"):
@@ -177,6 +190,7 @@ def process_inbox(
                 final.save(stage / name, format="WEBP", quality=quality, method=6)
 
         # Publish only after every input decoded. Keep identical files and mtimes.
+        image_schema.validate(manifest)
         save_manifest(stage / MANIFEST_PATH.name, manifest)
         for name in [f"{key}.webp" for key in keys] + [MANIFEST_PATH.name]:
             output = IMAGES_DIR / name
@@ -184,6 +198,9 @@ def process_inbox(
                 continue
             if output.is_symlink():
                 raise ValueError(f"Ziel ist eine Verknüpfung: {name}")
+            if dry_run:
+                print(f"Geplant: {name}")
+                continue
             if output.exists():
                 saved = backup / name
                 shutil.copy2(output, saved)
@@ -224,7 +241,10 @@ def main() -> int:
     parser.add_argument(
         "--test", action="store_true", help="Danach node --test tests/unit_graphics.test.mjs ausführen"
     )
+    parser.add_argument("--dry-run", action="store_true", help="Konvertierung ohne Veröffentlichung prüfen")
     args = parser.parse_args()
+    if args.dry_run and args.delete_source:
+        parser.error("--dry-run und --delete-source schließen sich aus")
     if not 2 <= args.size <= 16383:
         parser.error("--size muss zwischen 2 und 16383 liegen (WebP)")
     if not 0 <= args.bottom_margin < 0.94 or int(args.size * (0.94 - args.bottom_margin)) < 1:
@@ -234,12 +254,12 @@ def main() -> int:
 
     try:
         # Keep backups outside the audited image tree, on the same filesystem.
-        with tempfile.TemporaryDirectory(dir=IMAGES_DIR.parent) as tmp, ExitStack() as rollback:
+        with tempfile.TemporaryDirectory(dir=None if args.dry_run else IMAGES_DIR.parent) as tmp, ExitStack() as rollback:
             sources = process_inbox(
                 canvas_size=args.size,
                 bottom_margin=args.bottom_margin,
                 quality=args.quality,
-                backup=Path(tmp), rollback=rollback,
+                backup=Path(tmp), rollback=rollback, dry_run=args.dry_run,
             )
             if args.test:
                 if (REPO_ROOT / "tools/audit_images.py").exists():
