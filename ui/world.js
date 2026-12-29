@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.js'
 import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
-import {routes} from './world-routes.js?v=6'
+import {routes} from './world-routes.js?v=7'
 import {motion} from './world-motion.js?v=units3'
 import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=roads1'
@@ -696,7 +696,12 @@ export function createWorld(host, fallback, forceCPU=false) {
       rebuildPlants()
       forestKey=locations
     }
-    const network=JSON.stringify([data.pieces.filter(p=>p.k==='Stadt').map(p=>[p.p,p.c]),data.tradeCooldowns,data.tradeLinks,data.wars])
+    const network=JSON.stringify([
+      data.pieces.filter(p=>p.k==='Stadt').map(p=>[p.p,p.c]),
+      data.tradeCooldowns,data.tradeLinks,data.wars,
+      data.roads,data.improvements,
+      Boolean(data.economy?.tech?.includes('Reichsstraße')),
+    ])
     if(network!==routeKey){
       release(traffic)
       travel=routes(T,traffic,data,cells,ground.height)

@@ -1,4 +1,7 @@
-﻿// Cosmetic traffic uses only cells and cities present in the current visible frame.
+import {visibleRoads} from './resources.mjs'
+import {isPavedRoad} from './world-roads.mjs?v=roads1'
+
+// Cosmetic traffic uses only cells, cities, and real built roads in the current visible frame.
 export function routes(T, group, data, cells, height) {
   const towns=data.pieces.filter(p=>p.k==='Stadt' && cells[p.p]?.kind && !cells[p.p].explored)
   if (!towns.length) return ()=>{}
@@ -80,52 +83,72 @@ export function routes(T, group, data, cells, height) {
     }
   }
 
-  // Build shortest legal connections, keeping a spanning forest rather than every city pair.
-  const paths=[]
-  for(let n=0;n<towns.length;n++) for(const end of towns.slice(n+1)){
-    const start=towns[n], key=[start.c,end.c].sort().join('')
-    if(start.c!==end.c && (!(data.tradeCooldowns?.[key] || data.tradeLinks?.[key]) ||
-      data.wars?.some(pair=>pair.includes(start.c)&&pair.includes(end.c)))) continue
-    const queue=[start.p], prev=new Map([[start.p,null]])
-    for(const i of queue){
-      if(prev.has(end.p)) break
-      for(const j of neighbors[i]){
-        const c=cells[j]
-        if(prev.has(j) || ['Meer','Gebirge'].includes(c.kind) ||
-          (c.owner && c.owner!==start.c && c.owner!==end.c)) continue
-        prev.set(j,i)
-        queue.push(j)
-      }
-    }
-    if(!prev.has(end.p)) continue
-    const path=[]
-    for(let i=end.p;i!==null;i=prev.get(i)) path.unshift(i)
-    paths.push({path,start,end,contract:!!data.tradeLinks?.[key]})
+  // Caravans follow ONLY unbroken chains of real built roads (w["roads"] / ROAD improvements).
+  // No cosmetic road beams are drawn, and no path is routed over unbuilt tiles.
+  const indexOf=new Map(cells.map((c,i)=>[c,i]))
+  const realRoads=visibleRoads(cells,data.improvements,data.roads)
+  const roadIndices=new Set()
+  const roadLift=new Map()
+  for(const cell of realRoads){
+    const idx=indexOf.get(cell)
+    if(idx==null) continue
+    roadIndices.add(idx)
+    const entry=(data.roads?.[idx] && !data.roads[idx].pillaged)
+      ? data.roads[idx]
+      : (data.roads?.[String(idx)] && !data.roads[String(idx)].pillaged)
+        ? data.roads[String(idx)]
+        : (data.improvements?.[idx] || data.improvements?.[String(idx)] || null)
+    // Match the crown lifts defined in ui/world-roads.mjs (dirt: 0.040, roman: 0.062).
+    roadLift.set(idx,isPavedRoad(entry,data)?0.062:0.040)
   }
-  const roots=new Map(), paved=new Set()
+  function liftAt(aIdx,bIdx,t){
+    const la=roadLift.get(aIdx)
+    const lb=roadLift.get(bIdx)
+    if(la!=null && lb!=null) return la+(lb-la)*t
+    return la??lb??0.040
+  }
+
+  const paths=[]
+  if(roadIndices.size){
+    for(let n=0;n<towns.length;n++) for(const end of towns.slice(n+1)){
+      const start=towns[n], key=[start.c,end.c].sort().join('')
+      const inWar=data.wars?.some(pair=>pair.includes(start.c)&&pair.includes(end.c))
+      if(inWar) continue
+      const hasContract=Boolean(data.tradeLinks?.[key])
+      const hasTrade=Boolean(data.tradeCooldowns?.[key] || hasContract)
+      if(start.c!==end.c && !hasTrade) continue
+      // Only traverse tiles with an unbroken real road (city tile itself may touch an adjacent road).
+      const queue=[start.p], prev=new Map([[start.p,null]])
+      for(const i of queue){
+        if(prev.has(end.p)) break
+        for(const j of neighbors[i]){
+          if(prev.has(j)) continue
+          const isEndpoint=j===end.p
+          if(!isEndpoint && !roadIndices.has(j)) continue
+          if(isEndpoint && !roadIndices.has(i) && !roadIndices.has(j)) continue
+          prev.set(j,i)
+          queue.push(j)
+        }
+      }
+      if(!prev.has(end.p)) continue
+      const path=[]
+      for(let i=end.p;i!==null;i=prev.get(i)) path.unshift(i)
+      paths.push({path,start,end,contract:hasContract,trade:hasTrade})
+    }
+  }
+  const roots=new Map()
   function root(i){while(roots.has(i)) i=roots.get(i);return i}
-  for(const {path,start,end,contract} of paths.sort((a,b)=>Number(b.contract)-Number(a.contract)||a.path.length-b.path.length)){
+  for(const {path,start,end} of paths.sort((a,b)=>Number(b.contract)-Number(a.contract)||Number(b.trade)-Number(a.trade)||a.path.length-b.path.length)){
     if(root(start.p)===root(end.p)) continue
     roots.set(root(start.p),root(end.p))
-    rig=null
-    for(let n=1;n<path.length;n++){
-      const key=[path[n-1],path[n]].sort().join('/')
-      if(paved.has(key)) continue
-      paved.add(key)
-      const a=cells[path[n-1]], b=cells[path[n]]
-      for(let j=0;j<18;j++){
-        const p=lerp(a,b,j/18), q=lerp(a,b,(j+1)/18)
-        const py=level(p), qy=level(q)
-        const bridge=Math.min(py,qy)<.048
-        beam(p,q,Math.max(.06,py+.017),Math.max(.06,qy+.017),bridge?.15:.102,.024,contract?'#ffd35d':bridge?cedar:'#d9af75')
-      }
-    }
     for(let j=0;j<3;j++){
       vehicle((o,time)=>{
         const length=path.length-1, phase=(time*.24+start.p+j*.19)%(2*length)
         const d=Math.min(phase,length*2-phase), i=Math.min(Math.floor(d),length-1)
-        const a=cells[path[i]], b=cells[path[i+1]], p=lerp(a,b,d-i)
-        o.position.set(p.x,Math.max(.076,level(p)+.032)+.008*Math.sin(time*10+j),p.z)
+        const t=d-i
+        const aIdx=path[i], bIdx=path[i+1]
+        const a=cells[aIdx], b=cells[bIdx], p=lerp(a,b,t)
+        o.position.set(p.x,level(p)+liftAt(aIdx,bIdx,t)+.008*Math.sin(time*10+j),p.z)
         o.rotation.y=yaw(a,b)+(phase>length?Math.PI:0)
       })
       const hide=j===1?'#824821':'#b87639'

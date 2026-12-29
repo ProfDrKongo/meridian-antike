@@ -75,3 +75,35 @@ test('Curved dirt and paved Roman roads detect flags and Reichsstraße fallback'
     assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
   }
 })
+
+test('Caravan routes follow only unbroken real roads with no cosmetic beam strips', async () => {
+  const {routes} = await import('../ui/world-routes.js')
+  const cells = [
+    {x:0, z:0, kind:'Aue', city:true},
+    {x:1.73, z:0, kind:'Aue'},
+    {x:3.46, z:0, kind:'Aue', city:true},
+  ]
+  const baseData = {
+    me:'A', colors:{A:'#154ec0'}, economy:{tech:[]},
+    pieces:[{id:'c0', k:'Stadt', p:0, c:'A'}, {id:'c2', k:'Stadt', p:2, c:'A'}],
+    wars:[], tradeLinks:{}, tradeCooldowns:{},
+  }
+  // Without real roads: no beams, no caravans.
+  const emptyGroup = new T.Group()
+  routes(T, emptyGroup, {...baseData, roads:{}}, cells, ()=>0)
+  assert.equal(emptyGroup.children.length, 0)
+
+  // Broken road chain (gap on cell 1): still no caravans.
+  const gapGroup = new T.Group()
+  routes(T, gapGroup, {...baseData, roads:{0:{civ:'A'}}}, cells, ()=>0)
+  assert.equal(gapGroup.children.length, 0)
+
+  // Unbroken real road chain (cell 1 connects cities 0 and 2): caravans appear on the road crown.
+  const roadGroup = new T.Group()
+  const animate = routes(T, roadGroup, {...baseData, roads:{1:{civ:'A'}}}, cells, ()=>0)
+  animate(0.5)
+  assert.ok(roadGroup.children.length > 0)
+  // Expect only caravan body parts (3 camels x 9 parts = 27), no road beam segments.
+  const totalParts = roadGroup.children.reduce((sum, m) => sum + m.count, 0)
+  assert.equal(totalParts, 27)
+})
