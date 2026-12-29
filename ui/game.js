@@ -1,4 +1,14 @@
-import {researchLayout, requiresFirstResearch, techIcon} from './research-tree.mjs?v=1'
+import {
+  activeResearchChain,
+  describeTechDetails,
+  planResearchPath,
+  removeQueuedTechAction,
+  requiresFirstResearch,
+  researchLayout,
+  techArtwork,
+  techIcon,
+  techStatus,
+} from './research-tree.mjs?v=science2'
 import {adjacentCells, extendPath, findPath, hexStepByNumpad, NUMPAD_HEX_DIRECTIONS, selectPathMove} from './unit-routes.mjs?v=routes2'
 import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
 import {
@@ -997,6 +1007,7 @@ function describeAction(action) {
     case 'FORTIFY': return actor + ' befestigt sich (−1 Feld / −2 Stadt)'
     case 'UNFORTIFY': return actor + ' hebt die Verschanzung auf'
     case 'RESEARCH': return action.tech + ' erforschen'
+    case 'RESEARCH_TARGET': return action.tech ? 'Forschungsziel: ' + action.tech : 'Forschungs-Warteschlange leeren'
     case 'PRODUCE': {
       const town = state.v.cities?.[action.city]
       return action.item + ' in ' + (town?.name ? town.name + ' (#' + action.city + ')' : 'Stadt ' + action.city) + ' beginnen'
@@ -2784,7 +2795,10 @@ function showStats() {
     if (faction.goal) {
       const techCatalog = state.catalogs?.[realm]?.tech || state.tech
       const target = techCatalog?.[faction.goal]?.[0] || 1
-      add(card, 'p', 'Forschung: ' + faction.goal + ' · ' + faction.science + ' / ' + target + ' Wissen')
+      const qTail = Array.isArray(faction.research_queue) && faction.research_queue.length
+        ? ' → ' + faction.research_queue.join(' → ')
+        : ''
+      add(card, 'p', 'Forschung: ' + faction.goal + ' · ' + faction.science + ' / ' + target + ' Wissen' + qTail)
       addBar(card, faction.science, target, 'progress-sci')
     } else {
       add(card, 'p', 'Forschung frei', 'muted')
@@ -3094,9 +3108,10 @@ function openFinanceMenu() {
   $('finance-close').focus()
 }
 
-// Wissenschaftsmenü: laufende Forschung, verfügbare Technologien und der
-// vollständige Katalog des eigenen Reichs. Nur Anzeige und reguläre
-// RESEARCH-Aufträge; das Öffnen setzt in Runde 1 die Pflicht für das Zugende.
+// Wissenschaftsmenü: Technologie-Illustrationen, Info-Buttons ('i') mit Detail-Popover
+// sowie automatische Ziel-/Pfad-Forschung (RESEARCH_TARGET) mit Warteschlange.
+let activeScienceInfoTech = null
+
 function firstResearchRequired() {
   return requiresFirstResearch(state?.round, atLiveTurn(), economy(), options())
 }
@@ -3109,36 +3124,100 @@ function openScienceMenu() {
   return true
 }
 
+function dispatchResearchSelection(techName, catalog, faction) {
+  if (!state || busy || !atLiveTurn() || plan.length >= 8) return
+  const direct = options().find(a => a.type === 'RESEARCH' && a.tech === techName)
+  const hasQueue = Array.isArray(faction?.research_queue) && faction.research_queue.length > 0
+  // Standard 1-step RESEARCH when no active goal/queue exists; otherwise RESEARCH_TARGET handles
+  // both multi-step prerequisites (e.g. Archiv -> Optik) and mid-research goal switching.
+  if (direct && !faction?.goal && !hasQueue) {
+    preview([...plan, direct])
+    return
+  }
+  const path = planResearchPath(catalog, faction?.tech || [], faction?.goal || null, techName)
+  if (!path.length) return
+  preview([...plan, {type: 'RESEARCH_TARGET', tech: techName}])
+}
+
 function renderScienceMenu() {
   const body = $('science-body')
   if (!body) return
   body.replaceChildren()
   if (!state) return
+  const realm = viewer()
   const faction = economy()
   if (!faction) {
     add(body, 'p', 'Keine Forschungsdaten verfügbar.', 'muted')
     return
   }
-  const catalog = state.catalogs?.[viewer()]?.tech || state.tech || {}
+  const catalog = state.catalogs?.[realm]?.tech || state.tech || {}
+  const unitCat = state.catalogs?.[realm]?.units || state.units || {}
   const researched = faction.tech || []
-  const goal = faction.goal || null
+  const {goal, queue, chain, target: finalTarget} = activeResearchChain(faction, catalog)
+  const canCommand = atLiveTurn() && !busy && plan.length < 8
+  const civCities = Object.values(state.v.cities || {}).filter(c => c.c === realm)
+  const sciencePerTurn = civCities.reduce((sum, c) => sum + (c.income?.[3] || 0), 0)
 
   const required = firstResearchRequired()
   $('science-close').hidden = required
-  write('science-subtitle', required ? 'Wähle deine erste Technologie, um die Runde zu beginnen.'
-    : goal ? goal + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen'
-    : atLiveTurn() ? 'Wähle ein verfügbares Forschungsziel.' : 'Forschung ist im eigenen Zug möglich.')
-  if (goal) addBar(body, faction.science, catalog[goal][0], 'progress-sci')
-  const choices = new Map(options().filter(a => a.type === 'RESEARCH').map(a => [a.tech, a]))
+  const subtitleText = required
+    ? 'Wähle deine erste Technologie – oder klicke direkt ein späteres Forschungsziel (z. B. Optik).'
+    : goal
+      ? goal + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen' +
+        (queue.length ? ' · Pfad: ' + chain.join(' → ') : '')
+      : atLiveTurn()
+        ? 'Wähle eine Technologie oder ein mehrstufiges Forschungsziel.'
+        : 'Forschung und Zielwahl sind im eigenen Zug möglich.'
+  write('science-subtitle', subtitleText)
+  if (goal && catalog[goal]) addBar(body, faction.science, catalog[goal][0], 'progress-sci')
+
+  // Active Research Path & Queue Bar
+  if (chain.length > 0) {
+    const queueBar = add(body, 'section', undefined, 'science-queue-bar')
+    queueBar.setAttribute('aria-label', 'Aktiver Forschungspfad und Warteschlange')
+    const stepsWrap = add(queueBar, 'div', undefined, 'science-queue-steps')
+    add(stepsWrap, 'strong', queue.length ? '🎯 Forschungspfad:' : 'Aktive Forschung:', 'science-queue-title')
+    chain.forEach((stepTech, idx) => {
+      if (idx > 0) add(stepsWrap, 'span', '→', 'science-queue-arrow')
+      const chip = add(stepsWrap, 'span', undefined,
+        'science-queue-chip' + (idx === 0 ? ' is-current' : idx === chain.length - 1 ? ' is-target' : ''))
+      const stepLabel = add(chip, 'button',
+        `${idx + 1}. ${stepTech}` + (idx === 0 ? ` (${faction.science}/${catalog[stepTech][0]})` : ` (${catalog[stepTech][0]})`),
+        'science-queue-chip-info')
+      stepLabel.type = 'button'
+      stepLabel.title = 'Details zu ' + stepTech + ' öffnen'
+      stepLabel.onclick = () => {
+        activeScienceInfoTech = stepTech
+        renderScienceMenu()
+      }
+      if (idx > 0 && canCommand) {
+        const removeBtn = add(chip, 'button', '×', 'science-queue-remove')
+        removeBtn.type = 'button'
+        removeBtn.title = stepTech + ' (und abhängige Folgeschritte) aus der Warteschlange entfernen'
+        removeBtn.setAttribute('aria-label', stepTech + ' aus Forschungs-Warteschlange entfernen')
+        removeBtn.onclick = () => {
+          preview([...plan, removeQueuedTechAction(chain, stepTech, catalog)])
+        }
+      }
+    })
+    if (queue.length > 0 && canCommand) {
+      const clearBtn = add(queueBar, 'button', 'Warteschlange leeren', 'science-queue-clear')
+      clearBtn.type = 'button'
+      clearBtn.title = 'Folgeschritte entfernen, aktuelle Forschung beibehalten'
+      clearBtn.onclick = () => preview([...plan, {type: 'RESEARCH_TARGET', tech: null}])
+    }
+  }
+
   const scroll = add(body, 'div', undefined, 'tree-scroll')
   scroll.tabIndex = 0
   scroll.setAttribute('aria-label', 'Technologiebaum · horizontal verschiebbar')
   const tree = add(scroll, 'div', undefined, 'tech-tree')
   for (const [i, title] of ['Grundlagen', 'Fortschritte', 'Forschungsziel'].entries()) {
     const heading = add(tree, 'div', title, 'tree-heading')
-    heading.style.gridColumn = 1 + 2*i
+    heading.style.gridColumn = 1 + 2 * i
   }
   const {nodes, edges} = researchLayout(catalog)
+  const chainSet = new Set(chain)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 1000 500')
   svg.setAttribute('preserveAspectRatio', 'none')
@@ -3147,49 +3226,242 @@ function renderScienceMenu() {
   for (const {from, to, path} of edges) {
     const line = document.createElementNS(svg.namespaceURI, 'path')
     line.setAttribute('d', path)
-    line.setAttribute('class', researched.includes(from) ? 'known' : '')
+    const isKnown = researched.includes(from) && researched.includes(to)
+    const isQueuedEdge = chainSet.has(to) && (researched.includes(from) || chainSet.has(from))
+    line.setAttribute('class', [isKnown ? 'known' : '', isQueuedEdge ? 'queued-path' : ''].filter(Boolean).join(' '))
+    line.dataset.from = from
     line.dataset.to = to
     svg.append(line)
   }
+
   const advice = add(tree, 'aside', undefined, 'tree-advice')
   const portrait = add(advice, 'img')
-  portrait.src = leaderPortraits[viewer()]
+  portrait.src = leaderPortraits[realm]
   portrait.alt = ''
-  add(advice, 'strong', rulerLabel(viewer()))
+  add(advice, 'strong', rulerLabel(realm))
   const tip = add(advice, 'p')
-  const intro = required ? 'Die vier hellen Karten stehen dir offen. Folge den Pfeilen bis zum Signal.'
-    : 'Die Pfeile zeigen, welche Kenntnisse du für den nächsten Schritt brauchst.'
+  const intro = required
+    ? 'Klicke auf eine Grundlagentechnologie oder wähle direkt ein Fernziel wie Optik – der Pfad wird automatisch geplant.'
+    : 'Jede Karte zeigt ihr Artwork und einen [i]-Button für alle Effekte. Auch gesperrte Technologien lassen sich direkt als Forschungsziel wählen.'
   tip.textContent = intro
-  const unlocks = [...Object.entries(state.units), ...Object.entries(state.buildings), ...Object.entries(state.wonders)]
+
+  if (activeScienceInfoTech && !catalog[activeScienceInfoTech]) {
+    activeScienceInfoTech = null
+  }
+
+  const highlightPathFor = techName => {
+    const previewChain = new Set(planResearchPath(catalog, researched, goal, techName))
+    for (const line of svg.children) {
+      const hit = line.dataset.to === techName ||
+        (previewChain.has(line.dataset.to) && (researched.includes(line.dataset.from) || previewChain.has(line.dataset.from)))
+      line.classList.toggle('highlight', hit)
+    }
+  }
+
   for (const {name, col, row} of nodes) {
-    const [cost, needs] = catalog[name]
-    const action = choices.get(name)
-    const missing = needs.filter(n => !researched.includes(n))
-    const status = researched.includes(name) ? 'Erforscht' : goal === name ? 'In Forschung'
-      : missing.length ? 'Gesperrt' : action ? 'Wählen' : 'Verfügbar'
-    const card = action ? actionButton(tree, action, '') : add(tree, 'div')
-    card.className = 'tech-card'
+    const detail = describeTechDetails(name, {
+      catalog,
+      researched,
+      goal,
+      queue,
+      units: unitCat,
+      buildings: state.buildings || {},
+      wonders: state.wonders || {},
+      unitEffects: state.unitEffects || {},
+      buildingEffects: state.buildingEffects || {},
+      wonderEffects: state.wonderEffects || {},
+      scienceStock: faction.science || 0,
+      sciencePerTurn,
+    })
+    const status = detail.status
+    const isSelectable = canCommand && status !== 'Erforscht' &&
+      !(status === 'In Forschung' && queue.length === 0) &&
+      !(detail.isFinalTarget && finalTarget === name)
+
+    const card = add(tree, 'article', undefined, 'tech-card')
     card.dataset.tech = name
     card.dataset.status = status
+    if (activeScienceInfoTech === name) card.classList.add('is-inspected')
     card.style.gridArea = (row + 2) + ' / ' + (col * 2 + 1)
-    if (!action) card.tabIndex = 0
-    const icon = add(card, 'span', undefined, 'tech-icon')
-    icon.innerHTML = techIcon(name)
-    add(card, 'strong', name)
-    add(card, 'small', cost + ' Wissen')
-    add(card, 'b', status)
-    const benefits = unlocks.filter(([, data]) => data[data.length - 1] === name).map(([item]) => item)
-    if (name === 'Archiv') benefits.unshift('+2 Wissen je Stadt')
-    if (name === 'Gilde') benefits.unshift('+2 Gold je Stadt')
-    if (name === 'Signal') benefits.push('Forschungssieg')
-    const text = [missing.length ? 'Benötigt ' + missing.join(' und ') + '.' : '',
-      benefits.length ? 'Ermöglicht ' + benefits.join(', ') + '.' : ''].filter(Boolean).join(' ')
-    if (benefits.length) add(card, 'span', benefits[0], 'tech-preview')
-    card.setAttribute('aria-description', text)
-    card.title = text
-    card.onmouseenter = card.onfocus = () => {
-      tip.textContent = text || intro
-      for (const line of svg.children) line.classList.toggle('highlight', line.dataset.to === name)
+
+    const mainEl = isSelectable ? add(card, 'button', undefined, 'tech-card-main') : add(card, 'div', undefined, 'tech-card-main')
+    if (isSelectable) {
+      mainEl.type = 'button'
+      mainEl.onclick = () => dispatchResearchSelection(name, catalog, faction)
+    } else {
+      mainEl.tabIndex = 0
+    }
+
+    const artWrap = add(mainEl, 'span', undefined, 'tech-art-wrap')
+    const artImg = add(artWrap, 'img', undefined, 'tech-art')
+    artImg.src = detail.artwork.src
+    artImg.alt = ''
+    artImg.decoding = 'async'
+    artImg.onerror = () => {
+      if (artImg.src !== detail.artwork.fallback) artImg.src = detail.artwork.fallback
+    }
+
+    const metaWrap = add(mainEl, 'span', undefined, 'tech-card-meta')
+    add(metaWrap, 'strong', name)
+    add(metaWrap, 'small', detail.cost + ' Wissen' +
+      (detail.estimatedTurns && (status === 'In Forschung' || status === 'Verfügbar') ? ` · ~${detail.estimatedTurns} R.` : ''))
+    const statusBadgeText = status === 'In Warteschlange' && detail.queuePosition
+      ? (detail.isFinalTarget ? `🎯 Ziel (#${detail.queuePosition})` : `Warteschlange #${detail.queuePosition}`)
+      : status
+    add(metaWrap, 'b', statusBadgeText, 'tech-status-label')
+    const firstEffect = detail.effects[0]?.label || ''
+    if (firstEffect) add(metaWrap, 'span', firstEffect, 'tech-preview')
+
+    const hoverSummary = [
+      `${name} (${detail.cost} Wissen · ${status})`,
+      detail.prerequisites.length
+        ? 'Voraussetzungen: ' + detail.prerequisites.map(p => p.name + (p.met ? ' ✓' : '')).join(', ')
+        : 'Keine Vorbedingungen',
+      detail.effects.length
+        ? 'Effekte: ' + detail.effects.slice(0, 3).map(e => e.label).join(', ')
+        : '',
+      status === 'Gesperrt' && detail.path.length > 1
+        ? 'Klick setzt Forschungsziel (' + detail.path.join(' → ') + ')'
+        : '',
+    ].filter(Boolean).join(' · ')
+    mainEl.title = hoverSummary
+    mainEl.setAttribute('aria-label', hoverSummary)
+    mainEl.onmouseenter = mainEl.onfocus = () => {
+      tip.textContent = hoverSummary
+      highlightPathFor(name)
+    }
+
+    const infoBtn = add(card, 'button', 'i', 'tech-info-btn')
+    infoBtn.type = 'button'
+    infoBtn.title = 'Details & konkrete Effekte zu ' + name
+    infoBtn.setAttribute('aria-label', 'Details zu ' + name)
+    infoBtn.setAttribute('aria-controls', 'science-detail-panel')
+    infoBtn.setAttribute('aria-expanded', String(activeScienceInfoTech === name))
+    infoBtn.onclick = event => {
+      event.stopPropagation()
+      activeScienceInfoTech = activeScienceInfoTech === name ? null : name
+      renderScienceMenu()
+      $('science-detail-panel')?.focus?.({preventScroll: true})
+    }
+  }
+
+  // Enlarged Technology Info Panel / Popover
+  if (activeScienceInfoTech && catalog[activeScienceInfoTech]) {
+    const info = describeTechDetails(activeScienceInfoTech, {
+      catalog,
+      researched,
+      goal,
+      queue,
+      units: unitCat,
+      buildings: state.buildings || {},
+      wonders: state.wonders || {},
+      unitEffects: state.unitEffects || {},
+      buildingEffects: state.buildingEffects || {},
+      wonderEffects: state.wonderEffects || {},
+      scienceStock: faction.science || 0,
+      sciencePerTurn,
+    })
+    const panel = add(body, 'section', undefined, 'science-detail-panel')
+    panel.id = 'science-detail-panel'
+    panel.tabIndex = -1
+    panel.setAttribute('role', 'region')
+    panel.setAttribute('aria-label', 'Technologie-Details: ' + info.name)
+
+    const artLarge = add(panel, 'img', undefined, 'science-detail-art')
+    artLarge.src = info.artwork.src
+    artLarge.alt = 'Illustration · ' + info.name
+    artLarge.width = 116
+    artLarge.height = 116
+    artLarge.onerror = () => {
+      if (artLarge.src !== info.artwork.fallback) artLarge.src = info.artwork.fallback
+    }
+
+    const content = add(panel, 'div', undefined, 'science-detail-content')
+    const headRow = add(content, 'div', undefined, 'science-detail-head')
+    const titleGroup = add(headRow, 'div', undefined, 'science-detail-title')
+    add(titleGroup, 'h3', info.name)
+    add(titleGroup, 'span', info.status + ' · ' + info.cost + ' Wissen' +
+      (info.estimatedTurns && info.status !== 'Erforscht' ? ` (~${info.estimatedTurns} R. bei +${sciencePerTurn} Wissen/R)` : ''),
+      'science-detail-badge')
+    const closeInfo = add(headRow, 'button', '×', 'science-detail-close')
+    closeInfo.type = 'button'
+    closeInfo.setAttribute('aria-label', 'Technologie-Details schließen')
+    closeInfo.onclick = () => {
+      activeScienceInfoTech = null
+      renderScienceMenu()
+    }
+
+    add(content, 'p', info.artwork.flavor, 'science-detail-flavor')
+
+    const relations = add(content, 'div', undefined, 'science-detail-relations')
+    const preBox = add(relations, 'div')
+    add(preBox, 'strong', 'Voraussetzungen: ')
+    if (!info.prerequisites.length) {
+      add(preBox, 'span', 'Keine (sofort ab Runde 1 verfügbar)', 'muted')
+    } else {
+      for (const pre of info.prerequisites) {
+        const chip = add(preBox, 'button', (pre.met ? '✓ ' : '○ ') + pre.name,
+          'science-rel-chip' + (pre.met ? ' is-met' : ' is-missing'))
+        chip.type = 'button'
+        chip.onclick = () => {
+          activeScienceInfoTech = pre.name
+          renderScienceMenu()
+        }
+      }
+    }
+
+    const nextBox = add(relations, 'div')
+    add(nextBox, 'strong', 'Folge-Technologien: ')
+    if (!info.followUps.length) {
+      add(nextBox, 'span', info.name === 'Signal' ? 'Gipfeltechnologie (Forschungssieg)' : 'Keine weiteren Folgestufen', 'muted')
+    } else {
+      for (const nxt of info.followUps) {
+        const chip = add(nextBox, 'button', '→ ' + nxt, 'science-rel-chip')
+        chip.type = 'button'
+        chip.onclick = () => {
+          activeScienceInfoTech = nxt
+          renderScienceMenu()
+        }
+      }
+    }
+
+    if (info.effects.length) {
+      const list = add(content, 'ul', undefined, 'science-detail-effects')
+      for (const eff of info.effects) {
+        const li = add(list, 'li')
+        add(li, 'span', eff.category, 'science-effect-cat')
+        add(li, 'strong', eff.label)
+        li.append(' — ' + eff.detail)
+      }
+    } else {
+      add(content, 'p', 'Grundlagenstufe für nachfolgende Entdeckungen.', 'muted')
+    }
+
+    if (info.status !== 'Erforscht') {
+      const footer = add(content, 'div', undefined, 'science-detail-actions')
+      if (info.path.length > 1) {
+        add(footer, 'span',
+          `Pfad: ${info.path.join(' → ')} (${info.pathTotalCost} Wissen gesamt` +
+          (info.pathEstimatedTurns ? ` · ~${info.pathEstimatedTurns} R.` : '') + ')',
+          'science-path-summary')
+      }
+      if (canCommand) {
+        if (info.status === 'In Warteschlange') {
+          const rmBtn = add(footer, 'button', 'Aus Warteschlange entfernen')
+          rmBtn.type = 'button'
+          rmBtn.onclick = () => preview([...plan, removeQueuedTechAction(chain, info.name, catalog)])
+        }
+        if (!(info.status === 'In Forschung' && queue.length === 0) && !(info.isFinalTarget && finalTarget === info.name)) {
+          const pickLabel = info.path.length > 1
+            ? `🎯 Als Forschungsziel planen (${info.path.join(' → ')})`
+            : info.status === 'In Forschung'
+              ? 'Nur diese Technologie erforschen (Folge-Queue leeren)'
+              : 'Jetzt erforschen'
+          const pickBtn = add(footer, 'button', pickLabel, 'science-pick-btn')
+          pickBtn.type = 'button'
+          pickBtn.onclick = () => dispatchResearchSelection(info.name, catalog, faction)
+        }
+      }
     }
   }
 }

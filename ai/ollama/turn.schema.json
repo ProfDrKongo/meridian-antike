@@ -457,6 +457,32 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "type": {"type": "string", "enum": ["RESEARCH_TARGET"]},
+              "tech": {
+                "type": ["string", "null"],
+                "enum": [
+                  null,
+                  "Bogen",
+                  "Maurer",
+                  "Archiv",
+                  "Gilde",
+                  "Optik",
+                  "Signal",
+                  "Wagenbau",
+                  "Reichsstra\u00dfe",
+                  "Mechanik",
+                  "Schriftrollen",
+                  "Reiterei",
+                  "Belagerung"
+                ]
+              }
+            },
+            "required": ["type", "tech"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
               "type": {
                 "type": "string",
                 "enum": [

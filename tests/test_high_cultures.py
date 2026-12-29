@@ -263,3 +263,65 @@ class Cities(unittest.TestCase):
                 self.assertEqual(app.load(game["game"])[0], 0)
                 self.assertEqual(client.post(url,json=actions).status_code,200)
                 self.assertEqual(verify(game["game"]),1)
+
+    def test_research_target_topological_queue_auto_advance_and_audit(self):
+        from fastapi.testclient import TestClient
+        from engine.game import plan_research_path
+        self.assertEqual(plan_research_path("A", [], None, "Optik"), ["Archiv", "Bogen", "Optik"])
+        self.assertEqual(plan_research_path("A", ["Bogen"], None, "Optik"), ["Archiv", "Optik"])
+        self.assertEqual(plan_research_path("A", [], "Bogen", "Optik"), ["Bogen", "Archiv", "Optik"])
+
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d) / "research_queue.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                game = client.post("/new?player=A&seed=19").json()
+                gid = game["game"]
+                res = client.post(
+                    f"/step?game={gid}&n=0",
+                    json=[{"type": "RESEARCH_TARGET", "tech": "Optik"}],
+                )
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(verify(gid), 1)
+
+            # Direct engine verification of automatic advancement Archiv -> Bogen -> Optik
+            _, _, world, _ = app.load(gid)
+            civ = world["civs"]["A"]
+            self.assertEqual(civ["goal"], "Archiv")
+            self.assertEqual(civ["research_queue"], ["Bogen", "Optik"])
+            self.assertEqual(civ["research_target"], "Optik")
+
+            # Complete Archiv -> Bogen starts automatically
+            civ["science"] = 16
+            finish(world, "A")
+            self.assertIn("Archiv", civ["tech"])
+            self.assertEqual(civ["goal"], "Bogen")
+            self.assertEqual(civ["research_queue"], ["Optik"])
+
+            # Complete Bogen -> Optik starts automatically
+            world["active"] = "A"
+            civ["science"] = 12
+            finish(world, "A")
+            self.assertIn("Bogen", civ["tech"])
+            self.assertEqual(civ["goal"], "Optik")
+            self.assertNotIn("research_queue", civ)
+
+            # Complete Optik -> target & queue cleanly cleared
+            world["active"] = "A"
+            civ["science"] = 26
+            finish(world, "A")
+            self.assertIn("Optik", civ["tech"])
+            self.assertIsNone(civ["goal"])
+            self.assertNotIn("research_target", civ)
+
+            # Switching & clearing queue via ActionValidator
+            world["active"] = "A"
+            switched = ActionValidator.run(
+                world, "A", [{"type": "RESEARCH_TARGET", "tech": "Belagerung"}], complete=False
+            )
+            self.assertEqual(switched["civs"]["A"]["goal"], "Maurer")
+            self.assertEqual(switched["civs"]["A"]["research_queue"], ["Belagerung"])
+            cleared = ActionValidator.run(
+                switched, "A", [{"type": "RESEARCH_TARGET", "tech": None}], complete=False
+            )
+            self.assertEqual(cleared["civs"]["A"]["goal"], "Maurer")
+            self.assertNotIn("research_queue", cleared["civs"]["A"])
+            self.assertNotIn("research_target", cleared["civs"]["A"])

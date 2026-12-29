@@ -783,42 +783,145 @@ dialog::backdrop { background: #090c0ae6 }
 }
 #science-title { letter-spacing: .12em; text-transform: uppercase; outline: none }
 #science-close[hidden] { display: none }
-.science-menu { width: min(1050px, 96vw); background: #192422; border: 2px ridge #ccaa69 }
+.science-menu { width: min(1100px, 96vw); background: #192422; border: 2px ridge #ccaa69 }
+.science-queue-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 8px 12px; margin: 8px 0 10px; padding: 8px 11px;
+  border: 1px solid #b89149; border-radius: 6px;
+  background: linear-gradient(180deg, #272216, #191812);
+}
+.science-queue-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
+.science-queue-title { color: var(--gold); font-family: var(--serif); font-size: .86rem; margin-right: 2px }
+.science-queue-arrow { color: #d6b676; font-weight: 700 }
+.science-queue-chip {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 1px solid #7d6840; border-radius: 999px; background: #26231a; padding: 1px 4px 1px 2px;
+}
+.science-queue-chip.is-current { border-color: #e6b85c; background: #3b2b12 }
+.science-queue-chip.is-target { border-color: #6bc4b8; background: #142d2c }
+.science-queue-chip-info {
+  border: 0; background: transparent; box-shadow: none; padding: 2px 7px;
+  font-size: .78rem; color: #f6ebd1;
+}
+.science-queue-chip-info:hover:not(:disabled) { background: #ffffff14; border: 0 }
+.science-queue-remove {
+  width: 20px; height: 20px; padding: 0; border-radius: 50%;
+  border: 1px solid #9c6a58; background: #381e19; color: #ffd4c7;
+  font-size: .82rem; line-height: 1;
+}
+.science-queue-clear { padding: 4px 9px; font-size: .76rem }
 .tree-scroll { overflow-x: auto; padding: 14px 18px; border: 3px double #916932;
   background: radial-gradient(ellipse at 42% 42%, #fff2cc, #debf83);
   box-shadow: inset 0 0 35px #61391655; color: #442d18 }
-.tech-tree { position: relative; display: grid; min-width: 760px;
-  grid-template-columns: 26% 11% 26% 11% 26%;
-  grid-template-rows: 32px repeat(5, clamp(83px, 11vh, 105px)); align-items: center }
+.tech-tree { position: relative; display: grid; min-width: 810px;
+  grid-template-columns: 27% 9.5% 27% 9.5% 27%;
+  grid-template-rows: 32px repeat(5, clamp(88px, 11.5vh, 108px)); align-items: center }
 .tree-heading { grid-row: 1; text-align: center; font: bold .85rem var(--serif);
   letter-spacing: .13em; text-transform: uppercase; border-bottom: 1px solid #96663488; padding-bottom: 6px }
 .tech-tree > svg { position: absolute; top: 32px; width: 100%; height: calc(100% - 32px); pointer-events: none;
   fill: none; stroke: #8c532a; stroke-width: 2.4; stroke-linejoin: round }
-.tech-tree .known { stroke: #236053 }
-.tech-tree .highlight { stroke: #ad3518; stroke-width: 4 }
-.tech-card { position: relative; display: grid; grid-template-columns: 43px 1fr;
-  gap: 1px 9px; align-items: center; width: 100%; height: 74px; text-align: left;
-  border-radius: 4px; background: #e4d1aa; padding: 6px 9px; border: 1px solid #896336;
-  color: #443224; box-shadow: inset 0 0 0 3px #fff3, 0 2px 3px #432b1733; line-height: 1.1 }
-.tech-card strong { font: bold 1.04rem var(--serif); color: inherit }
-.tech-card small { font: .78rem system-ui }
-.tech-card b { font-size: .68rem; text-transform: uppercase; letter-spacing: .11em }
-.tech-preview { display: none }
+.tech-tree .known { stroke: #236053; stroke-width: 2.8 }
+.tech-tree .queued-path { stroke: #19747e; stroke-width: 3.4; stroke-dasharray: 7 4 }
+.tech-tree .highlight { stroke: #ad3518; stroke-width: 4; stroke-dasharray: none }
+.tech-card {
+  position: relative; width: 100%; height: 82px;
+  border-radius: 6px; background: #ead7b1; border: 1.5px solid #896336;
+  color: #3d2c1e; box-shadow: inset 0 0 0 2px #fff5, 0 3px 6px #432b1738;
+  transition: transform .1s ease, box-shadow .14s ease, border-color .14s ease;
+}
+.tech-card.is-inspected { outline: 2.5px solid #1e6b75; outline-offset: 2px }
+.tech-card-main {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: center;
+  width: 100%; height: 100%; padding: 5px 28px 5px 6px;
+  border: 0; border-radius: 5px; background: transparent; box-shadow: none;
+  color: inherit; text-align: left; line-height: 1.15;
+}
+button.tech-card-main:hover:not(:disabled) { background: #fff4d280; border: 0 }
+.tech-art-wrap {
+  display: block; width: 54px; height: 54px; border-radius: 6px; overflow: hidden;
+  border: 1.5px solid #8e6734; background: #2b2115; box-shadow: 0 2px 5px #0004;
+}
+.tech-art { display: block; width: 100%; height: 100%; object-fit: cover }
+.tech-card-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
+.tech-card strong { font: bold 1rem var(--serif); color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tech-card small { font: .75rem system-ui; color: #5c442d }
+.tech-status-label { font-size: .66rem; text-transform: uppercase; letter-spacing: .08em }
+.tech-preview {
+  display: block; font-size: .7rem; color: #4f3a24;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tech-info-btn {
+  position: absolute; top: 5px; right: 5px; z-index: 2;
+  display: grid; place-items: center; width: 21px; height: 21px; padding: 0;
+  border-radius: 50%; border: 1px solid #7d5b2d;
+  background: linear-gradient(180deg, #fff5da, #d9bc84);
+  color: #3a240e; font: italic 700 .78rem/1 Georgia, serif;
+  box-shadow: 0 1px 3px #0004;
+}
+.tech-info-btn:hover:not(:disabled),
+.tech-info-btn[aria-expanded="true"] {
+  background: linear-gradient(180deg, #246f78, #164950);
+  border-color: #9de8ef; color: #fff8e6;
+}
+.tech-card[data-status="Verfügbar"] { background: #fff7dd; color: #17453b; border: 2px solid #357060 }
+.tech-card[data-status="Erforscht"] { background: #d6e4d3; color: #1b3d33; border-color: #2c6656 }
+.tech-card[data-status="In Forschung"] { background: #ffdf8c; border: 2px solid #9e5220; color: #361c08 }
+.tech-card[data-status="In Warteschlange"] { background: #d8eceb; border: 2px dashed #1f7078; color: #12373b }
+.tech-card[data-status="Gesperrt"] { background: #e1cfb0; color: #4a3828; border-style: solid }
+.science-detail-panel {
+  display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 14px; align-items: start;
+  margin-top: 12px; padding: 13px 15px; border-radius: 8px;
+  border: 1.5px solid #c79f56; background: linear-gradient(180deg, #24221a, #171814);
+  box-shadow: 0 8px 22px #0008;
+}
+.science-detail-art {
+  width: 116px; height: 116px; border-radius: 8px; object-fit: cover;
+  border: 2px solid #cfa75c; background: #261e13; box-shadow: 0 3px 10px #0009;
+}
+.science-detail-content { display: grid; gap: 7px; min-width: 0 }
+.science-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px }
+.science-detail-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px }
+.science-detail-title h3 { margin: 0; font-size: 1.2rem }
+.science-detail-badge {
+  padding: 2px 8px; border-radius: 999px; border: 1px solid #9e7d43;
+  background: #2e281a; color: #f6dfa8; font-size: .76rem;
+}
+.science-detail-close { width: 30px; min-width: 30px; padding: 1px 0; font-size: 1.2rem; line-height: 1.1 }
+.science-detail-flavor { margin: 0; color: #dfd3b9; font-size: .85rem; font-style: italic }
+.science-detail-relations { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .8rem }
+.science-rel-chip {
+  margin: 0 4px 3px 0; padding: 2px 8px; border-radius: 999px; font-size: .75rem;
+  border: 1px solid #786746; background: #252219; color: #efe3c8;
+}
+.science-rel-chip.is-met { border-color: #5b9e70; background: #182b1e; color: #c7f0d2 }
+.science-rel-chip.is-missing { border-color: #b57c4a; background: #2e2015; color: #ffd9b3 }
+.science-detail-effects {
+  margin: 2px 0; padding-left: 0; list-style: none; display: grid; gap: 4px; font-size: .82rem;
+}
+.science-detail-effects li {
+  padding: 4px 8px; border-radius: 5px; background: #121410b8; border: 1px solid #49422f;
+}
+.science-effect-cat {
+  display: inline-block; margin-right: 7px; padding: 1px 6px; border-radius: 4px;
+  background: #302818; border: 1px solid #8a6e3b; color: #f2d28b; font-size: .7rem; font-weight: 600;
+}
+.science-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 2px }
+.science-path-summary { color: #9de4e8; font-size: .8rem; font-weight: 600 }
+.science-pick-btn {
+  border-color: #e8c474; background: linear-gradient(180deg, #c99e49, #946f26);
+  color: #19130a; font-weight: 700;
+}
+.science-pick-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e0b760, #ad8433);
+}
 @media (max-width: 840px) {
   .tech-tree { grid-template-rows: 32px repeat(5, 107px) }
-  .tech-card { height: 99px }
-  .tech-preview { display: block; grid-column: 1 / -1; font-size: .73rem }
+  .tech-card { height: 96px }
+  .science-detail-panel { grid-template-columns: 1fr }
 }
-.tech-icon { grid-row: 1 / 4; display: grid; place-items: center; height: 43px;
-  border: 2px double #a68045; border-radius: 50%; color: #ffdf97; background: #735134 }
-.tech-icon svg { width: 80%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
-button.tech-card { background: #fff6d8; color: #19493e; border: 2px solid #397363; cursor: pointer }
-button.tech-card .tech-icon, .tech-card[data-status="Erforscht"] { background: #225448; color: #fff1bc }
-button.tech-card:hover, .tech-card:focus-visible { outline: 3px solid #b75a1c; outline-offset: 2px; color: #321d0b; background: #ffedac }
-.tech-card[data-status="In Forschung"] { background: #ffdb82; border: 2px solid #995022 }
 .tree-advice { grid-area: 2 / 5 / 5 / 6; text-align: center; font: 1rem/1.35 var(--serif); color: #40270f }
-.tree-advice img { display: block; width: 76px; height: 76px; object-fit: cover; object-position: center 22%; border-radius: 50%; border: 3px double #75481b; margin: 0 auto 8px }
-.tree-advice p { margin: 8px auto; font-size: .92rem; max-height: 122px; overflow: auto }
+.tree-advice img { display: block; width: 76px; height: 76px; object-fit: cover; object-position: center 22%; border: 3px double #75481b; border-radius: 50%; margin: 0 auto 8px }
+.tree-advice p { margin: 8px auto; font-size: .86rem; max-height: 132px; overflow: auto }
 @media (max-width: 640px) {
   .science-shell { padding: 9px }
   #science-title { font-size: 1rem }

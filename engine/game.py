@@ -1065,6 +1065,65 @@ def is_legal_move_stack(w, c, a):
     return to in stack_move_destinations(w, c, a.get("units"))
 
 
+def plan_research_path(c, known_techs, current_goal, target):
+    """Return deterministic topological list of unresearched techs ending at ``target``."""
+    cat = tech_catalog(c)
+    if target not in cat:
+        raise ValueError(f"Unbekannte Technologie: {target}")
+    known = set(known_techs)
+    if target in known:
+        return []
+    visited = set(known)
+    order = []
+
+    def visit(node):
+        if node in visited:
+            return
+        visited.add(node)
+        for dep in cat[node][1]:
+            visit(dep)
+        order.append(node)
+
+    visit(target)
+    if current_goal and current_goal in order and set(cat[current_goal][1]) <= known:
+        order = [current_goal] + [t for t in order if t != current_goal]
+    return order
+
+
+def _advance_research_queue(f, c):
+    cat = tech_catalog(c)
+    queue = [t for t in f.get("research_queue", ()) if t not in f["tech"] and t in cat]
+    if not f["goal"] and queue and set(cat[queue[0]][1]) <= set(f["tech"]):
+        f["goal"] = queue.pop(0)
+    if queue:
+        f["research_queue"] = queue
+    else:
+        f.pop("research_queue", None)
+        if not f["goal"] or f.get("research_target") in f["tech"]:
+            f.pop("research_target", None)
+
+
+def is_legal_research_target(w, c, a):
+    if not isinstance(a, dict) or a.get("type") != "RESEARCH_TARGET":
+        return False
+    if set(a) != {"type", "tech"} or w["winner"] or c != w["active"]:
+        return False
+    f = w["civs"][c]
+    target = a.get("tech")
+    if target is None:
+        return bool(f.get("research_queue") or f.get("research_target"))
+    if not isinstance(target, str):
+        return False
+    cat = tech_catalog(c)
+    if target not in cat or target in f["tech"]:
+        return False
+    chain = plan_research_path(c, f["tech"], f["goal"], target)
+    if not chain:
+        return False
+    current_chain = ([f["goal"]] if f["goal"] else []) + list(f.get("research_queue", ()))
+    return chain != current_chain or f.get("research_target") != target
+
+
 def buildable(w, p):
     existing_entry = improvement_entry(w, p)
     existing = improvement_at(w, p)
@@ -1755,6 +1814,7 @@ def finish(w,c):
         f["science"] -= TECH[k][0]
         f["goal"] = None
         f["tech"].append(k)
+        _advance_research_queue(f, c)
     if "Signal" in f["tech"] or len(w["civs"])==1:
         w["winner"] = c
         return
@@ -1801,6 +1861,23 @@ def apply(w,c,a):
         contracts.apply(w, c, a)
     elif k=="RESEARCH":
         f["goal"] = a["tech"]
+        if f.get("research_queue") or f.get("research_target"):
+            f.pop("research_queue", None)
+            f.pop("research_target", None)
+    elif k == "RESEARCH_TARGET":
+        target = a["tech"]
+        if target is None:
+            f.pop("research_queue", None)
+            f.pop("research_target", None)
+        else:
+            chain = plan_research_path(c, f["tech"], f["goal"], target)
+            f["goal"] = chain[0]
+            if len(chain) > 1:
+                f["research_queue"] = chain[1:]
+                f["research_target"] = target
+            else:
+                f.pop("research_queue", None)
+                f.pop("research_target", None)
     elif k == "ECONOMY_POLICY":
         f["economy_policy"] = a["policy"]
         f["economy_policy_changed_round"] = w["round"]
@@ -1999,7 +2076,8 @@ class ActionValidator:
         for n,a in enumerate(actions,1):
             if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta") if key in a):
                 raise ValueError("Ganzzahl erwartet")
-            if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)) or (a==END and n!=len(actions)):
+            if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)
+                    and not is_legal_research_target(w, c, a)) or (a==END and n!=len(actions)):
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])
             if a["type"] in DIPLOMACY_ACTION_TYPES:
                 if a["other"] in talked:
