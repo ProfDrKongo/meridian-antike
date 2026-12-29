@@ -46,7 +46,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(StateSerializer.snapshot(w, "C")["contracts"], [])
         self.assertEqual(len(StateSerializer.snapshot(w, "A")["contracts"]), 1)
         w["active"] = "B"
-        self.assertEqual(contracts.options(w, "B"), [])
+        self.assertEqual(contracts.options(w, "B"), [dict(type="CANCEL_DEAL", other="A")])
         w["improvements"][self.sites["B"]]["pillaged"] = True
         contracts.cleanup(w)
         self.assertEqual(w["contracts"], [])

@@ -1,3 +1,4 @@
+from copy import deepcopy
 """Economy plans must originate in model replies and pass the live validator."""
 import json
 import unittest
@@ -90,6 +91,10 @@ class EconomyAI(unittest.IsolatedAsyncioTestCase):
         target = "DEAL:A:Weizen:Gold"
         report = ai.strategy_report(w, "B")["economy"]
         self.assertEqual(report["accept"], [target])
+        self.assertEqual(report["manage"], ["DEAL:A:REJECT_DEAL"])
+        rejected, rejection = await decide(deepcopy(w), "DIPLOMACY", report["manage"][0])
+        self.assertEqual(rejected["contracts"], [])
+        self.assertEqual(rejection["actions"], [dict(type="REJECT_DEAL", other="A"), END])
         w, event = await decide(w, "DIPLOMACY", target)
         self.assertEqual(event["actions"], [dict(offer, other="A"), END])
         self.assertTrue(w["contracts"][0]["active"])

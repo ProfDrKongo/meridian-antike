@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer, disease_chronicle
-from engine import culture, disease, resources
+from engine import contracts, culture, disease, resources
 from engine.game import (
     new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
@@ -165,6 +165,8 @@ def view(game,n,mode,w,event):
         v["economyAdvisor"] = economy_advisor(w, viewer)
         if human:
             v["council"] = council_data(w, viewer, v)
+            if "supply" in v:
+                v["tradeBalance"] = contracts.trade_balance(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
@@ -194,7 +196,8 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
                 disease=disease, map_size=map_size, human_player=player if mode=="human" else None)
     w["player"]=player
-    register_diplomacy_contacts(w, player)
+    for side in sorted(w["civs"]):
+        register_diplomacy_contacts(w, side)
     save(game,0,mode,w,{})
     return view(game,0,mode,w,{})
 
@@ -241,7 +244,9 @@ async def diplomacy_chat_endpoint(request:Request):
     triggered = result.get("triggered_action")
     applied_action = None
     state_view = None
-    if not world.get("winner") and (delta != 0 or triggered in ("DECLARE_WAR", "MAKE_PEACE", "OFFER_TRADE")):
+    first_contact = not world["diplomacy"][diplomacy_pair_key(player, other)]["met"]
+    if not world.get("winner") and (first_contact or delta != 0 or triggered in (
+            "DECLARE_WAR", "MAKE_PEACE", "OFFER_TRADE", "DEMAND_TRIBUTE")):
         async with lock:
             idx, mode, latest, _ = load(game)
             if not latest.get("winner") and player in latest.get("civs", {}) and other in latest.get("civs", {}):

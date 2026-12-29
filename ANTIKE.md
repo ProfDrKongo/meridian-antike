@@ -81,6 +81,10 @@ Ein erschlossenes Vorkommen liefert einen dauerhaften Zugang. Mehrfachvorkommen 
 
 ### Handelsverträge
 
+F2 zeigt für das eigene Reich den Bestand nach Tausch, die laufende Ein- und Ausfuhr sowie die noch frei handelbare Eigenproduktion. Die Werte stammen aus `v.supply` und `v.tradeBalance`. Die Kartengröße bestimmt die Vorkommen. Ein Gut wird erst durch einen passenden Betrieb im eigenen Gebiet nutzbar.
+
+Im Handelsberater öffnet ein Klick auf ein Reich die Verhandlung. `DEAL` bietet Ware an oder nimmt das genaue Gegenangebot an (+2 Beziehung). Der Empfänger kann auch ohne ausreichende Gegenleistung ablehnen (`REJECT_DEAL`, −1). Der Absender kann ein Angebot zurückziehen (`WITHDRAW_DEAL`, ±0). Laufende Tauschverträge sind beidseitig kündbar (`CANCEL_DEAL`, −3). Nach einer Einmalzahlung darf nur der Käufer ohne Erstattung kündigen. Rohstoffbefehle lassen sich in der Zugvorschau prüfen. Sie werden bei Zugende verbindlich.
+
 Pro Reichspaar ist ein Angebot oder Vertrag möglich. Angebote reservieren eine heimische Quelle für zwei Runden. Nach Annahme wird ein Zugang für fünf Runden getauscht oder für einmalig 3 Gold übertragen. Gold als angebotene Ware bezeichnet das natürliche Vorkommen, Gold als Gegenleistung die Zahlung. Importe dürfen nicht erneut exportiert werden. Bei Krieg, Gebietsverlust ohne Ersatzquelle oder Ablauf endet die Lieferung. Ältere aktive Verträge haben bei Knappheit Vorrang.
 
 ## Seuchen und Gesundheitsmaßnahmen (v0.8)
@@ -211,7 +215,11 @@ Der frühere Sieg Chinas in diesem Szenario ergibt sich aus der Akademie und dem
 
 ## Diplomatie
 
-Pro Nachbar ist je Zug ein Kontakt möglich. `WAR` wirkt sofort und löscht offene Angebote des Paars; gegenseitiges `PEACE` beendet den Krieg. Gegenseitiges `TRADE` im Frieden gibt beiden drei Gold. Angebote bleiben bis Annahme oder Zustandswechsel bestehen. In der UI zeigt das Diplomatie-Panel Kontakte, Krieg, Frieden und Handelsangebote; im Nebel bleiben bereits bekannte Kontakte sichtbar, ohne gegnerische Kartendetails preiszugeben.
+F4 trennt bekannte Reiche von Herrschern, denen man erstmals einen Gruß senden kann. Sicht auf eine Einheit, eine Stadt oder ein kontrolliertes Feld sowie direkte Nachbarschaft begründen gegenseitigen Kontakt. Die erste Runde der Begegnung bleibt auch im Nebel gespeichert. Eine direkte Gesandtschaft oder eine beantwortete Nachricht stellt ebenfalls Kontakt her, auch bei neutraler Antwort.
+
+Die Beziehung reicht von −100 bis +100. Grüße geben +3, ein Geschenk für drei Gold +8, offene Grenzen +4 und eine Kriegserklärung −20. F4 zeigt Beziehungswert, Erstkontakt, Grenzabkommen, Handelspausen, Sperren und offene Verhandlungen. Ein angenommener Frieden führt bis einschließlich der nächsten Runde zum Waffenstillstand. Eine offene Tributforderung kostet drei Gold. Ist die Zahlung eine Friedensbedingung, schließt sie zugleich Frieden. Eine Antwort verbraucht nur das passende Angebot.
+
+Im Zugplan ist pro Nachbar eine diplomatische Aktion möglich. Direkte Hofgespräche werden sofort als eigene Spielstände gespeichert. `WAR` wirkt sofort und löscht offene Angebote des Paars; gegenseitiges `PEACE` beendet den Krieg. Gegenseitiges `TRADE` im Frieden gibt beiden drei Gold. Angebote bleiben bis Annahme oder Zustandswechsel bestehen. In der UI zeigt das Diplomatie-Panel Kontakte, Krieg, Frieden und Handelsangebote; im Nebel bleiben bereits bekannte Kontakte sichtbar, ohne gegnerische Kartendetails preiszugeben.
 
 ## Globale Basismechaniken
 

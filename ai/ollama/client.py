@@ -10,6 +10,7 @@ from ai.state import StateSerializer, city_disease, shortages
 from engine.game import (
     ActionValidator, build_cost, contacts, diplomacy_pair_key, owned, legal, sight, income, economy_summary,
 )
+from engine.contracts import ACTIONS as CONTRACT_ACTIONS
 from engine.strategy import MODES, apply_plan, expand, needs_strategy, worker_sites, worker_order, deal_target, civic_options
 from rules.catalog import END, YIELDS
 from rules.antike import BUILDINGS, SPECIAL, catalog, tech_catalog
@@ -497,7 +498,7 @@ def economy_report(w, c):
     if contracts:
         report["contracts"] = [[d["seller"], d["buyer"], d["give"], d["take"],
                                 d["until"], d["active"]] for d in contracts]
-    builds, sell, accept = {}, {}, []
+    builds, sell, accept, manage = {}, {}, [], []
     incoming = {(d["seller"], d["give"], d["take"]) for d in contracts
                 if not d["active"] and d["buyer"] == c}
     for action in legal(w, c):
@@ -509,6 +510,10 @@ def economy_report(w, c):
                 accept.append(deal_target(action))
             else:
                 sell.setdefault((other, give), []).append(take)
+        elif action["type"] in CONTRACT_ACTIONS:
+            manage.append(deal_target(action))
+    if manage:
+        report["manage"] = manage
     if builds:
         report["build"] = builds
     if accept:
@@ -984,7 +989,7 @@ async def _plan(w, c, client, timeout, model):
     if w.get("economy_version") == 6:
         system += (" Prüfe shortages (food: langsame Städte, gold: Defizit), supply und resources. "
                    "Wähle Nahrung, Ausbau, strategische Rohstoffe, Handel oder Infrastruktur. "
-                   "DIPLOMACY: target exakt aus accept oder DEAL:Reich:Ware:Gegenleistung "
+                   "DIPLOMACY: target exakt aus accept, manage (ablehnen, zurückziehen, kündigen) oder DEAL:Reich:Ware:Gegenleistung "
                    "aus sell, goods, payments. Kein Selbsttausch. Gold als Gegenleistung=3 Gold einmalig. "
                    "contracts=[Verkäufer,Käufer,Ware,Gegenleistung,bis,aktiv].")
     state, choices = None, []
@@ -1033,8 +1038,8 @@ async def _plan(w, c, client, timeout, model):
                         raise ValueError("Stadtauftrag nur EXPAND mit CITY:Nummer aus der Liste.")
                 elif target.startswith("DEAL:"):
                     if answer["mode"] != "DIPLOMACY" or not any(
-                            a["type"] == "DEAL" and deal_target(a) == target for a in legal(w, c)):
-                        raise ValueError("Ungültiger Vertrag. Nur DIPLOMACY mit accept oder sell.")
+                            a["type"] in CONTRACT_ACTIONS and deal_target(a) == target for a in legal(w, c)):
+                        raise ValueError("Ungültiger Vertrag. Nur DIPLOMACY mit accept, manage oder sell.")
                 elif answer["mode"] != "EXPAND" or worker_order(w, c, target) is None:
                     raise ValueError("Ungültiges Bauziel. Nur EXPAND mit ART:Feld aus sites.")
             if not answer["reason"].strip():

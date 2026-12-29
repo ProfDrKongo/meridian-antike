@@ -18,7 +18,7 @@ BASE_HEAL = 1
 UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0}
 OVERSEAS_FREE_RADIUS = 2
 DIPLOMACY_ACTION_TYPES = frozenset({
-    "DEAL", "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
+    *contracts.ACTIONS, "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
     "MAKE_PEACE", "DECLARE_WAR", "FLATTER", "INSULT",
 })
 ECONOMY_POLICIES = {
@@ -408,6 +408,7 @@ def sight(w,c):
     return seen
 
 def contacts(w,c):
+    """Visible or adjacent territory, towns and units establish permanent mutual contact."""
     seen = sight(w,c)
     land = borders(w)
     own_adjacent = set()
@@ -501,6 +502,11 @@ def register_diplomacy_contacts(w, civ):
         if record["met"]:
             continue
         record.update(met=True, met_round=w.get("round", 1))
+        for left, right in ((civ, other), (other, civ)):
+            known = w["civs"][left]["known"]
+            if right not in known:
+                known.append(right)
+                known.sort()
         if player in (civ, other):
             _queue_diplomacy_event(
                 w, player, "FIRST_CONTACT", other if civ == player else civ
@@ -518,9 +524,9 @@ def diplomacy_view(w, civ):
     records = {}
     for key, record in w.get("diplomacy", {}).items():
         sides = key.split("|", 1)
-        if civ in sides and any(side in contacts_now or record["met"] for side in sides if side != civ):
+        if civ in sides and any(side in contacts_now for side in sides):
             copy = deepcopy(record)
-            if any(side in contacts_now for side in sides if side != civ) and not copy["met"]:
+            if not copy["met"]:
                 copy["met"] = True
                 copy["met_round"] = copy["met_round"] or w.get("round", 1)
             records[key] = copy
@@ -550,7 +556,7 @@ def _apply_diplomacy_offer(w, c, other, mode):
             w["wars"].append(link)
         contracts.cleanup(w)
         w["offers"] = [offer for offer in w["offers"] if pair(*offer[:2]) != link]
-        _update_diplomacy(w, c, other, -20, "Krieg erklärt.", open_borders=False)
+        _update_diplomacy(w, c, other, -20, "Krieg erklärt.", open_borders=False).pop("tribute_due", None)
         if other == w.get("player") and c != other:
             _queue_diplomacy_event(w, other, "INBOUND_REQUEST", c, request="DECLARE_WAR")
         return
@@ -564,6 +570,7 @@ def _apply_diplomacy_offer(w, c, other, mode):
     if incoming in w["offers"]:
         w["offers"].remove(incoming)
         if mode == "PEACE":
+            _diplomacy_record(w, c, other).pop("tribute_due", None)
             w["wars"].remove(link)
             w.setdefault("war_peace", {})[link] = w["round"]
             _update_diplomacy(
@@ -614,6 +621,8 @@ def apply_diplomacy_chat_outcome(world, player, other, relation_delta=0,
     if triggered_action == "DECLARE_WAR" and link not in w["wars"]:
         _apply_diplomacy_offer(w, other, player, "WAR")
         applied_action = "DECLARE_WAR"
+    elif triggered_action == "DEMAND_TRIBUTE":
+        record["tribute_due"] = 3
     elif triggered_action == "MAKE_PEACE" and link in w["wars"]:
         if [other, player, "PEACE"] not in w["offers"]:
             w["offers"].append([other, player, "PEACE"])
@@ -633,36 +642,45 @@ def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
     link = pair(player, other)
     record = _diplomacy_record(w, player, other)
 
+    if action_kind == "DEMAND_TRIBUTE":
+        amount = record.pop("tribute_due", 0)
+        if not amount:
+            raise ValueError("Keine offene Tributforderung.")
+    else:
+        mode = "TRADE" if action_kind == "OFFER_TRADE" else "PEACE"
+        incoming = [other, player, mode]
+        if incoming not in w["offers"]:
+            raise ValueError("Kein passendes offenes Angebot.")
+        if not accept:
+            w["offers"].remove(incoming)
+
     if accept:
         if action_kind == "DEMAND_TRIBUTE":
-            gold = w["civs"][player]["gold"]
-            if gold < 1:
+            if w["civs"][player]["gold"] < amount:
                 raise ValueError("Nicht genug Gold für den geforderten Tribut.")
-            amount = min(3, gold)
             w["civs"][player]["gold"] -= amount
             w["civs"][other]["gold"] += amount
             _recover_if_solvent(w, other)
+            if link in w["wars"]:
+                if [other, player, "PEACE"] not in w["offers"]:
+                    w["offers"].append([other, player, "PEACE"])
+                _apply_diplomacy_offer(w, player, other, "PEACE")
+                return w, "ACCEPTED", f"{amount} Gold Reparation gezahlt. Der Waffenstillstand gilt."
             _update_diplomacy(w, player, other, 6, f"Tribut von {amount} Gold geleistet.")
             return w, "ACCEPTED", f"Euer Tribut von {amount} Gold wurde angenommen. Unsere Geduld ist vorerst gewahrt."
         if action_kind == "OFFER_TRADE":
             if link in w["wars"]:
                 raise ValueError("Im Krieg kann kein Handelsabkommen geschlossen werden.")
-            if [other, player, "TRADE"] not in w["offers"]:
-                w["offers"].append([other, player, "TRADE"])
+            if w["round"] < max(record["trade_until"], w.get("trades", {}).get(link, 0)):
+                raise ValueError("Die Handelspause läuft noch.")
             _apply_diplomacy_offer(w, player, other, "TRADE")
             return w, "ACCEPTED", "Das Handelsabkommen ist besiegelt. Beide Reiche erhalten sofort +3 Gold."
         if action_kind == "MAKE_PEACE":
             if link not in w["wars"]:
                 raise ValueError("Es besteht derzeit kein Krieg mit diesem Reich.")
-            if [other, player, "PEACE"] not in w["offers"]:
-                w["offers"].append([other, player, "PEACE"])
             _apply_diplomacy_offer(w, player, other, "PEACE")
             return w, "ACCEPTED", "Die Waffen ruhen. Unser Friedensvertrag ist in Kraft."
 
-    # Declined
-    for mode in ("TRADE", "PEACE"):
-        if [other, player, mode] in w["offers"]:
-            w["offers"].remove([other, player, mode])
     penalty = -8 if action_kind == "DEMAND_TRIBUTE" else -5
     record = _update_diplomacy(w, player, other, penalty, "Forderung oder Angebot im Gespräch abgelehnt.")
     if link not in w["wars"] and record["relation"] <= -25:
@@ -845,7 +863,9 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         if at_war:
             raise ValueError("Ihr befindet Euch bereits im Krieg mit diesem Reich.")
         last_peace = w.get("war_peace", {}).get(link)
-        if last_peace is not None and w["round"] < last_peace + _rule_value(w, "war_cooldown"):
+        if (_diplomacy_status(w, player, other, record) == "TRUCE" or
+                w["round"] < record["cooldown_until"] or
+                (last_peace is not None and w["round"] < last_peace + _rule_value(w, "war_cooldown"))):
             raise ValueError("Der Waffenstillstand bindet Euch noch in dieser Runde.")
         _apply_diplomacy_offer(w, player, other, "WAR")
         triggered = "DECLARE_WAR"
@@ -856,6 +876,8 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         _apply_diplomacy_offer(w, player, other, "REJECT")
         reply = f"{title} nimmt Eure Ablehnung kühl zur Kenntnis, {player_name}."
 
+    if triggered == "DEMAND_TRIBUTE":
+        record["tribute_due"] = 3
     delta = record["relation"] - before_rel
     return w, dict(
         reply=reply,
@@ -1292,17 +1314,18 @@ def legal(w,c):
         if f["gold"] >= 3:
             opts.append(dict(type="GIFT", other=b))
         if link not in w["wars"]:
-            if not record.get("open_borders"):
+            if not record.get("open_borders") and record.get("relation", 0) >= -5:
                 opts.append(dict(type="OPEN_BORDERS", other=b))
             trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
-            if w["round"] >= trade_until and not ({"TRADE", "TRADE_PACT"} & (outgoing | incoming)):
+            if (w["round"] >= trade_until and record.get("relation", 0) >= -10
+                    and not ({"TRADE", "TRADE_PACT"} & (outgoing | incoming))):
                 opts.append(dict(type="TRADE_PACT", other=b))
         elif "PEACE" not in outgoing:
             opts.append(dict(type="MAKE_PEACE", other=b))
         last_peace = w.get("war_peace", {}).get(link)
         war_ready = (
             last_peace is None or w["round"] >= last_peace + _rule_value(w, "war_cooldown")
-        ) and w["round"] >= record.get("cooldown_until", 0)
+        ) and w["round"] >= record.get("cooldown_until", 0) and w["round"] > record.get("truce_until", 0)
         if link not in w["wars"] and war_ready:
             opts.append(dict(type="DECLARE_WAR", other=b))
 
@@ -1885,7 +1908,7 @@ def apply(w,c,a):
         finish(w,c)
     elif k in civic.ACTIONS:
         civic.apply(w, c, a)
-    elif k=="DEAL":
+    elif k in contracts.ACTIONS:
         contracts.apply(w, c, a)
     elif k=="RESEARCH":
         f["goal"] = a["tech"]
@@ -1942,7 +1965,7 @@ def apply(w,c,a):
         _apply_diplomacy_offer(w, c, a["other"], a["mode"])
     elif k=="GREET":
         _update_diplomacy(
-            w, c, a["other"], 1, "Die Herrscher tauschten Grüße aus.",
+            w, c, a["other"], 3, "Die Herrscher tauschten Grüße aus.",
             cooldown_until=w["round"] + 1,
         )
     elif k=="FLATTER":
@@ -1960,10 +1983,10 @@ def apply(w,c,a):
         f["gold"] -= 3
         w["civs"][a["other"]]["gold"] += 3
         _recover_if_solvent(w, a["other"])
-        _update_diplomacy(w, c, a["other"], 5, "Ein Geschenk von 3 Gold wurde übergeben.")
+        _update_diplomacy(w, c, a["other"], 8, "Ein Geschenk von 3 Gold wurde übergeben.")
     elif k=="OPEN_BORDERS":
         _update_diplomacy(
-            w, c, a["other"], 2, "Die Grenzen wurden geöffnet.", open_borders=True
+            w, c, a["other"], 4, "Die Grenzen wurden geöffnet.", open_borders=True
         )
     elif k=="TRADE_PACT":
         _apply_diplomacy_offer(w, c, a["other"], "TRADE")

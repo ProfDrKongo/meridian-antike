@@ -138,6 +138,7 @@ class DiplomacyChatTests(unittest.TestCase):
             world = contacted_world()
             world["civs"]["A"]["gold"] = 10
             world["civs"]["B"]["gold"] = 5
+            world["diplomacy"]["A|B"]["tribute_due"] = 3
             app.save("chat-tribute-ok", 0, "human", world, {})
             with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
                 res = client.post("/api/diplomacy/respond", json={
@@ -156,6 +157,7 @@ class DiplomacyChatTests(unittest.TestCase):
             # Case 2: Decline tribute with hostile ruler lowers relation and triggers war
             hostile = contacted_world()
             hostile["diplomacy"][diplomacy_pair_key("A", "B")]["relation"] = -20
+            hostile["diplomacy"]["A|B"]["tribute_due"] = 3
             app.save("chat-tribute-no", 0, "human", hostile, {})
             with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
                 res = client.post("/api/diplomacy/respond", json={
@@ -238,12 +240,13 @@ class DiplomacyChatTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         source = (root / "ui" / "game.js").read_text(encoding="utf-8")
         html = (root / "ui" / "index.html").read_text(encoding="utf-8")
-        handler = source.split("document.addEventListener('keydown', event => {", 1)[1]
-        handler = handler.split("}, true)", 1)[0]
+        handlers = source.split("document.addEventListener('keydown', event => {")[1:]
+        handler, = [part.split("}, true)", 1)[0] for part in handlers
+                    if "handlePrimaryTurnAction()" in part.split("}, true)", 1)[0]]
         self.assertIn("event.key !== 'Enter'", handler)
         self.assertIn("target.closest(", handler)
         self.assertRegex(handler, r"input,\s*textarea,\s*select")
-        trigger = "handlePrimaryTurnAction()" if "handlePrimaryTurnAction()" in handler else "step()"
+        trigger = "handlePrimaryTurnAction()"
         self.assertLess(handler.index("target.closest("), handler.index(trigger))
         self.assertIn('id="diplomacy-chat-input"', html)
         self.assertIn("$('diplomacy-chat-form').addEventListener('submit'", source)

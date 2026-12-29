@@ -2,6 +2,7 @@
 from collections import deque
 from copy import deepcopy
 
+from engine import contracts
 from engine.game import (
     ActionValidator, apply, borders, contacts, distance_on, legal, nearby_on, neighbors,
     owned, pair, sight, passable,
@@ -217,6 +218,8 @@ def _construction(w, c, order, options):
 
 
 def deal_target(action):
+    if action["type"] != "DEAL":
+        return f"DEAL:{action['other']}:{action['type']}"
     return f"DEAL:{action['other']}:{action['give']}:{action['take']}"
 
 
@@ -255,7 +258,7 @@ def expand(w, c, plan):
     options = legal(scratch, c)
     if mode == "DIPLOMACY" and target and target.startswith("DEAL:"):
         # A specific contract never authorizes other diplomatic actions.
-        matching = [a for a in options if a["type"] == "DEAL" and deal_target(a) == target]
+        matching = [a for a in options if a["type"] in contracts.ACTIONS and deal_target(a) == target]
         return matching[:1] + [END.copy()]
     order = worker_order(w,c,target) if mode == "EXPAND" else None
     if order:

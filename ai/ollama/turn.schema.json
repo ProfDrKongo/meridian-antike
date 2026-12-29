@@ -331,6 +331,9 @@
                 "type": "string",
                 "enum": [
                   "GREET",
+                  "CANCEL_DEAL",
+                  "WITHDRAW_DEAL",
+                  "REJECT_DEAL",
                   "GIFT",
                   "OPEN_BORDERS",
                   "TRADE_PACT",

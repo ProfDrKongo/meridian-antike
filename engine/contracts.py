@@ -4,6 +4,7 @@ from collections import Counter
 OFFER_ROUNDS = 2
 CONTRACT_ROUNDS = 5
 GOLD_PRICE = 3
+ACTIONS = frozenset({"DEAL", "REJECT_DEAL", "WITHDRAW_DEAL", "CANCEL_DEAL"})
 
 
 def _ledger(w, civ=None):
@@ -47,6 +48,23 @@ def cleanup(w):
         w["contracts"] = _ledger(w)[0]
 
 
+def trade_balance(w, c):
+    """Report only this realm's production, commitments and signed flows."""
+    from engine.resources import domestic
+
+    deals, free = _ledger(w, c)
+    imports, exports = Counter(), Counter()
+    for deal in deals:
+        if not deal["active"] or c not in (deal["seller"], deal["buyer"]):
+            continue
+        buying = deal["buyer"] == c
+        (imports if buying else exports)[deal["give"]] += 1
+        if deal["take"] != "Gold":
+            (exports if buying else imports)[deal["take"]] += 1
+    return dict(domestic=domestic(w, c), imports=dict(imports), exports=dict(exports),
+                exportable=dict(+free[c]))
+
+
 def supply(w, c):
     from engine.resources import domestic
 
@@ -81,7 +99,17 @@ def options(w, c):
     occupied = {pair(d["seller"], d["buyer"]) for d in deals}
     choices = []
     for deal in deals:
-        if deal["active"] or deal["buyer"] != c:
+        if c not in (deal["seller"], deal["buyer"]):
+            continue
+        buying = deal["buyer"] == c
+        other = deal["seller"] if buying else deal["buyer"]
+        # The seller cannot keep a one-time payment and revoke delivery.
+        if deal["active"]:
+            if buying or deal["take"] != "Gold":
+                choices.append(dict(type="CANCEL_DEAL", other=other))
+            continue
+        choices.append(dict(type="REJECT_DEAL" if buying else "WITHDRAW_DEAL", other=other))
+        if not buying or embargo(w, c, other):
             continue
         take = deal["take"]
         # 'Gold' on the request side always means a single treasury payment.
@@ -103,12 +131,22 @@ def options(w, c):
 
 
 def apply(w, c, a):
-    """Apply one DEAL already checked by ActionValidator against options()."""
+    """Apply one action already checked by ActionValidator against options()."""
     from engine.game import _record_economy_receipt, _update_diplomacy
 
     cleanup(w)
     deals = w.setdefault("contracts", [])
     other = a["other"]
+    if a["type"] != "DEAL":
+        deal = next(d for d in deals if {d["seller"], d["buyer"]} == {c, other})
+        deals.remove(deal)
+        delta, summary = {
+            "REJECT_DEAL": (-1, "Rohstoffangebot abgelehnt."),
+            "WITHDRAW_DEAL": (0, "Rohstoffangebot zurückgezogen."),
+            "CANCEL_DEAL": (-3, "Rohstoffvertrag gekündigt."),
+        }[a["type"]]
+        _update_diplomacy(w, c, other, delta, summary)
+        return
     for deal in deals:
         if deal["seller"] == other and deal["buyer"] == c and not deal["active"]:
             if deal["take"] == "Gold":
@@ -118,7 +156,7 @@ def apply(w, c, a):
             deals.remove(deal)
             deal.update(active=True, until=w["round"] + CONTRACT_ROUNDS)
             deals.append(deal)
-            _update_diplomacy(w, c, other, summary="Rohstoffvertrag geschlossen.")
+            _update_diplomacy(w, c, other, 2, "Rohstoffvertrag geschlossen.")
             return
     deals.append(dict(seller=c, buyer=other, give=a["give"], take=a["take"],
                       until=w["round"] + OFFER_ROUNDS, active=False))

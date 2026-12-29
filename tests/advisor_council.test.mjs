@@ -70,7 +70,7 @@ test('military groups stacked units, excludes civilians and foreign cities from 
   assert.deepEqual(military.sections[1].rows,[['Ägypten',1,6,4],['Persien',1,7,4]])
 })
 
-test('foreign affairs only links known realms and science delegates the tech tree', () => {
+test('foreign affairs lists established contacts separately and science delegates the tech tree', () => {
   const contacts = advisorReport(3,state).sections[0].rows
   assert.equal(contacts.length,1)
   assert.deepEqual(contacts[0][0],{kind:'contact',id:'B',label:'Persien'})
@@ -87,4 +87,29 @@ test('the seven cards summarize only player data', () => {
   assert.deepEqual(advisorHighlights(state), ['–','2 Güterarten','2 Einheiten','1 Kontakt',
     'Prestige –','Optik','Auffällig · 1'])
   assert.equal(advisorHighlights().length, advisors.length)
+})
+
+test('F2 uses the ledger and distinguishes reserved exports from domestic supply', () => {
+  const view = structuredClone(state)
+  view.round = 4
+  view.v.contracts = [{seller:'A', buyer:'B', give:'Eisen', take:'Gold', active:false, until:6}]
+  view.v.tradeBalance = {domestic:{Eisen:1}, exportable:{}, imports:{Seide:1}, exports:{}}
+  const sections = advisorReport(1, view).sections
+  assert.deepEqual(sections[0].rows[1], ['Seide','Luxus',1,1,0])
+  assert.deepEqual(sections[3].rows[0], ['Eisen',1,0])
+  assert.equal(sections[1].rows[0][0].kind, 'contact')
+  assert.match(sections[1].rows[0][2], /gesendet.*2 R/)
+})
+
+test('F4 preserves a known ruler outside sight and separates first contacts', () => {
+  const view = structuredClone(state)
+  view.round = 8
+  view.v.neighbors = []
+  view.v.contracts = []
+  view.v.diplomacy = {'A|B':{met:true, met_round:2, relation:-15, tribute_due:3}}
+  view.v.offers = [['B','A','PEACE']]
+  const [known, unseen] = advisorReport(3, view, {}, () => 'Krieg').sections
+  assert.deepEqual(known.rows[0].slice(1,4), ['Krieg',-15,'Runde 2'])
+  assert.match(known.rows[0][4], /Tribut.*3 Gold.*Frieden angefragt/)
+  assert.equal(unseen.rows[0][0].id, 'C')
 })

@@ -32,11 +32,20 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
   const {economy: eco = {}, economySummary: budget = {}, culture = {}, council = {}} = v
   const cities = Object.entries(v.cities || {}).filter(([, c]) => c.c === me)
   const units = Object.entries(v.units || {}).filter(([, u]) => u.c === me)
-  const known = [...new Set(v.neighbors || [])].filter(id => id !== me && profiles[id])
+  const record = id => v.diplomacy?.[[me,id].sort().join('|')] || {}
+  const known = Object.keys(profiles).filter(id => id !== me &&
+    (v.neighbors?.includes(id) || record(id).met || dealsWith(id)))
+  function dealsWith(id) {
+    return v.contracts?.some(d => (d.seller === id && d.buyer === me) || (d.buyer === id && d.seller === me))
+  }
   const name = id => profiles[id]?.name || id
   const town = id => culture.towns?.[id] || {}
   const city = (id, c) => jump(c.name || id, 'city', id)
   const deals = (v.contracts || []).filter(d => d.seller === me || d.buyer === me)
+  const partner = id => jump(name(id), 'contact', id)
+  const remaining = until => Number.isInteger(until) && Number.isInteger(state.round)
+    ? ' · noch ' + Math.max(0, until - state.round) + ' R.' : ''
+  const dealStatus = d => (d.active ? 'Laufend' : d.buyer === me ? 'Angebot erhalten' : 'Angebot gesendet') + remaining(d.until)
   const report = (summary, ...sections) => ({summary, sections})
   switch (index) {
     case 0: {
@@ -53,28 +62,38 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
             v.luxury, budget.deficit_rounds ?? eco.deficit_rounds]]))
     }
     case 1: {
+      const balance = v.tradeBalance
       const flows = {}
       const count = (good, side) => {
         if (!good) return
         const pair = flows[good] ??= [0, 0]
         pair[side]++
       }
-      for (const d of deals.filter(d => d.active)) {
+      for (const d of deals.filter(d => d.active && !balance)) {
         const buying = d.buyer === me
         count(d.give, buying ? 0 : 1)
         if (d.take !== 'Gold') count(d.take, buying ? 1 : 0)
       }
       const routes = budget.road_routes || []
-      const goods = [...new Set([...Object.keys(v.supply || {}), ...Object.keys(flows)])]
-      return report(goods.length + ' Güterarten · ' + routes.length + ' Straßenrouten',
+      const goods = [...new Set([...Object.keys(v.supply || {}), ...Object.keys(flows),
+        ...Object.keys(balance?.domestic || {}), ...Object.keys(balance?.imports || {})])].sort()
+      return report(goods.length + ' Güterarten · ' + routes.length + ' Straßenrouten' +
+        (known.length ? '' : ' · Für den ersten Kontakt einen Herrscher unter Ausland (F4) wählen.'),
         table('Warenbilanz', ['Gut', 'Kategorie', 'Verfügbar', 'Einfuhr', 'Ausfuhr'],
           goods.map(g => [g, council.strategic?.includes(g) ? 'Strategisch' :
-            council.luxury?.includes(g) ? 'Luxus' : 'Sonstige', v.supply?.[g] ?? 0, ...(flows[g] || [0, 0])])),
-        table('Handelspartner', ['Reich', 'Geben → Erhalten', 'Status'],
-          deals.map(d => [name(d.seller === me ? d.buyer : d.seller), terms(d, d.buyer === me),
-            d.active ? 'Laufend' : 'Angebot'])),
+            council.luxury?.includes(g) ? 'Luxus' : 'Sonstige', v.supply?.[g] ?? 0, ...(balance ? [balance.imports?.[g] ?? 0, balance.exports?.[g] ?? 0] : flows[g] || [0, 0])])),
+        table('Handelspartner · Reich zum Verhandeln wählen', ['Reich', 'Geben → Erhalten', 'Status'],
+          known.map(id => {
+            const d = deals.find(d => d.seller === id || d.buyer === id)
+            return [partner(id), d ? terms(d, d.buyer === me) : unavailable,
+              d ? dealStatus(d) : record(id).embargo_until > state.round
+                ? 'Handelssperre' + remaining(record(id).embargo_until) : status(id)]
+          })),
         table('Straßenrouten', ['Von', 'Nach', 'Länge', 'Gold/R'], routes.map(r =>
-          [v.cities?.[r.from]?.name || r.from, v.cities?.[r.to]?.name || r.to, r.length, r.gold])))
+          [v.cities?.[r.from]?.name || r.from, v.cities?.[r.to]?.name || r.to, r.length, r.gold])),
+        table('Export · Einfuhr ist nicht weiterverkaufbar', ['Gut', 'Eigenproduktion', 'Frei für Angebote'],
+          goods.map(g => [g, balance?.domestic?.[g] ?? (balance ? 0 : unavailable),
+            balance?.exportable?.[g] ?? (balance ? 0 : unavailable)])))
     }
     case 2: {
       const costs = budget.upkeep
@@ -100,12 +119,24 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
     }
     case 3:
       return report(known.length ? 'Bekannte Reiche · Ein Reich wählen, um zu verhandeln.' : 'Noch kein diplomatischer Kontakt.',
-        table('Beziehungen', ['Reich', 'Status', 'Bündnis', 'Verträge und Angebote'], known.map(id => {
-          const rec = v.diplomacy?.[[me, id].sort().join('|')]
-          return [jump(name(id), 'contact', id), status(id), rec?.alliance ? 'Verbündet' : 'Nicht ausgewiesen',
-            deals.filter(d => d.seller === id || d.buyer === id).map(d =>
-              (d.active ? 'Vertrag' : 'Angebot') + ' · ' + terms(d, d.buyer === me)).join(' / ') || unavailable]
-        })))
+        table('Beziehungen', ['Reich', 'Status', 'Beziehung', 'Erstkontakt', 'Abkommen und Angebote'], known.map(id => {
+          const rec = record(id)
+          const links = [
+            rec.open_borders && 'Offene Grenzen',
+            rec.tribute_due && 'Tribut gefordert · ' + rec.tribute_due + ' Gold',
+            rec.embargo_until > state.round && 'Handelssperre' + remaining(rec.embargo_until),
+            rec.trade_until > state.round && !(rec.embargo_until > state.round) && 'Handelspause' + remaining(rec.trade_until),
+            ...(v.offers || []).filter(([a,b]) => (a === me && b === id) || (a === id && b === me))
+              .map(([from,,kind]) => (kind === 'PEACE' ? 'Frieden' : 'Handel') + (from === me ? ' angeboten' : ' angefragt')),
+            ...deals.filter(d => d.seller === id || d.buyer === id)
+              .map(d => dealStatus(d) + ' · ' + terms(d, d.buyer === me)),
+          ].filter(Boolean)
+          return [partner(id), status(id), rec.relation, rec.met_round ? 'Runde ' + rec.met_round : unavailable,
+            links.join(' / ') || unavailable]
+        })),
+        table('Erstkontakt aufnehmen', ['Reich', 'Gesandtschaft'],
+          Object.keys(profiles).filter(id => id !== me && !known.includes(id))
+            .map(id => [partner(id), 'Gruß senden oder Gespräch beginnen'])))
     case 4:
       return report('Prestige ' + (culture.prestige ?? unavailable) + ' · ' + total(cities.map(([id]) => town(id).rate)) + ' Kultur/R',
         table('Stadtkultur', ['Stadt', 'Kultur', 'Zuwachs/R', 'Nächste Grenzerweiterung'],

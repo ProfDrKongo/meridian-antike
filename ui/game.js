@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=1'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=trade1'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -993,6 +993,9 @@ function describeAction(action) {
   const unit = state.v.units?.[action.unit]
   const actor = unit ? unit.k + ' ' + action.unit : action.unit
   switch (action.type) {
+    case 'CANCEL_DEAL': return 'Vertrag kündigen · ' + profileName(action.other)
+    case 'WITHDRAW_DEAL': return 'Angebot zurückziehen · ' + profileName(action.other)
+    case 'REJECT_DEAL': return 'Angebot ablehnen · ' + profileName(action.other)
     case 'DEAL': return 'Rohstoffvertrag · ' + profileName(action.other) + ' · ' +
       terms(action, partnerDeals(state.v.contracts,viewer(),action.other).some(d=>d.buyer===viewer()))
     case 'BUILD': return actor + ' errichtet ' + improvements[action.improvement].name
@@ -2286,7 +2289,7 @@ function saveSeenDiplomacyEvents() {
 
 function diplomacyGreeting(other) {
   if (!diplomacyRecord(other)?.met && !state.v.neighbors?.includes(other)) {
-    return 'Noch kein diplomatischer Kontakt zu ' + leaderName(other) + '. Das Gespräch beginnt nach dem Erstkontakt.'
+    return 'Sendet ' + leaderName(other) + ' einen Gruß oder eine Nachricht, um Kontakt aufzunehmen.'
   }
   const status = diplomacyStatusLabel(diplomacyStatus(other))
   return leaderName(viewer()) + ', Eure Gesandten aus ' + profileName(viewer()) + ' sind bei ' + leaderName(other) + ' (' + profileName(other) + ') empfangen. Unser Verhältnis: ' + status + '.'
@@ -2311,17 +2314,32 @@ function diplomacyEventLabel(event) {
 function renderDiplomacyChat(other) {
   const log = $('diplomacy-chat-log')
   log.replaceChildren()
-  for (const message of diplomacyMessages(other)) {
+  const chat = diplomacyMessages(other)
+  const due = diplomacyRecord(other)?.tribute_due
+  const tribute = chat.findLast(m => m.proposal?.action === 'DEMAND_TRIBUTE' && m.proposal.status === 'pending')
+  if (due && !tribute) {
+    chat.push({role:'assistant', content:'Offene Tributforderung', proposal:{
+      action:'DEMAND_TRIBUTE', text:due + ' Gold', status:'pending',
+    }})
+  }
+  for (const message of chat) {
     const bubble = add(log, 'div', undefined, 'diplomacy-message ' + message.role)
     add(bubble, 'p', message.content)
     if (message.proposal) {
       const box = add(bubble, 'div', undefined, 'diplomacy-proposal')
       if (message.proposal.text) add(box, 'span', message.proposal.text, 'diplomacy-proposal-text')
-      if (message.proposal.status === 'pending') {
+      const kind = message.proposal.action
+      const pending = kind === 'DEMAND_TRIBUTE' ? due && message === (tribute || chat.at(-1)) :
+        state.v.offers?.some(([from,to,mode]) => from === other && to === viewer() &&
+          mode === (kind === 'MAKE_PEACE' ? 'PEACE' : 'TRADE'))
+      if (message.proposal.status === 'pending' && !pending) {
+        add(box, 'span', 'Nicht mehr offen', 'muted')
+      } else if (message.proposal.status === 'pending') {
         const actions = add(box, 'div', undefined, 'diplomacy-proposal-actions')
         const acceptBtn = add(actions, 'button', 'Annehmen', 'diplomacy-accept')
         acceptBtn.type = 'button'
-        acceptBtn.disabled = diplomacyChatBusy || busy || state.mode !== 'human'
+        acceptBtn.disabled = diplomacyChatBusy || busy || state.mode !== 'human' ||
+          (kind === 'DEMAND_TRIBUTE' && (economy()?.gold ?? 0) < due)
         acceptBtn.onclick = () => respondToDiplomacyProposal(other, message, true)
         const declineBtn = add(actions, 'button', 'Ablehnen', 'diplomacy-decline')
         declineBtn.type = 'button'
@@ -2350,7 +2368,7 @@ const DIPLOMACY_SPEECH_LINES = {
 
 function applyDiplomacyStateUpdate(nextState) {
   if (!nextState) return
-  const draft = plan.filter(item => !item.other)
+  const draft = [...plan]
   state = nextState
   head = state.n
   plan = []
@@ -2415,24 +2433,36 @@ function dealSummary(d) {
 
 function renderDeals(section,other) {
   const deals = partnerDeals(state.v.contracts,viewer(),other)
-  const actions = options().filter(a => a.type === 'DEAL' && a.other === other)
-  if (!deals.length && !actions.length) return
+  const actions = options().filter(a => a.other === other)
+  const trades = actions.filter(a => a.type === 'DEAL')
+  const labels = {CANCEL_DEAL:'Vertrag kündigen', WITHDRAW_DEAL:'Angebot zurückziehen', REJECT_DEAL:'Angebot ablehnen'}
+  if (!deals.length && !trades.length) return
   const panel = add(section,'div',undefined,'resource-trade')
   add(panel,'strong','Rohstoffhandel · 5 Runden')
   for (const deal of deals) add(panel,'p',dealSummary(deal))
-  if (!actions.length) return
-  const incoming = deals.some(d=>!d.active && d.buyer===viewer())
-  const select = add(panel,'select')
-  select.setAttribute('aria-label','Abgabe → Gegenleistung')
-  for (const action of actions) select.add(new Option(terms(action,incoming)))
-  const btn = add(panel,'button',incoming ? 'Annehmen' : 'Anbieten')
-  btn.type='button'
-  btn.disabled = busy || diplomacyChatBusy || plan.length >= 8 || plan.some(a=>a.other===other)
-  btn.onclick=()=>{
-    dismissDiplomacyModal()
-    preview([...plan, actions[select.selectedIndex]])
+  const incoming = deals.some(d => !d.active && d.buyer === viewer())
+  function order(label, choose) {
+    const btn = add(panel,'button',label)
+    btn.type = 'button'
+    btn.disabled = busy || diplomacyChatBusy || plan.length >= 8 || plan.some(a => a.other === other)
+    btn.onclick = () => {
+      const action = choose()
+      dismissDiplomacyModal()
+      preview([...plan, action])
+    }
   }
-  add(panel,'small','Abgabe → Gegenleistung. Bestätigung am Zugende. Angebote verfallen nach 2 Runden, Krieg beendet die Lieferung.')
+  if (trades.length) {
+    const select = add(panel,'select')
+    select.setAttribute('aria-label','Abgabe → Gegenleistung')
+    for (const action of trades) select.add(new Option(terms(action,incoming)))
+    order(incoming ? 'Annehmen' : 'Anbieten', () => trades[select.selectedIndex])
+  } else if (incoming && atLiveTurn()) {
+    add(panel,'small','Annahme derzeit nicht möglich. Prüfe Gold, freie Eigenproduktion und Handelssperren.')
+  }
+  for (const action of actions) {
+    if (labels[action.type]) order(labels[action.type], () => action)
+  }
+  add(panel,'small','Abgabe → Gegenleistung. Bestätigung am Zugende. Angebot 2 Runden gültig. Krieg beendet Lieferungen. Bei Einmalzahlung kann nur der Käufer kündigen, ohne Erstattung.')
 }
 
 function renderDiplomacyActions(other) {
@@ -2480,6 +2510,9 @@ function renderDiplomacyActions(other) {
     },
   ]
 
+  if (!record.met && status === 'UNKNOWN') {
+    items.unshift({type: 'GREET', label: 'Gruß senden', hint: 'Kontakt aufnehmen · +3 Beziehung'})
+  }
   if (!atWar) {
     items.push(
       {
@@ -2499,15 +2532,15 @@ function renderDiplomacyActions(other) {
       {
         type: 'DEMAND_TRIBUTE',
         label: '⚖ Tribut fordern (3 Gold)',
-        hint: 'Erpresst 3 Gold bei militärischer Übermacht (senkt Beziehung stark)',
+        hint: 'Fordert bei militärischer Übermacht bis zu 3 Gold (senkt die Beziehung stark)',
         disabled: false,
         className: 'diplo-btn-hostile',
       },
       {
         type: 'DECLARE_WAR',
         label: '⚔ Krieg erklären',
-        hint: 'Sofortiger Kriegszustand & Grenzschließung',
-        disabled: false,
+        hint: status === 'TRUCE' ? 'Waffenstillstand bis Runde ' + record.truce_until : 'Sofortiger Kriegszustand & Grenzschließung',
+        disabled: status === 'TRUCE' || state.round < (record.cooldown_until || 0),
         className: 'diplo-btn-war',
       }
     )
@@ -2575,8 +2608,8 @@ function renderDiplomacyModal(other = activeDiplomacyCiv) {
   $('diplomacy-relation-text').textContent = met ? 'Beziehung ' + relation : 'Noch unbekannt'
   $('diplomacy-relation-fill').style.width = met ? ((relation + 100) / 2) + '%' : '50%'
   const eventNote = $('diplomacy-event-note')
-  eventNote.textContent = activeDiplomacyEvent ? diplomacyEventLabel(activeDiplomacyEvent) : ''
-  eventNote.hidden = !activeDiplomacyEvent
+  eventNote.textContent = activeDiplomacyEvent ? diplomacyEventLabel(activeDiplomacyEvent) : record?.last_summary || ''
+  eventNote.hidden = !eventNote.textContent
   $('diplomacy-send').disabled = state.mode !== 'human' || diplomacyChatBusy
   $('diplomacy-chat-input').disabled = state.mode !== 'human' || diplomacyChatBusy
   $('diplomacy-send').textContent = diplomacyChatBusy ? 'Sende…' : 'Senden'
@@ -2718,7 +2751,7 @@ function showDiplomacy() {
   if (mode === 'arena') add(section, 'p', 'Sicht von ' + profileName(observer), 'muted')
   const cards = add(section, 'div', undefined, 'envoys')
   for (const realm of Object.keys(profiles).filter(realm => realm !== observer)) {
-    const contact = mode === 'arena' ? !!v.civs?.[realm] : v.neighbors?.includes(realm)
+    const contact = mode === 'arena' ? !!v.civs?.[realm] : diplomacyStatus(realm) !== 'UNKNOWN'
     const war = v.wars?.some(pair => pair.includes(observer) && pair.includes(realm))
     const record = v.diplomacy?.[diplomacyKey(observer, realm)]
     const card = add(cards, 'article', undefined, 'envoy')
@@ -2742,9 +2775,10 @@ function showDiplomacy() {
     portrait.decoding = 'async'
     const body = add(open, 'span', undefined, 'envoy-details')
     add(body, 'strong', leaderName(realm))
-    const status = war ? 'WAR' : record?.status || (contact ? 'PEACE' : 'UNKNOWN')
+    const status = war ? 'WAR' : contact ? record?.status || 'PEACE' : 'UNKNOWN'
     add(body, 'span', profileName(realm) + ' · ' + diplomacyStatusLabel(status), 'muted')
-    if (record?.met) add(body, 'span', 'Beziehung ' + record.relation, 'muted')
+    if (record?.met) add(body, 'span', 'Beziehung ' + record.relation + ' · Kontakt seit Runde ' + record.met_round, 'muted')
+    if (record?.tribute_due) add(card, 'p', 'Tributforderung · ' + record.tribute_due + ' Gold', 'offer')
     for (const deal of partnerDeals(v.contracts, observer, realm)) add(card,'p',dealSummary(deal),'offer')
     const offers = (v.offers || []).filter(([from, to]) =>
       (from === observer && to === realm) || (from === realm && to === observer)

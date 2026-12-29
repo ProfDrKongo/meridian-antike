@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Diplomatie und Rohstoffhandel
+
+- F2 führt die Warenbilanz und den frei handelbaren Bestand. F4 zeigt Erstkontakt, Beziehungen und Verhandlungsstand. Beide öffnen den jeweiligen Hof.
+- Rohstoffangebote lassen sich ablehnen oder zurückziehen, Verträge kündigen. Antworten auf Forderungen und Friedensangebote setzen eine offene Anfrage voraus. Auch neutrale Erstgespräche bleiben gespeichert.
+
 ## KI-Expansion und Kartenbalance
 
 - Bei EXPAND steuern Siedler sichtbare freie Gründungsfelder über das eigene Gebiet an. Im Kartenvergleich erreichen damit alle 36 Reiche die dritte Stadt bis Runde 40.
