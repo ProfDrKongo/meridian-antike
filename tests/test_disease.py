@@ -929,7 +929,7 @@ class DiseaseBalance(unittest.TestCase):
         passive = balance_seuchen.search([19], "base", "passiv")
         again = balance_seuchen.search([19], "base", "passiv")
         self.assertEqual(passive, again)
-        self.assertEqual(passive["city_turns"], 123)  # Signal für C in Runde 31, Feld 35 ist jetzt Hügel
+        self.assertEqual(passive["city_turns"], 134)  # Mittel mit festen Rohstoffbudgets, B gewinnt in Runde 34
         self.assertEqual(passive["city_turns"],
                          sum(row["city_turns"] for row in passive["by_civ"].values()))
         self.assertLessEqual(passive["crisis_turns"], passive["city_turns"])
@@ -944,11 +944,14 @@ class DiseaseBalance(unittest.TestCase):
 
     def test_weide_scenario_adds_the_pest_trigger(self):
         import balance_seuchen
-        base = balance_seuchen.search([19], "base", "massnahmen")
-        pasture = balance_seuchen.search([19], "weide", "massnahmen")
+        base_world, base = balance_seuchen.play(19, "base", "massnahmen")
+        pasture_world, pasture = balance_seuchen.play(19, "weide", "massnahmen")
         self.assertEqual(base["crisis_turns"], 0)
         self.assertGreater(pasture["crisis_turns"], 0)
-        self.assertGreater(pasture["measures"]["vorsorge"], base["measures"]["vorsorge"])
+        for key, town in pasture_world["cities"].items():
+            self.assertEqual(disease.triggers(base_world, base_world["cities"][key])["pest"], 0)
+            self.assertGreater(disease.triggers(pasture_world, town)["pest"], 0)
+        self.assertGreater(pasture["measures"]["vorsorge"], 0)
 
 
 def chronicle(world, civ):

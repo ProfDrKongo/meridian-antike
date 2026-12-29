@@ -1,4 +1,5 @@
 from engine import resources, contracts, culture as civic, disease as sickness
+from rules.maps import MAP_SIZES
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
     build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
@@ -12,7 +13,6 @@ from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_co
 from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
 
 CELLS = range(N*N)
-HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
 MAX_HP = 8
 BASE_HEAL = 1
 UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0}
@@ -233,6 +233,10 @@ def hex_map(w, rng, starts):
 
     for feature, col, row, radius in (("Gebirge", 4, 7, 2), ("Gebirge", 13, 7, 1),
                                       ("Wüste", 7, 5, 2), ("Wüste", 12, 10, 2)):
+        # Scale the four biome centres relative to the original 17 × 13 map.
+        col = round(col * (width - 1) / 16)
+        row = round(row * (height - 1) / 12)
+        radius = round(radius * width / 17)
         center = (row + rng.randint(-1, 1)) * width + col + rng.randint(-1, 1)
         for p in cells:
             if terrain[p] != "Meer" and distance_on(w, center, p) <= radius:
@@ -240,11 +244,13 @@ def hex_map(w, rng, starts):
 
     # On each row a river step can stay in its column or follow the offset diagonal.
     # Trace upstream from a guaranteed mouth on the northern coastline.
-    col = 10
+    river_left = min(width // 2 + 2, width - 7)
+    river_right = min(width - 6, river_left + width // 10)
+    col = river_left
     mouth = width + col
     for row in range(1, height):
         terrain[row * width + col] = "Fluss"
-        col = max(10, min(11, col + rng.choice((0, 1 if row % 2 else -1))))
+        col = max(river_left, min(river_right, col + rng.choice((0, 1 if row % 2 else -1))))
 
     # Keep the original science and food budget of each opening ring.
     w["ruins"] = []
@@ -274,32 +280,45 @@ def hex_map(w, rng, starts):
         salt_targets.extend(placement_rng.sample(dry_basins, min(needed, len(dry_basins))))
         if len(salt_targets) == len(salt_sources):
             break
-    if len(salt_targets) != len(salt_sources):
-        raise ValueError("Zu wenige trockene Felder für die Salzpfannen")
+    for source in salt_sources[len(salt_targets):]:
+        terrain[source] = "Aue"
     for source, target in zip(salt_sources, salt_targets):
         terrain[source], terrain[target] = terrain[target], terrain[source]
     # Foothills use the existing mountains as anchors. Preserve start rings,
     # waterways and salt deposits without advancing the map generator's RNG.
     candidates = [p for p in cells if p not in start_area and terrain[p] in ("Aue", "Forst", "Hügel")]
+    # Grow woods and floodplains from neighbouring patches, leaving the opening
+    # rings and the scarce hill habitats intact.
+    previous = terrain.copy()
+    for p in candidates:
+        if previous[p] not in ("Forst", "Aue"):
+            continue
+        adjacent = [previous[q] for q in neighbors(w, p)]
+        for kind in ("Forst", "Aue"):
+            if adjacent.count(kind) >= 3 and adjacent.count(previous[p]) <= 1:
+                terrain[p] = kind
     placement_rng.shuffle(candidates)
     slopes = {p: sum(terrain[q] == "Gebirge" for q in neighbors(w,p)) for p in candidates}
     candidates.sort(key=slopes.get, reverse=True)
-    for p in candidates[:min(10, max(5, sum(bool(v) for v in slopes.values())))]:
+    for p in candidates[:min(len(cells) // 22, max(5, sum(bool(v) for v in slopes.values())))]:
         terrain[p] = "Hügel"
     if terrain[mouth] != "Fluss" or not any(terrain[q] == "Meer" for q in neighbors(w, mouth)):
         raise ValueError("Flussmündung ohne Meeresanschluss")
     w["delta"] = [mouth]
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False, disease=False):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium"):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
-    w["grid"] = HEX_GRID.copy()
-    width = w["grid"]["width"]
-    starts = (2 * width + 3, 2 * width + 13, 11 * width + 3, 11 * width + 13)
-    # Reject terrain arrangements that cut off any passable cell.
-    while True:
+    if map_size not in MAP_SIZES:
+        raise ValueError("Unbekannte Kartengröße")
+    size = MAP_SIZES[map_size]
+    w["map_size"] = map_size
+    w["grid"] = dict(width=size.width, height=size.height, layout="odd-r")
+    starts = size.starts
+    # Validate the same terrain and goods even when the disease option is off.
+    for _ in range(100):
         w["tiles"] = hex_map(w, rng, starts)
         land = {p for p, terrain in enumerate(w["tiles"]) if terrain not in IMPASSABLE}
         open_land = [starts[0]]
@@ -310,19 +329,28 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, c
                 if q in land:
                     land.remove(q)
                     open_land.append(q)
-        if not land:
+        if land:
+            continue
+        deposits = resources.generate(w, starts, size.deposits_per_category)
+        if deposits is None:
+            continue
+        w["resources"] = deposits
+        wetlands = sickness.wetland_sites(w, starts)
+        if len(wetlands) >= size.swamps:
             break
+    else:
+        raise ValueError("Keine zusammenhängende Karte mit ausreichenden Rohstoffen")
     for c, p in zip(CIV_IDS, starts):
         place_civilization(w, c, p, p + 1)
     for c in CIV_IDS:
         remember(w, c)
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
     ensure_diplomacy(w)
-    w.update(economy_version=6, resources=resources.generate(w, starts), contracts=[], roads={})
+    w.update(economy_version=6, contracts=[], roads={})
     if culture or culture_victory:
         w.update(culture_version=7, culture_victory=culture_victory, culture_events=[])
     if disease:
-        sickness.initialize(w, starts)
+        sickness.initialize(w, wetlands[:size.swamps])
     return w
 
 def passable(w, p):

@@ -29,7 +29,7 @@ HABITAT = {
 }
 
 
-def generate(w, starts):
+def generate(w, starts, budget):
     from engine.game import neighbors
     rng = Random(w["seed"] * 65537 + 6)
     result = {}
@@ -50,9 +50,18 @@ def generate(w, starts):
         free = [p for p in candidates[name] if p not in result]
         if free:
             result[rng.choice(free)] = name
-    for p, names in pool.items():
-        if p not in result and rng.random() < 0.30:
-            result[p] = rng.choice(names)
+        elif name not in result.values():
+            return None
+    # Include the opening deposits in each quota. Fill the more restricted
+    # strategic habitats first, drawing from each available site at most once.
+    for category in (STRATEGIC, FOOD, LUXURY):
+        needed = budget - sum(name in category for name in result.values())
+        sites = [p for p, names in pool.items() if p not in result
+                 and any(name in category for name in names)]
+        if len(sites) < needed:
+            return None
+        for p in rng.sample(sites, needed):
+            result[p] = rng.choice([name for name in pool[p] if name in category])
     return {str(p): result[p] for p in sorted(result)}
 
 

@@ -1,3 +1,4 @@
+from rules.maps import MAP_SIZES
 from rules.antike import (
     CIV_IDS, catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
     BUILDING_EFFECTS, UNIQUE_BUILDINGS, UNIT_EFFECTS, WONDERS, WONDER_EFFECTS,
@@ -165,7 +166,7 @@ def view(game,n,mode,w,event):
         if human:
             v["council"] = council_data(w, viewer, v)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
-    return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
+    return dict(map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
@@ -179,7 +180,10 @@ def view(game,n,mode,w,event):
                 victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
-async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False):
+async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
+                 map_size:str="medium"):
+    if map_size not in MAP_SIZES:
+        raise HTTPException(400, "Unbekannte Kartengröße. Erlaubt sind small, medium und large.")
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     if mode not in ("human","arena"):
@@ -188,7 +192,7 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
         raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
-                disease=disease, human_player=player if mode=="human" else None)
+                disease=disease, map_size=map_size, human_player=player if mode=="human" else None)
     w["player"]=player
     register_diplomacy_contacts(w, player)
     save(game,0,mode,w,{})

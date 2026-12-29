@@ -144,6 +144,7 @@
   const startScreen = document.getElementById('start-screen')
   const gameShell = document.getElementById('game-shell')
   const realm = document.getElementById('start-realm')
+  const mapSize = document.getElementById('start-map-size')
   const seed = document.getElementById('start-seed')
   const difficulty = document.getElementById('start-difficulty')
   const difficultyHint = document.getElementById('start-difficulty-hint')
@@ -189,6 +190,7 @@
     realm.value = options.realm || 'A'
     updateLeaderPreview()
     seed.value = options.seed ?? '19'
+    mapSize.value = options.map_size || 'medium'
     if (difficulty) {
       difficulty.value = options.difficulty && DIFFICULTY_HINTS[options.difficulty]
         ? options.difficulty
@@ -241,10 +243,14 @@
     setMessage(text) {
       message.textContent = text
     },
+    mapLabel(size) {
+      return Array.from(mapSize.options).find(option => option.value === size)?.dataset.label || 'Mittel'
+    },
     selection() {
       return {
         realm: realm.value,
         seed: seed.value,
+        map_size: mapSize.value,
         difficulty: difficulty?.value || LOWEST_DIFFICULTY,
       }
     },

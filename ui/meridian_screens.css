@@ -8,7 +8,7 @@
   inset: 0;
   z-index: 20;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   overflow-x: hidden;
   overflow-y: auto;
   padding: clamp(14px, 3vw, 40px);
@@ -139,10 +139,14 @@
   margin-top: 5px;
 }
 
+.start-map-field,
 .start-difficulty-field {
   grid-column: 1 / -1;
 }
 
+#start-map-size { border-color: #b99451; color: #fee5ac; background: #142334 }
+#start-map-size:focus-visible { outline: 2px solid #ffda84; outline-offset: 3px }
+#start-map-hint,
 .start-difficulty-hint {
   display: block;
   margin-top: 6px;

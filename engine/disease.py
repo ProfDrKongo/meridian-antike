@@ -338,12 +338,9 @@ def tick(w, t, measure=None):
     refresh(s)
 
 
-def initialize(w, starts):
-    """Versioniert eine neue Partie: Stadtstruktur und Sumpffelder an Wasser."""
+def wetland_sites(w, starts):
+    """Eligible sites in seed order, independent of the disease toggle."""
     from engine.game import neighbors
-    w["disease_version"] = 1
-    for town in w["cities"].values():
-        town["disease"] = initial()
     rng = Random(w["seed"] * 65537 + 8)
     # Bestehende Vorkommen und Startkränze bleiben unangetastet; Sümpfe liegen am Wasser.
     reserved = {p for start in starts for p in (start, *neighbors(w, start))}
@@ -352,7 +349,14 @@ def initialize(w, starts):
              and str(p) not in w.get("resources", {})
              and any(w["tiles"][q] in ("Fluss", "Meer") for q in neighbors(w, p))]
     rng.shuffle(sites)
-    for p in sites[:rules.SUMP_SITES]:
+    return sites
+
+
+def initialize(w, sites):
+    w["disease_version"] = 1
+    for town in w["cities"].values():
+        town["disease"] = initial()
+    for p in sites:
         w["tiles"][p] = rules.SUMP
 
 

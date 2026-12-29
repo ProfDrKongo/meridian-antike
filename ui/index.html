@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian · Antike</title>
   <link rel="stylesheet" href="style.css?v=science2">
-  <link rel="stylesheet" href="meridian_screens.css?v=portrait1">
+  <link rel="stylesheet" href="meridian_screens.css?v=maps1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
   <link rel="stylesheet" href="high-cultures.css?v=polish1">
   <link rel="stylesheet" href="advisor-council.css?v=1">
@@ -42,6 +42,14 @@
         </label>
         <label for="start-seed">Karten-Seed
           <input type="number" id="start-seed" value="19">
+        </label>
+        <label class="start-map-field" for="start-map-size">Kartengröße
+          <select id="start-map-size" aria-describedby="start-map-hint">
+            <option value="small" data-label="Klein">Klein · 15 × 11 · 45 Vorkommen</option>
+            <option value="medium" data-label="Mittel" selected>Mittel · 17 × 13 · 60 Vorkommen</option>
+            <option value="large" data-label="Groß">Groß · 25 × 19 · 129 Vorkommen</option>
+          </select>
+          <span id="start-map-hint">4 Reiche · Rohstoffe auf rund 27 % aller Felder</span>
         </label>
         <label class="start-difficulty-field" for="start-difficulty">Schwierigkeitsgrad
           <select id="start-difficulty">
@@ -313,8 +321,8 @@
     </div>
   </dialog>
   </div>
-  <script src="meridian_screens.js?v=knecht1"></script>
+  <script src="meridian_screens.js?v=maps1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=council1"></script>
+  <script type="module" src="game.js?v=maps1"></script>
 </body>
 </html>

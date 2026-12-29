@@ -55,7 +55,7 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=tab1'
+import {createWorld} from './world.js?v=maps1'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -811,7 +811,7 @@ function controls() {
         : ''
 }
 
-async function newGame(mode) {
+async function newGame(mode, mapSize = state?.map_size || 'medium') {
   autoBlocked = false
   loadedFromSave = false
   const prev = state
@@ -819,6 +819,7 @@ async function newGame(mode) {
   state = await api(
     'new?mode=' + mode + '&player=' + $('realm').value +
     '&seed=' + encodeURIComponent($('seed').value) +
+    '&map_size=' + encodeURIComponent(mapSize) +
     '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked +
     '&disease=' + Boolean($('disease-mode')?.checked),
     {}
@@ -832,10 +833,10 @@ async function newGame(mode) {
   window.sfx?.notifyTransition(prev, state)
 }
 
-function start(mode) {
+function start(mode, mapSize) {
   autoBlocked = false
   run(async () => {
-    await newGame(mode)
+    await newGame(mode, mapSize)
     window.MeridianScreens.showGame()
   })
 }
@@ -3482,7 +3483,8 @@ function render(center = false) {
   $('slider').max = head
   $('slider').value = n
   const phase = winner ? (state.victoryReason === 'Kultur' ? 'Kultursieg · ' : 'Ende · ') + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
-  write('status', phase + ' · Zug ' + n + ' von ' + head)
+  const sizeLabel = state.grid.layout === 'odd-r' ? window.MeridianScreens.mapLabel(state.map_size) + ' · ' : ''
+  write('status', phase + ' · Zug ' + n + ' von ' + head + ' · ' + sizeLabel + state.grid.width + ' × ' + state.grid.height)
   const headingRealm = mode === 'arena' ? active : state.player
   write('title', mode === 'arena' ? 'KI-Arena · ' + rulerLabel(active) : rulerLabel(state.player))
   const playerPortrait = $('player-portrait')
@@ -3668,14 +3670,14 @@ $('start-human').onclick = () => {
   $('realm').value = selection.realm
   $('seed').value = selection.seed
   if ($('difficulty')) $('difficulty').value = selection.difficulty || 'serf'
-  start('human')
+  start('human', selection.map_size)
 }
 $('start-arena').onclick = () => {
   const selection = window.MeridianScreens.selection()
   $('realm').value = selection.realm
   $('seed').value = selection.seed
   if ($('difficulty')) $('difficulty').value = selection.difficulty || 'serf'
-  start('arena')
+  start('arena', selection.map_size)
 }
 $('continue-game').onclick = () => {
   window.MeridianScreens.showGame()
@@ -3685,6 +3687,7 @@ $('continue-game').onclick = () => {
 $('menu').onclick = () => window.MeridianScreens.showStart({
   realm: $('realm').value,
   seed: $('seed').value,
+  map_size: state?.map_size,
   difficulty: $('difficulty')?.value || 'serf',
   canContinue: !!state,
 })

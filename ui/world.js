@@ -48,11 +48,8 @@ export function createWorld(host, fallback, forceCPU=false) {
   let pitch, square, flight, distance, currentLight
   const air = {day:0xe0f3ff, dusk:0xffbd91, dawn:0xffd0a6, night:0x394977}
   const sun = new T.DirectionalLight(0xffedcd,2.15)
-  sun.position.set(-5,26,20)
-  sun.target.position.set(14,0,9)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048,2048)
-  Object.assign(sun.shadow.camera,{left:-20,right:20,top:17,bottom:-17,far:65})
   sun.shadow.normalBias = .018
   sun.shadow.bias = -.00022
   const hemi = new T.HemisphereLight(0xfffaff,0xaaa0a0,1.65)
@@ -124,6 +121,12 @@ export function createWorld(host, fallback, forceCPU=false) {
     lattice.setAttribute('aria-label',lattice.title)
     cx = (data.grid.width-(square?1:.5))*step/2
     cz = (data.grid.height-1)*(square?step:1.5)/2
+    // Keep the light direction fixed and cover the corners of every map size.
+    sun.target.position.set(cx,0,cz)
+    sun.position.set(cx-19,26,cz+11)
+    const extent = Math.ceil(Math.hypot(cx,cz) + 3)
+    Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:70})
+    sun.shadow.camera.updateProjectionMatrix()
     zoom = 1
     angle = 0
     dirty = true

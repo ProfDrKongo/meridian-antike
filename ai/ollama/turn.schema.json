@@ -112,7 +112,7 @@
                 "uniqueItems": true,
                 "items": {"type": "string", "minLength": 1, "maxLength": 16}
               },
-              "to": {"type": "integer", "minimum": 0, "maximum": 220}
+              "to": {"type": "integer", "minimum": 0, "maximum": 474}
             },
             "required": ["type", "units", "to"]
           },
@@ -134,7 +134,7 @@
               "to": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 220
+                "maximum": 474
               }
             },
             "required": [

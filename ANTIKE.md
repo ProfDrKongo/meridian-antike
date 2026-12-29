@@ -89,7 +89,7 @@ Neue Partien können die Seuchenregeln einschalten: `new_hex(..., disease=True)`
 
 ### Karte, Leisten und Auslöser
 
-Mit Seuchen entstehen acht Sumpffelder an Fluss- oder Meeresküsten auf Aue, Wüste oder Forst. Sümpfe meiden die Startkränze und überschreiben keine Rohstofffelder; sie liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. Jede Stadt führt drei getrennte Leisten von 0 bis 100 (Pest, Malaria, Cholera). Gezählt werden nur eigene Felder bis Hexdistanz eins; gleiche Ortsmerkmale zählen einmal, geplünderte Weiden nicht.
+Mit Seuchen entstehen je nach Größe 6, 8 oder 17 Sumpffelder an Fluss- oder Meeresküsten auf Aue, Wüste oder Forst. Sümpfe meiden die Startkränze und überschreiben keine Rohstofffelder; sie liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. Jede Stadt führt drei getrennte Leisten von 0 bis 100 (Pest, Malaria, Cholera). Gezählt werden nur eigene Felder bis Hexdistanz eins; gleiche Ortsmerkmale zählen einmal, geplünderte Weiden nicht.
 
 | Leiste | Auslöser je eigenem Zug | Abzug je Krisenzug |
 |---|---|---|
@@ -133,7 +133,17 @@ Die vier Reiche werden intern als `A`, `B`, `C`, `D` geführt und in `rules/pers
 
 ## Karte, Gelände und Sicht
 
-Die Standardkarte hat 221 Felder, bis zu sechs Nachbarn je Feld und die Feldnummer `17 × y + x`. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Salzpfanne und Ruinen werden aus dem Seed erzeugt. Salzpfannen entstehen bevorzugt in trockenen Becken nahe der Wüste; jede Startregion erhält genau eine, damit der frühe Goldzugang fair bleibt. Der Ertrag bleibt `1 Nahrung / 1 Arbeit / 2 Gold / 0 Wissen`. Ruinen ersetzen das frühere Glasfeld und liefern weiterhin `1 Nahrung / 1 Arbeit / 0 Gold / 2 Wissen`. Alte Spielstände mit `Salz`- und `Glas`-Feldern bleiben replayfähig und werden in UI und KI-Sicht als Salzpfanne beziehungsweise Ruinen dargestellt. Mit eingeschalteten Seuchen (v0.8) kommen bis zu acht Sümpfe an Fluss- oder Meeresküsten hinzu; sie meiden die Startkränze, überschreiben keine Rohstofffelder und liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
+### Kartengrößen
+
+Alle Karten sind für vier Reiche ausgelegt. Der Abstand bezeichnet die kleinste Hexdistanz zwischen zwei Hauptstädten. Die Vorkommen verteilen sich zu gleichen Teilen auf Nahrung, strategische Rohstoffe und Luxusgüter.
+
+| Größe | API `map_size` | Raster | Abstand | Vorkommen | Sümpfe mit Seuchen |
+| --- | --- | --- | --- | --- | --- |
+| Klein | `small` | 15 × 11 | 7 | 45 | 6 |
+| Mittel (Standard) | `medium` | 17 × 13 | 9 | 60 | 8 |
+| Groß | `large` | 25 × 19 | 15 | 129 | 17 |
+
+Seed und Kartengröße bestimmen Gelände und Vorkommen. Jeder Startkranz hat Getreide, Holz und Salz. Die Feldnummer berechnet sich als `Breite × y + x` mit bis zu sechs Nachbarn je Feld. Unpassierbares Meer und Gebirge, Wüste und Fluss sowie die Ertragsgelände Aue, Forst, Hügel und Salzpfanne werden aus dem Seed erzeugt. Salzpfannen entstehen bevorzugt in trockenen Becken nahe der Wüste; jede Startregion erhält genau eine, damit der frühe Goldzugang fair bleibt. Der Ertrag bleibt `1 Nahrung / 1 Arbeit / 2 Gold / 0 Wissen`. Ruinen ersetzen das frühere Glasfeld und liefern weiterhin `1 Nahrung / 1 Arbeit / 0 Gold / 2 Wissen`. Alte Spielstände mit `Salz`- und `Glas`-Feldern bleiben replayfähig und werden in UI und KI-Sicht als Salzpfanne beziehungsweise Ruinen dargestellt. Mit eingeschalteten Seuchen (v0.8) kommen je nach Kartengröße 6, 8 oder 17 Sümpfe an Fluss- oder Meeresküsten hinzu; sie meiden die Startkränze, überschreiben keine Rohstofffelder und liefern `1 Nahrung / 0 Arbeit / 0 Gold / 1 Wissen`. `new(seed)` und ältere Spielstände verwenden weiterhin das 9×9-Quadrat mit vier Nachbarn und sind ausdrücklich Legacy, nicht der neue Standard.
 
 Im Menschenmodus zeigt der Nebel aktuell sichtbares Gelände in voller Farbe, bereits früher erkundetes Gelände (`exploredTiles`) als abgedunkeltes Relief ohne verdeckte Feind- oder Grenzinformationen und unentdeckte Felder als Nebel; nicht sichtbare gegnerische Städte, Gebäude und Ereignisdetails werden herausgefiltert. Kontakte und bekannte Diplomatie bleiben erhalten. Ein Klick auf eine eigene Einheit markiert auf dem Hex-Canvas erreichbare Nachbarfelder grün und angreifbare Ziele rot zur Direktsteuerung. Mit aktiviertem **Auto-KI**-Schalter ziehen die KI-Gegner im Menschenmodus automatisch, bis du wieder am Zug bist. Die UI bietet `+`/`−`, Mausrad und Kartenknöpfe zum Zoomen, Ziehen zum Schwenken sowie Zwei-Finger-Zoom/-Schwenk; `⊞` passt die Karte ein und `Pos1` stellt die Übersicht her.
 

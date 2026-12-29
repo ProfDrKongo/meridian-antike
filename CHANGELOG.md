@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Kartengrößen
+
+- Klein, Mittel und Groß im Startmenü und über `/new?map_size=small|medium|large`. Mittel bleibt die Vorgabe. Der Spielstand speichert die Größe.
+- Gleiche Startkränze, zusammenhängendes Land und feste Budgets pro Warengruppe. Neue Partien können bei gleichem Seed gegenüber früheren Versionen abweichen.
+
 ## Beraterrat
 
 - Sieben Berater sind über den Beraterrat und F1 bis F7 erreichbar. Der Wissenschaftsberater verwendet den bestehenden Forschungsbaum samt Zielpfad und Pflichtwahl.

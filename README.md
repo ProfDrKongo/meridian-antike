@@ -21,7 +21,7 @@ Ein lokales, rundenbasiertes 4X-Spiel mit vier eigenständigen Reichen. Diese An
 
 ## Wechsel von v0.2
 
-Die [neuen Technologien, Einheiten und Gebäude](ANTIKE.md) sind nach der Erforschung von Bogen verfügbar. Neue Partien starten auf der 17×13-Hexkarte (odd-r, bis zu sechs Nachbarn je Feld). Das frühere 9×9-Quadrat bleibt für bestehende Partien spielbar. Das Spiel speichert wie bisher in `saves/antike.db`. Vor einem Versionswechsel den Server beenden und die Datenbank sichern. Mit v0.3 fortgesetzte Spielstände können neue Aufträge enthalten, die ältere Versionen nicht kennen.
+Die [neuen Technologien, Einheiten und Gebäude](ANTIKE.md) sind nach der Erforschung von Bogen verfügbar. Im Startmenü stehen Klein (15×11), Mittel (17×13, Standard) und Groß (25×19) zur Wahl (odd-r, bis zu sechs Nachbarn je Feld). Das frühere 9×9-Quadrat bleibt für bestehende Partien spielbar. Das Spiel speichert wie bisher in `saves/antike.db`. Vor einem Versionswechsel den Server beenden und die Datenbank sichern. Mit v0.3 fortgesetzte Spielstände können neue Aufträge enthalten, die ältere Versionen nicht kennen.
 
 Wenn du die bestehende Python-Umgebung aus dem Vorgängerprojekt nutzt, reichen diese Befehle in PowerShell.
 

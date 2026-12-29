@@ -53,8 +53,8 @@ class HexAPI(unittest.TestCase):
             self.assertIn('id="start-screen"', response.text)
             self.assertIn('id="menu"', response.text)
             self.assertRegex(response.text, r"style\.css\?v=[\w.-]+")
-            self.assertIn("meridian_screens.js?v=knecht1", response.text)
-            self.assertIn("meridian_screens.css?v=portrait1", response.text)
+            self.assertIn("meridian_screens.js?v=maps1", response.text)
+            self.assertIn("meridian_screens.css?v=maps1", response.text)
             self.assertIn("imperium.css?v=portrait1", response.text)
             self.assertRegex(response.text, r'type="module" src="game\.js\?v=[\w.-]+"')
             self.assertIn('id="finance-menu"', response.text)
@@ -124,7 +124,7 @@ class HexAPI(unittest.TestCase):
                 check(dict(reason="Test", actions=[a] if a==END else [a, END]))
         self.assertTrue(any(a.get("to",0)>80 for a in options))
         with self.assertRaises(ValueError):
-            check(dict(reason="Test",actions=[dict(type="MOVE",unit="C1",to=221), END]))
+            check(dict(reason="Test",actions=[dict(type="MOVE",unit="C1",to=475), END]))
 
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark
