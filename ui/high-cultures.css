@@ -1,385 +1,522 @@
 #culture-start,#disease-start {
-  display:flex;gap:.55rem;align-items:center;color:#ffe8b5;
+  display:flex;gap:.55rem;align-items:center;color:#efe6d2;
   margin-top:.7rem;font-size:.95rem;cursor:pointer
 }
-#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#e8bc69}
+#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#d8b56b}
 #court {font-size:.87rem;margin-top:8px}
 #court details {margin:0;padding:7px 10px}
 #court p {margin:.3rem 0}
-#court .court-news {display:block;padding:.4rem;border-left:2px solid #e8bc69}
+#court .court-news {display:block;padding:.4rem;border-left:2px solid #d8b56b}
 .golden-banner {
-  display:block;margin:.4rem 0;padding:.6rem 1rem;color:#211403;
-  background:linear-gradient(110deg,#c2943d,#fff3b7,#ce9134);text-align:center
+  display:block;margin:.4rem 0;padding:.6rem 1rem;color:#141b24;
+  background:linear-gradient(110deg,#b89246,#f5e4b2,#c99a42);text-align:center
 }
+
+/* City Screen: cool slate / night-blue palette with ivory text & subtle brass accents */
 #city-menu.high-city,#city-menu.civ3-city {
-  width:min(1260px,calc(100vw - 24px));
-  height:min(860px,calc(100dvh - 20px));
-  max-height:calc(100dvh - 20px);
-  border:1.5px solid #a8854c;
-  background:#15120e;
-  box-shadow:0 22px 58px #000c, inset 0 1px 0 #ffe4a633;
+  --cs-bg:#0f1822;
+  --cs-surface:#162230;
+  --cs-surface-deep:#0c141d;
+  --cs-surface-hover:#1d2c3e;
+  --cs-border:rgba(165, 190, 215, 0.22);
+  --cs-border-strong:rgba(165, 190, 215, 0.36);
+  --cs-text:#efe6d2;
+  --cs-muted:#9eb1c6;
+  --cs-accent:#d8b56b;
+  --cs-accent-soft:rgba(216, 181, 107, 0.28);
+  width:min(1280px,calc(100vw - 24px));
+  height:min(880px,calc(100dvh - 18px));
+  max-height:calc(100dvh - 18px);
+  border:1.5px solid var(--cs-border-strong);
+  background:var(--cs-bg);
+  color:var(--cs-text);
+  box-shadow:0 24px 64px rgba(3, 7, 12, 0.85), inset 0 1px 0 rgba(210, 228, 246, 0.14);
 }
-#city-menu.high-city.is-golden {border-color:#ffdc81;box-shadow:0 0 34px #ffbe4699}
+#city-menu.high-city.is-golden {
+  border-color:var(--cs-accent);
+  box-shadow:0 0 32px rgba(216, 181, 107, 0.42), 0 24px 64px rgba(3, 7, 12, 0.85);
+}
 #city-menu [hidden] {display:none!important}
+
 .civ3-city .city-menu-shell {
   display:flex;flex-direction:column;height:100%;max-height:100%;
   padding:0;overflow:hidden;
-  background:linear-gradient(180deg,#231c15,#17130f);
-  scrollbar-color:#82673d #14110d;
+  background:linear-gradient(180deg,#121d2a 0%,var(--cs-bg) 100%);
+  scrollbar-color:#445970 var(--cs-surface-deep);
 }
 .civ3-city .city-menu-header {
   flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-  align-items:center;gap:12px;margin:0;padding:8px 14px;min-height:58px;
-  background:linear-gradient(90deg,#1a140f,#2d2217 45%,#1c1610);
-  border-bottom:1px solid #96743f;
-  border-top:3px solid var(--civic,#c99d4e);
+  align-items:center;gap:12px;margin:0;padding:7px 14px;min-height:54px;
+  background:linear-gradient(90deg,#0d1620,#162331 50%,#0d1620);
+  border-bottom:1px solid var(--cs-border-strong);
+  border-top:3px solid var(--civic,var(--cs-accent));
 }
 .high-city .city-menu-header {
-  padding:8px 14px;margin:0;min-height:58px;
-  background:linear-gradient(90deg,#14100cf0,#251d15e8 50%,#14100cf2),
-    var(--leader) left 20% / 64px auto no-repeat,
-    url(memphis.webp) 80% 47% / cover;
+  padding:7px 14px;margin:0;min-height:54px;
+  background:linear-gradient(90deg,#0d1620ee,#162331e6 50%,#0d1620f2),
+    var(--leader) left 22% / 62px auto no-repeat,
+    url(memphis.webp) 82% 46% / cover;
 }
 .high-city:not([data-realm=A]) .city-menu-header {
-  background-image:linear-gradient(90deg,#14100cf0,#251d15e8 50%,#14100cf2),
-    var(--leader) left 20% / 64px auto no-repeat
+  background-image:linear-gradient(90deg,#0d1620ee,#162331e6 50%,#0d1620f2),
+    var(--leader) left 22% / 62px auto no-repeat;
 }
 .city-header-resources {
   display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;
 }
 .city-res-pill {
-  font-size:.73rem;line-height:1.2;padding:2px 6px;border-radius:999px;
-  background:#221b14;border:1px solid #6e5938;color:#ead9b6;white-space:nowrap;
+  font-size:.72rem;line-height:1.2;padding:2px 7px;border-radius:999px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);color:var(--cs-text);
+  white-space:nowrap;
 }
 .city-res-pill.is-local {
-  border-color:#d8b163;background:#332613;color:#ffeab5;font-weight:600;
+  border-color:var(--cs-accent-soft);background:#1b2c3f;color:#f7eccd;font-weight:600;
 }
-.city-res-empty {font-size:.74rem;color:#9e9079}
+.city-res-empty {font-size:.73rem;color:var(--cs-muted)}
 .city-title-center {text-align:center;min-width:0}
 .civ3-city .city-menu-header h2 {
-  margin:0;padding:0;font:700 clamp(1.05rem,2vw,1.45rem)/1.15 var(--serif,Georgia,serif);
-  color:#ffe3a4;text-shadow:0 1px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin:0;padding:0;font:700 clamp(1.05rem,1.9vw,1.4rem)/1.15 var(--serif,Georgia,serif);
+  color:var(--cs-text);text-shadow:0 1px 4px rgba(0, 0, 0, 0.7);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .civ3-city .city-menu-header p {
-  margin:2px 0 0;font-size:.76rem;color:#d6c5a3;text-shadow:0 1px 3px #000;white-space:nowrap;
+  margin:1px 0 0;font-size:.75rem;color:var(--cs-muted);
+  text-shadow:0 1px 3px rgba(0, 0, 0, 0.65);white-space:nowrap;
 }
 .city-header-right {
   display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;
 }
 .city-header-culture {
   display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;
-  font-size:.75rem;color:#f3e1b7;text-align:right;white-space:nowrap;
+  font-size:.74rem;color:var(--cs-text);text-align:right;white-space:nowrap;
 }
-.city-header-culture strong {color:#ffd982;font-size:.82rem}
-.city-header-culture small {color:#c7b89a;font-size:.71rem}
-#districts,#catalog-filter,.high-chips {display:flex;flex-wrap:wrap;gap:4px}
-#districts {
-  flex:0 0 auto;position:static;background:#1a1510;
-  border-bottom:1px solid #7d6238;margin:0;padding:4px 12px;
+.city-header-culture strong {color:var(--cs-accent);font-size:.82rem}
+.city-header-culture small {color:var(--cs-muted);font-size:.7rem}
+.civ3-city #city-menu-close {
+  background:var(--cs-surface);border:1px solid var(--cs-border-strong);color:var(--cs-text);
 }
-#districts button,#catalog-filter button {
-  flex:1 1 auto;padding:4px 8px;font-size:.78rem;white-space:nowrap;border-radius:4px;
-}
-#catalog-filter {flex:0 0 auto;margin:4px 0}
-#districts [aria-pressed=true],#catalog-filter [aria-pressed=true] {
-  background:linear-gradient(#ffdf9a,#cf9941);border-color:#f6cb80;color:#181507;font-weight:700;
-}
-#city-pages {
-  flex:1 1 0;min-height:0;overflow-y:auto;padding:10px 14px;
-}
-.high-page {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
-.high-card,.high-city .city-menu-active,.high-city .city-menu-stat {
-  border-radius:4px;padding:.55rem .7rem;
-  background:linear-gradient(150deg,#261f17,#181410);
-  border:1px solid #6b5636;
-}
-.high-card.wide,.high-city .city-supply {grid-column:1/-1}
-.high-card h3 {margin:0 0 .35rem;font:normal 1.05rem var(--serif);color:var(--gold)}
-.high-card h4 {margin:0}
-.high-card p {margin:.3rem 0;font-size:.84rem}
-.high-line,.high-plan {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.high-plan {margin:0 0 .35rem;color:#d9c69e;font-size:.78rem}
-.high-line {padding:.28rem 0}
-.high-line + .high-line {border-top:1px solid #ffffff14}
-.high-line div {flex:1 1 11rem}
-.high-line b,.high-line strong {color:#ffebbf}
-.high-line small {display:block;max-width:62ch;color:var(--muted)}
-.high-city .high-effect,.high-card .positive {color:#acdeb5}
-.high-card .negative,.high-alert {color:#ffb19b}
-.high-chips span {font-size:.8rem;padding:.15rem .45rem;background:#120f0c;border-radius:4px}
-.high-skyline {display:flex;gap:.5rem;flex-wrap:wrap}
-.high-skyline div {
-  padding:.35rem .65rem;text-align:center;border:1px solid #bf9f60;background:#241c14;
-  display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.78rem
-}
-.high-skyline .planned {border-style:dashed;color:#a6c5dc;background:#213643}
-.high-skyline b {font-size:1.45rem;line-height:1.25}
-.high-skyline ~ button {display:block;margin-top:.7rem}
-
-/* Fixed 4-column Civ-3 lower dashboard: always shows buildings, luxury/garrison, balances & production dock */
-.civ3-city .city-dashboard {
-  flex:1 1 0;min-height:0;overflow:hidden;
-  display:grid;
-  grid-template-columns:minmax(165px,0.88fr) minmax(165px,0.88fr) minmax(195px,1.02fr) minmax(360px,1.8fr);
-  gap:8px;padding:8px 12px 10px;
-}
-.city-dash-col {
-  display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
-  padding:7px 8px;border-radius:5px;
-  background:linear-gradient(180deg,#211a14,#16120e);
-  border:1px solid #5e4b30;
-}
-.city-dash-col h3 {
-  flex:0 0 auto;margin:0 0 5px;padding-bottom:3px;
-  font:700 .78rem/1.2 system-ui,-apple-system,sans-serif;
-  letter-spacing:.06em;text-transform:uppercase;color:#e8c477;
-  border-bottom:1px solid #5e4b3077;
-}
-.city-dash-col h3:not(:first-child) {margin-top:8px}
-.city-dash-scroll {
-  flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;
-  scrollbar-width:thin;scrollbar-color:#7d633b #14100c;
-  padding-right:2px;
-}
-#city-menu-buildings {margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
-.city-bldg-row {
-  display:flex;flex-direction:column;gap:1px;padding:4px 6px;border-radius:3px;
-  background:#120f0b;border:1px solid #443726;
-}
-.city-bldg-row.is-wonder {border-color:#c9a14e;background:#261d10}
-.city-bldg-name {font-size:.8rem;font-weight:600;color:#f3e3c2}
-.city-bldg-eff {font-size:.7rem;line-height:1.2;color:#b8aa8f}
-
-.city-menu-luxury {flex:0 0 auto;display:flex;flex-direction:column;gap:3px}
-.city-lux-chips {display:flex;flex-wrap:wrap;gap:3px}
-.city-lux-pill {
-  font-size:.72rem;padding:2px 6px;border-radius:999px;
-  background:#2d2214;border:1px solid #9d7d44;color:#ffe4a3;
-}
-.city-garrison-row {
-  margin:0 0 3px;padding:4px 6px;border-radius:3px;
-  background:#120f0b;border:1px solid #443726;font-size:.78rem;color:#ead9b8;
-}
-.civ3-city .city-menu-yields {
-  display:flex;flex-direction:column;gap:5px;margin:0;
-}
-.city-health-compact {
-  flex:0 0 auto;margin-top:5px;padding-top:4px;border-top:1px solid #4d3e28;
-  font-size:.74rem;color:#d6c6a7;line-height:1.3;
+.civ3-city #city-menu-close:hover:not(:disabled) {
+  background:var(--cs-surface-hover);border-color:var(--cs-accent);
 }
 
-/* Active production & Civ-3 segmented shield grid */
-.civ3-city .city-menu-active {
-  flex:0 0 auto;display:flex;flex-direction:column;gap:4px;padding:7px 8px;
-  background:#14100c;border:1px solid #8a6c3c;border-radius:4px;
-}
-.city-active-head,.city-active-meta {
-  display:flex;align-items:center;justify-content:space-between;gap:6px;
-}
-.city-active-head strong {font-size:.88rem;color:#ffe7a8}
-.city-active-turns {
-  font-size:.78rem;font-weight:700;padding:1px 6px;border-radius:999px;
-  background:#362814;border:1px solid #c9a14e;color:#ffeaaf;
-}
-.city-active-meta {font-size:.72rem;color:#c9ba9d}
-.city-active-meta button {padding:2px 7px;font-size:.73rem}
-.city-shield-grid {
-  display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;
-  padding:2px;border-radius:3px;background:#0d0a08;border:1px solid #4c3d27;
-}
-.city-shield-cell {
-  height:9px;border-radius:2px;background:#272018;border:1px solid #3c3123;
-}
-.city-shield-cell.is-filled {
-  background:linear-gradient(180deg,#ffe08a,#c98d32);border-color:#ffefb3;
-}
-.city-pipeline-compact {
-  flex:0 0 auto;max-height:76px;overflow-y:auto;margin-top:4px;padding:3px 6px;
-  background:#120f0b;border:1px solid #403424;border-radius:3px;font-size:.73rem;
-}
-.city-pipeline-compact h4 {margin:0 0 2px;font-size:.7rem;text-transform:uppercase;color:#d6b163}
-.city-pipeline-compact .high-line {padding:2px 0;gap:4px}
-.city-pipeline-compact .high-line button {padding:1px 5px;font-size:.68rem}
-.city-pipeline-compact .high-effect {display:none}
-#city-pipeline h4 {margin:0 0 2px;color:var(--gold)}
-
-/* Compact 2-column quick-build chip matrix (1-click start/switch without scrolling) */
-.civ3-city .city-menu-options {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  align-content:start;gap:4px;margin-top:2px;
-}
-.civ3-city .city-menu-group-title {
-  grid-column:1 / -1;margin:4px 0 1px;padding:0 0 2px;
-  font-size:.69rem;color:#d8b467;border-bottom:1px solid #5c4b3155;
-}
-.civ3-city .city-quick-chip {
-  display:flex;align-items:center;gap:4px;min-width:0;padding:2px 4px;
-  background:#1b1510;border:1px solid #59472d;border-radius:4px;
-}
-.civ3-city .city-quick-chip:hover {border-color:#d8b263}
-.civ3-city .city-quick-chip.is-active {
-  border-color:#f2cb72;background:#2f2412;
-}
-.civ3-city .city-quick-chip.is-locked {opacity:.62;background:#13100c}
-.civ3-city .city-build-thumb {
-  flex:0 0 28px;width:28px;height:28px;object-fit:contain;border-radius:3px;background:#0e0b08;
-}
-.city-chip-btn {
-  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;
-  text-align:left;padding:3px 5px;gap:1px;border:0;background:transparent;color:#f5e5c4;
-}
-.city-chip-btn:hover {background:#ffffff0d}
-.city-chip-name {
-  font-size:.77rem;font-weight:700;line-height:1.15;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
-}
-.city-chip-meta {
-  font-size:.69rem;line-height:1.1;color:#cfbe9a;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
-}
-.city-chip-queue-btn {
-  flex:0 0 auto;width:22px;height:24px;padding:0;font-size:.85rem;font-weight:700;
-  border-radius:3px;border:1px solid #6e5938;background:#261e15;color:#f0cf84;
-}
-.civ3-city .city-menu-build-detail {padding:2px 4px}
-.civ3-city .city-menu-build-detail strong {font-size:.75rem;color:#d6c7a8}
-.civ3-city .city-menu-build-status {font-size:.67rem;text-align:left;color:#9d8e77}
-
-@media (max-width:960px),(max-height:650px) {
-  #city-menu.high-city,#city-menu.civ3-city {height:auto;max-height:calc(100dvh - 16px)}
-  .civ3-city .city-menu-shell {overflow-y:auto}
-  .civ3-city .city-menu-header {grid-template-columns:1fr auto;gap:6px}
-  .city-header-resources {display:none}
-  .civ3-city .city-dashboard {grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;flex:0 0 auto}
-  .city-dash-col {overflow:visible}
-  .city-dash-scroll {overflow:visible;max-height:none}
-}
-@media (max-width:600px) {
-  .civ3-city .city-dashboard,.high-page,.civ3-city .city-menu-options {grid-template-columns:1fr}
-}
-
-.disease-bars {display:grid;gap:.55rem;margin:.6rem 0}
-.disease-row {display:grid;gap:2px}
-.disease-row small {color:var(--muted)}
-.disease-row[data-level=signs] strong {color:#f0dc9a}
-.disease-row[data-level=warning] strong {color:#ffc37a}
-.disease-row[data-level=crisis] strong {color:#ff9c7d}
-.disease-actions {display:flex;flex-wrap:wrap;gap:6px;margin:.55rem 0}
-.disease-actions button {flex:1 1 15rem;text-align:left}
-.disease-rules {display:block;margin-top:.35rem;font-size:.82rem;color:var(--muted)}
-.disease-chronicle {margin:.6rem 0 0;padding-top:.45rem;border-top:1px solid rgba(232,188,105,.25)}
-.disease-chronicle h4 {margin:0 0 .25rem;font-size:.88rem;color:#e8bc69}
-.disease-chronicle ol {margin:0;padding-left:1.15rem;display:grid;gap:.15rem}
-.disease-chronicle li {font-size:.85rem;line-height:1.35}
-.disease-chronicle p {margin:0;font-size:.85rem}
-.disease-variant-chip {border:1px solid #d9b566aa;color:#ffe6a8;background:#1a1710!important}
-@media (prefers-reduced-motion: reduce) {
-  .disease-chronicle, .disease-variant-chip {transition:none;animation:none}
-}
-.progress-disease-pest > span {background:linear-gradient(90deg,#8d4a2b,#d98b5a)}
-.progress-disease-malaria > span {background:linear-gradient(90deg,#2f6f66,#7fc9ae)}
-.progress-disease-cholera > span {background:linear-gradient(90deg,#2d5f86,#8fc4e8)}
-.city-nav-group {display:flex;align-items:center;gap:8px;min-width:0;justify-content:center}
-.city-nav-btn {
-  min-width:30px;min-height:30px;padding:0;border-radius:50%;
-  border:1px solid #c9a25288;background:#241c14cc;color:#f5dfa6;font-size:1.15rem;line-height:1;
-}
-.city-nav-btn:disabled {opacity:.35;cursor:not-allowed}
+/* Framed city & countryside viewport */
 .city-round1-banner {
-  flex:0 0 auto;margin:0;padding:.4rem .85rem;border-bottom:1px solid #e6b85c;
-  background:linear-gradient(90deg,#3a2810ee,#24190aee);color:#ffe7a8;font-size:.82rem;font-weight:600;
+  flex:0 0 auto;margin:0;padding:.36rem .85rem;border-bottom:1px solid var(--cs-accent-soft);
+  background:linear-gradient(90deg,#1a2736,#14202d);color:var(--cs-text);
+  font-size:.8rem;font-weight:600;
 }
 .city-diorama {
-  flex:0 0 auto;margin:0;padding:0;border-bottom:1px solid #917447;
-  background:#1c2d35;display:grid;gap:0;overflow:hidden;
+  flex:0 0 auto;margin:0;padding:0;border-bottom:1px solid var(--cs-border);
+  background:var(--cs-surface-deep);display:grid;gap:0;overflow:hidden;
 }
-.city-diorama-visual {width:100%;display:block;line-height:0;background:#243a47}
+.city-diorama-visual {
+  width:100%;display:block;line-height:0;padding:6px 12px 0;background:var(--cs-surface-deep);
+}
 .city-scene-stage {
-  position:relative;width:100%;height:clamp(146px,21vh,228px);overflow:hidden;background:#243a47;
+  position:relative;width:100%;height:clamp(144px,20vh,204px);
+  border-radius:6px;border:1px solid var(--cs-border-strong);
+  overflow:hidden;background:#10202e;
+  box-shadow:inset 0 0 24px rgba(7, 12, 18, 0.5);
 }
-.city-scene-canvas {
-  width:100%;height:100%;display:block;object-fit:cover;
+.city-scene-canvas,
+.city-diorama-svg {
+  width:100%;height:100%;display:block;object-fit:cover;object-position:center 45%;
 }
-.city-scene-overlay {
-  position:absolute;inset:0;pointer-events:none;
+.city-diorama-svg {
+  max-width:none;height:clamp(144px,20vh,204px);border:1px solid var(--cs-border-strong);border-radius:6px;
 }
+.city-scene-overlay {position:absolute;inset:0;pointer-events:none}
 .city-scene-pin {
   position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
   display:inline-flex;align-items:center;justify-content:center;gap:4px;
   max-width:236px;padding:2px 8px;border-radius:5px;
-  background:#0c151beb;border:1px solid #c9a45ac4;color:#f5e7c6;
+  background:rgba(12, 20, 29, 0.92);border:1px solid var(--cs-border-strong);color:var(--cs-text);
   font:600 .72rem/1.25 var(--serif, Georgia, serif);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  box-shadow:0 2px 7px #000c;z-index:2;cursor:help;
+  box-shadow:0 2px 7px rgba(0, 0, 0, 0.72);z-index:2;cursor:help;
 }
 .city-scene-pin.is-compact {
   width:26px;height:24px;max-width:none;padding:0;border-radius:999px;
-  background:radial-gradient(circle at 38% 32%,#23333d,#0d161cf2);
-  border-color:#d1ad63cc;font-size:.82rem;overflow:visible;
+  background:radial-gradient(circle at 38% 32%,#203144,#0c141df2);
+  border-color:var(--cs-border-strong);font-size:.82rem;overflow:visible;
 }
 .city-scene-pin.is-compact:hover,
 .city-scene-pin.is-compact:focus-visible {
   width:auto;height:auto;padding:2px 8px;border-radius:6px;z-index:8;
-  background:#12212bf8;border-color:#f6d47d;
+  background:#162434f8;border-color:var(--cs-accent);
 }
 .city-scene-pin.is-compact:hover::after,
 .city-scene-pin.is-compact:focus-visible::after {
   content:attr(data-label);
-  font:600 .72rem/1.25 var(--serif, Georgia, serif);color:#fff1cc;
+  font:600 .72rem/1.25 var(--serif, Georgia, serif);color:var(--cs-text);
 }
 .city-scene-pin:hover,
 .city-scene-pin:focus-visible,
 .city-scene-sector:hover,
 .city-scene-sector:focus-visible {
-  z-index:8;border-color:#ffe08c;box-shadow:0 0 0 1px #ffe08c66, 0 4px 12px #000e;
+  z-index:8;border-color:var(--cs-accent);
+  box-shadow:0 0 0 1px rgba(216, 181, 107, 0.35), 0 4px 12px rgba(0, 0, 0, 0.85);
 }
 .city-scene-pin.is-core {
-  border-color:#f0ca72;background:#1a150cf0;color:#ffe9ad;font-weight:700;z-index:4;
+  border-color:var(--cs-accent);background:rgba(15, 24, 34, 0.94);color:var(--cs-text);
+  font-weight:700;z-index:4;
 }
 .city-scene-pin.is-construction {
-  border:1.5px dashed #ffd978;background:#261d0cf2;color:#ffe69b;z-index:5;
+  border:1.5px dashed var(--cs-accent);background:rgba(20, 31, 44, 0.94);color:#f6e2ae;z-index:5;
 }
 .city-scene-pin.is-wonder {
-  border-color:#f6d374;background:#2b200df0;color:#ffeca8;z-index:3;
+  border-color:var(--cs-accent);background:rgba(22, 34, 48, 0.94);color:#f7eccd;z-index:3;
 }
 .city-scene-sector {
   position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
   display:inline-flex;align-items:center;gap:4px;
   max-width:186px;padding:1px 7px;border-radius:999px;
-  background:#0b151ae6;border:1px solid #c9a45aa8;color:#fff4d4;
-  font-size:.72rem;line-height:1.2;white-space:nowrap;
-  box-shadow:0 2px 7px #000b;z-index:2;cursor:help;
+  background:rgba(12, 20, 29, 0.9);border:1px solid var(--cs-border-strong);color:var(--cs-text);
+  font-size:.71rem;line-height:1.2;white-space:nowrap;
+  box-shadow:0 2px 7px rgba(0, 0, 0, 0.68);z-index:2;cursor:help;
 }
 .city-scene-sector.is-construction {
-  border:1.5px dashed #ffd978;background:#211a0de8;
+  border:1.5px dashed var(--cs-accent);background:rgba(20, 31, 44, 0.92);
 }
-.city-sector-tf {
-  padding-right:4px;border-right:1px solid #ffffff29;
-}
-.city-food-factors {
-  display:block;margin-top:2px;font-size:.72rem;line-height:1.25;color:#d6ccb4;
-}
-.city-menu-stat.is-stalled {border-color:#b88e44}
-.city-menu-stat.is-negative {border-color:#c95c49;background:#261411cc}
-.city-menu-stat.is-negative strong,
-.city-food-factors.is-negative {color:#ffb199}
-.city-food-factors.is-stalled {color:#f2d28b}
-.city-diorama-svg {
-  width:100%;max-width:none;height:clamp(146px,21vh,228px);object-fit:cover;display:block;border:0;
-}
+.city-sector-tf {padding-right:4px;border-right:1px solid rgba(165, 190, 215, 0.24)}
+
 .city-citizens-strip {
-  display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:.76rem;
-  padding:4px 12px;border-top:1px solid #c9a25244;background:#16120e;
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:.75rem;
+  padding:4px 12px;margin-top:5px;border-top:1px solid var(--cs-border);
+  background:#111b26;color:var(--cs-muted);
 }
 .city-citizen-badge {
-  padding:1px 7px;border-radius:999px;background:#221c15;border:1px solid #6b5839;color:#efe3c6;
-  font-size:.74rem;line-height:1.3;
+  padding:1px 7px;border-radius:999px;background:var(--cs-surface);
+  border:1px solid var(--cs-border);color:var(--cs-text);
+  font-size:.73rem;line-height:1.3;
 }
 .city-citizen-badge.is-clickable {cursor:pointer}
-.city-citizen-badge.is-clickable:hover {border-color:#f4cf7c;background:#332717}
-.city-citizen-badge.is-happy {border-color:#7cc48b;background:#16281c}
-.city-citizen-badge.is-unhappy {border-color:#e08670;background:#2c1815}
-.city-spec-count {margin-left:auto;color:#bfb094;font-size:.72rem}
+.city-citizen-badge.is-clickable:hover {border-color:var(--cs-accent);background:var(--cs-surface-hover)}
+.city-citizen-badge.is-happy {border-color:rgba(124, 196, 139, 0.65);background:rgba(22, 48, 36, 0.85)}
+.city-citizen-badge.is-unhappy {border-color:rgba(224, 134, 112, 0.68);background:rgba(52, 26, 26, 0.85)}
+.city-spec-count {margin-left:auto;color:var(--cs-muted);font-size:.71rem}
+
+/* District tabs & compact plan strip */
+#districts,#catalog-filter,.high-chips {display:flex;flex-wrap:wrap;gap:4px}
+#districts {
+  flex:0 0 auto;position:static;background:#111c28;
+  border-bottom:1px solid var(--cs-border);margin:0;padding:4px 12px;
+}
+#districts button,#catalog-filter button {
+  padding:3px 9px;font-size:.75rem;white-space:nowrap;border-radius:4px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);color:var(--cs-muted);
+}
+#districts button {flex:1 1 auto}
+#districts button:hover,#catalog-filter button:hover {
+  background:var(--cs-surface-hover);color:var(--cs-text);border-color:var(--cs-border-strong);
+}
+#catalog-filter {flex:0 0 auto;margin:0;gap:3px}
+#catalog-filter button {padding:2px 7px;font-size:.71rem}
+#districts [aria-pressed=true],#catalog-filter [aria-pressed=true] {
+  background:linear-gradient(180deg,#25394f,#1a2b3e);
+  border-color:var(--cs-accent);color:var(--cs-text);font-weight:700;
+  box-shadow:inset 0 -2px 0 var(--cs-accent);
+}
+#city-pages {
+  flex:1 1 0;min-height:0;overflow-y:auto;padding:10px 14px;
+  background:var(--cs-bg);
+}
+#city-menu[data-page="Übersicht"] #city-pages {
+  flex:0 0 auto;min-height:auto;overflow:visible;padding:3px 12px;
+  border-bottom:1px solid var(--cs-border);background:#101924;
+}
+#city-menu[data-page="Übersicht"] #city-pages .high-plan {margin:0}
+
+/* Sub-pages cards */
+.high-page {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.high-card,.high-city .city-menu-active,.high-city .city-menu-stat {
+  border-radius:5px;padding:.55rem .7rem;
+  background:linear-gradient(160deg,var(--cs-surface),#111b26);
+  border:1px solid var(--cs-border);
+}
+.high-card.wide,.high-city .city-supply {grid-column:1/-1}
+.high-card h3 {margin:0 0 .35rem;font:normal 1.02rem var(--serif);color:var(--cs-text)}
+.high-card h4 {margin:0;color:var(--cs-text)}
+.high-card p {margin:.28rem 0;font-size:.83rem;color:var(--cs-text)}
+.high-line,.high-plan {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.high-plan {margin:0 0 .35rem;color:var(--cs-muted);font-size:.76rem}
+.high-line {padding:.28rem 0}
+.high-line + .high-line {border-top:1px solid var(--cs-border)}
+.high-line div {flex:1 1 11rem}
+.high-line b,.high-line strong {color:var(--cs-text)}
+.high-line small {display:block;max-width:62ch;color:var(--cs-muted)}
+.high-city .high-effect,.high-card .positive {color:#9ad6ac}
+.high-card .negative,.high-alert {color:#f4a293}
+.high-chips span {
+  font-size:.78rem;padding:.15rem .45rem;background:var(--cs-surface-deep);
+  border:1px solid var(--cs-border);border-radius:4px;color:var(--cs-text);
+}
+.high-skyline {display:flex;gap:.5rem;flex-wrap:wrap}
+.high-skyline div {
+  padding:.35rem .65rem;text-align:center;border:1px solid var(--cs-border-strong);
+  background:var(--cs-surface-deep);border-radius:4px;
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.78rem
+}
+.high-skyline .planned {border-style:dashed;border-color:var(--cs-accent);color:#b7cde2;background:#132638}
+.high-skyline b {font-size:1.45rem;line-height:1.25}
+.high-skyline ~ button {display:block;margin-top:.7rem}
+
+/* Middle 2-row cockpit: left 2x2 KPI tiles, right scroll-free quick-build selector */
+.city-cockpit {
+  flex:0 0 auto;display:grid;
+  grid-template-columns:minmax(310px,0.92fr) minmax(440px,1.48fr);
+  gap:8px;padding:7px 12px 0;
+}
+.city-cockpit-summary {display:flex;flex-direction:column;min-width:0}
+.city-cockpit-kpis {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;height:100%;
+}
+.city-cockpit-kpi {
+  display:flex;flex-direction:column;justify-content:center;gap:2px;
+  padding:6px 9px;border-radius:5px;min-width:0;
+  background:linear-gradient(160deg,var(--cs-surface),#111b26);
+  border:1px solid var(--cs-border);
+}
+.city-cockpit-kpi.is-stalled {border-color:var(--cs-accent-soft)}
+.city-cockpit-kpi.is-negative {border-color:rgba(217, 108, 92, 0.65);background:rgba(44, 24, 28, 0.85)}
+.city-cockpit-kpi-label {
+  font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--cs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.city-cockpit-kpi-value {
+  font-size:.86rem;line-height:1.2;color:var(--cs-text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.city-cockpit-kpi-sub {
+  font-size:.7rem;line-height:1.2;color:var(--cs-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.city-cockpit-kpi.is-negative .city-cockpit-kpi-value,
+.city-cockpit-kpi.is-negative .city-cockpit-kpi-sub {color:#f5aba0}
+
+.city-cockpit-builder {
+  display:flex;flex-direction:column;min-width:0;min-height:0;
+  max-height:clamp(148px,22vh,204px);
+  padding:6px 8px;border-radius:5px;
+  background:linear-gradient(180deg,var(--cs-surface),#111b26);
+  border:1px solid var(--cs-border);
+}
+.city-cockpit-builder-head {
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;flex-wrap:wrap;margin-bottom:5px;padding-bottom:4px;
+  border-bottom:1px solid var(--cs-border);
+}
+.city-cockpit-builder-head h3 {
+  margin:0;padding:0;border:0;
+  font:700 .75rem/1.2 system-ui,-apple-system,sans-serif;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--cs-text);
+}
+
+/* Quick-build chip matrix (3 columns on desktop, 2 on compact laptop) */
+.civ3-city .city-menu-options {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  align-content:start;gap:4px;margin-top:0;
+}
+.civ3-city .city-menu-group-title {
+  grid-column:1 / -1;margin:3px 0 1px;padding:0 0 2px;
+  font-size:.67rem;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--cs-muted);border-bottom:1px solid var(--cs-border);
+}
+.civ3-city .city-quick-chip {
+  display:flex;align-items:center;gap:4px;min-width:0;padding:2px 4px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);border-radius:4px;
+}
+.civ3-city .city-quick-chip:hover {border-color:var(--cs-border-strong);background:var(--cs-surface-hover)}
+.civ3-city .city-quick-chip.is-active {
+  border-color:var(--cs-accent);background:rgba(216, 181, 107, 0.14);
+}
+.civ3-city .city-quick-chip.is-locked {opacity:.6;background:#0b121a}
+.civ3-city .city-build-thumb {
+  flex:0 0 26px;width:26px;height:26px;object-fit:contain;
+  border-radius:3px;background:#091018;
+}
+.city-chip-btn {
+  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;
+  text-align:left;padding:2px 4px;gap:1px;border:0;background:transparent;color:var(--cs-text);
+}
+.city-chip-btn:hover {background:rgba(165, 190, 215, 0.08)}
+.city-chip-name {
+  font-size:.75rem;font-weight:700;line-height:1.15;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.city-chip-meta {
+  font-size:.68rem;line-height:1.1;color:var(--cs-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.city-chip-queue-btn {
+  flex:0 0 auto;width:21px;height:22px;padding:0;font-size:.82rem;font-weight:700;
+  border-radius:3px;border:1px solid var(--cs-border-strong);
+  background:var(--cs-surface);color:var(--cs-accent);
+}
+.city-chip-queue-btn:hover {background:var(--cs-surface-hover);border-color:var(--cs-accent)}
+.civ3-city .city-menu-build-detail {padding:2px 4px}
+.civ3-city .city-menu-build-detail strong {font-size:.74rem;color:var(--cs-text)}
+.civ3-city .city-menu-build-status {font-size:.66rem;text-align:left;color:var(--cs-muted)}
+
+/* Lower 4-column dashboard: Buildings, Luxury/Garrison, Balances, Production Dock */
+.civ3-city .city-dashboard {
+  flex:1 1 0;min-height:0;overflow:hidden;
+  display:grid;
+  grid-template-columns:minmax(170px,0.95fr) minmax(170px,0.92fr) minmax(200px,1.03fr) minmax(260px,1.25fr);
+  gap:8px;padding:8px 12px 10px;
+}
+.city-dash-col {
+  display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+  padding:7px 9px;border-radius:5px;
+  background:linear-gradient(180deg,var(--cs-surface),#111b26);
+  border:1px solid var(--cs-border);
+}
+.city-dash-col h3 {
+  flex:0 0 auto;margin:0 0 5px;padding-bottom:3px;
+  font:700 .75rem/1.2 system-ui,-apple-system,sans-serif;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--cs-text);
+  border-bottom:1px solid var(--cs-border);
+}
+.city-dash-col h3:not(:first-child) {margin-top:8px}
+.city-dash-scroll {
+  flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:thin;scrollbar-color:#445970 var(--cs-surface-deep);
+  padding-right:2px;
+}
+#city-menu-buildings {margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.city-bldg-row {
+  display:flex;flex-direction:column;gap:1px;padding:4px 6px;border-radius:4px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);
+}
+.city-bldg-row.is-wonder {border-color:var(--cs-accent-soft);background:#182636}
+.city-bldg-name {font-size:.79rem;font-weight:600;color:var(--cs-text)}
+.city-bldg-eff {font-size:.69rem;line-height:1.2;color:var(--cs-muted)}
+
+.city-menu-luxury {flex:0 0 auto;display:flex;flex-direction:column;gap:3px}
+.city-lux-chips {display:flex;flex-wrap:wrap;gap:3px}
+.city-lux-pill {
+  font-size:.71rem;padding:2px 6px;border-radius:999px;
+  background:#19283a;border:1px solid var(--cs-accent-soft);color:var(--cs-text);
+}
+.city-garrison-row {
+  margin:0 0 3px;padding:4px 6px;border-radius:4px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);
+  font-size:.77rem;color:var(--cs-text);
+}
+.civ3-city .city-menu-yields {
+  display:flex;flex-direction:column;gap:5px;margin:0;
+}
+.civ3-city .city-menu-stat-label {color:var(--cs-muted);font-size:.72rem}
+.civ3-city .city-menu-stat strong {color:var(--cs-text);font-size:.86rem}
+.city-food-factors {
+  display:block;margin-top:2px;font-size:.71rem;line-height:1.25;color:var(--cs-muted);
+}
+.city-menu-stat.is-stalled {border-color:var(--cs-accent-soft)}
+.city-menu-stat.is-negative {border-color:rgba(217, 108, 92, 0.65);background:rgba(44, 24, 28, 0.85)}
+.city-menu-stat.is-negative strong,
+.city-food-factors.is-negative {color:#f5aba0}
+.city-food-factors.is-stalled {color:var(--cs-accent)}
+.city-health-compact {
+  flex:0 0 auto;margin-top:5px;padding-top:4px;border-top:1px solid var(--cs-border);
+  font-size:.73rem;color:var(--cs-muted);line-height:1.3;
+}
+
+/* Active production & generous build queue in Column 4 */
+.civ3-city .city-menu-active {
+  flex:0 0 auto;display:flex;flex-direction:column;gap:5px;padding:7px 8px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border-strong);border-radius:4px;
+}
+.city-active-head,.city-active-meta {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+}
+.city-active-head strong {font-size:.88rem;color:var(--cs-text)}
+.city-active-turns {
+  font-size:.76rem;font-weight:700;padding:1px 7px;border-radius:999px;
+  background:#1d2e42;border:1px solid var(--cs-accent);color:var(--cs-text);
+}
+.city-active-meta {font-size:.72rem;color:var(--cs-muted)}
+.city-active-meta button {
+  padding:2px 7px;font-size:.72rem;background:var(--cs-surface);
+  border:1px solid var(--cs-accent-soft);color:var(--cs-text);
+}
+.city-active-meta button:hover:not(:disabled) {border-color:var(--cs-accent);background:var(--cs-surface-hover)}
+.city-shield-grid {
+  display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;
+  padding:2px;border-radius:3px;background:#080f16;border:1px solid var(--cs-border);
+}
+.city-shield-cell {
+  height:9px;border-radius:2px;background:#1a2736;border:1px solid rgba(165, 190, 215, 0.14);
+}
+.city-shield-cell.is-filled {
+  background:linear-gradient(180deg,#e9c97b,#b88c3b);border-color:#f5df9f;
+}
+.city-pipeline-compact {
+  flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;margin-top:6px;padding:6px 8px;
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);border-radius:4px;
+  font-size:.74rem;scrollbar-width:thin;scrollbar-color:#445970 var(--cs-surface-deep);
+}
+.city-pipeline-compact h4 {
+  margin:0 0 4px;font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--cs-accent);
+}
+.city-pipeline-compact .high-line {padding:3px 0;gap:5px}
+.city-pipeline-compact .high-line button {
+  padding:2px 6px;font-size:.69rem;background:var(--cs-surface);
+  border:1px solid var(--cs-border);color:var(--cs-text);
+}
+.city-pipeline-compact .high-line button:hover {border-color:var(--cs-accent);background:var(--cs-surface-hover)}
+.city-pipeline-compact .high-effect {display:none}
+#city-pipeline h4 {margin:0 0 4px;color:var(--cs-accent)}
+
+.city-nav-group {display:flex;align-items:center;gap:8px;min-width:0;justify-content:center}
+.city-nav-btn {
+  min-width:30px;min-height:30px;padding:0;border-radius:50%;
+  border:1px solid var(--cs-border-strong);background:var(--cs-surface);
+  color:var(--cs-text);font-size:1.15rem;line-height:1;
+}
+.city-nav-btn:hover:not(:disabled) {border-color:var(--cs-accent);background:var(--cs-surface-hover)}
+.city-nav-btn:disabled {opacity:.35;cursor:not-allowed}
+
+/* Disease UI accents aligned with cool palette */
+.disease-bars {display:grid;gap:.55rem;margin:.6rem 0}
+.disease-row {display:grid;gap:2px}
+.disease-row small {color:var(--cs-muted,var(--muted))}
+.disease-row[data-level=signs] strong {color:#f0dc9a}
+.disease-row[data-level=warning] strong {color:#ffc37a}
+.disease-row[data-level=crisis] strong {color:#f5a292}
+.disease-actions {display:flex;flex-wrap:wrap;gap:6px;margin:.55rem 0}
+.disease-actions button {flex:1 1 15rem;text-align:left}
+.disease-rules {display:block;margin-top:.35rem;font-size:.82rem;color:var(--cs-muted,var(--muted))}
+.disease-chronicle {margin:.6rem 0 0;padding-top:.45rem;border-top:1px solid rgba(165, 190, 215, 0.22)}
+.disease-chronicle h4 {margin:0 0 .25rem;font-size:.88rem;color:#d8b56b}
+.disease-chronicle ol {margin:0;padding-left:1.15rem;display:grid;gap:.15rem}
+.disease-chronicle li {font-size:.85rem;line-height:1.35}
+.disease-chronicle p {margin:0;font-size:.85rem}
+.disease-variant-chip {border:1px solid rgba(216, 181, 107, 0.55);color:#efe6d2;background:#162230!important}
+.progress-disease-pest > span {background:linear-gradient(90deg,#8d4a2b,#d98b5a)}
+.progress-disease-malaria > span {background:linear-gradient(90deg,#2f6f66,#7fc9ae)}
+.progress-disease-cholera > span {background:linear-gradient(90deg,#2d5f86,#8fc4e8)}
+
+@media (max-width:1160px) {
+  .civ3-city .city-menu-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:960px),(max-height:650px) {
+  #city-menu.high-city,#city-menu.civ3-city {height:auto;max-height:calc(100dvh - 16px)}
+  .civ3-city .city-menu-shell {overflow-y:auto}
+  .civ3-city .city-menu-header {grid-template-columns:1fr auto;gap:6px}
+  .city-header-resources {display:none}
+  .city-cockpit {grid-template-columns:1fr}
+  .city-cockpit-builder {max-height:none}
+  .civ3-city .city-dashboard {grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;flex:0 0 auto}
+  .city-dash-col {overflow:visible}
+  .city-dash-scroll,.city-pipeline-compact {overflow:visible;max-height:none}
+}
+@media (max-width:600px) {
+  .civ3-city .city-dashboard,.high-page,.civ3-city .city-menu-options,.city-cockpit-kpis {
+    grid-template-columns:1fr;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .city-diorama, .city-scene-pin, .city-scene-sector, .city-nav-btn, .city-citizen-badge {transition:none;animation:none}
+  .disease-chronicle,.disease-variant-chip,.city-diorama,.city-scene-pin,
+  .city-scene-sector,.city-nav-btn,.city-citizen-badge {transition:none;animation:none}
 }

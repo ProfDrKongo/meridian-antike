@@ -290,8 +290,8 @@ export function layoutCitySceneOverlays({
   width = 960,
   height = 340,
 } = {}) {
-  const padX = 12
-  const padY = 12
+  const padX = 16
+  const padY = 16
   const gapX = 8
   const gapY = 6
   const cx = width * 0.5

@@ -989,7 +989,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     const outCtx = outCanvas.getContext('2d')
     if (!outCtx) return null
     const cssW = Math.max(320, Number(opts.width) || 960)
-    const cssH = Math.max(180, Number(opts.height) || 340)
+    const cssH = Math.max(150, Number(opts.height) || 340)
     const ratio = cpu ? 1 : Math.min(1.75, window.devicePixelRatio || 1)
     outCanvas.width = Math.round(cssW * ratio)
     outCanvas.height = Math.round(cssH * ratio)
@@ -1001,14 +1001,14 @@ export function createWorld(host, fallback, forceCPU=false) {
 
     try {
       effects.visible = false
-      const snapPitch = T.MathUtils.degToRad(34)
-      const snapYaw = -0.15
-      const snapDist = 6.95
+      const snapPitch = T.MathUtils.degToRad(36)
+      const snapYaw = -0.14
+      const snapDist = 8.4
       const baseY = ground.height(c.x, c.z)
-      const aimY = baseY + 0.17
-      const aimZ = c.z + 0.07
+      const aimY = baseY + 0.28
+      const aimZ = c.z + 0.04
       snapCam.aspect = cssW / cssH
-      snapCam.fov = 22.5
+      snapCam.fov = 24.5
       snapCam.position.set(
         c.x + snapDist * Math.sin(snapYaw) * Math.cos(snapPitch),
         aimY + snapDist * Math.sin(snapPitch),
@@ -1019,8 +1019,8 @@ export function createWorld(host, fallback, forceCPU=false) {
       snapCam.updateMatrixWorld()
 
       haze.color.setHex(air.day)
-      haze.near = 10.5
-      haze.far = 28
+      haze.near = 12.5
+      haze.far = 34
       sky(0.35, currentSeason || 'summer', 'clear', 'day', c.x, c.z, 3.6)
       ground.animate?.(0.35)
       flora?.(0.35, 3.6, snapCam, currentSeason || 'summer')

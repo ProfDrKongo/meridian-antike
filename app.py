@@ -22,7 +22,8 @@ from engine.game import (
     new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
-    economy_summary, economy_advisor, execute_diplomacy_interaction,
+    economy_summary, economy_advisor, execute_civic_management,
+    execute_diplomacy_interaction, legal_admin,
 )
 from difficulty import DEFAULT_LEVEL, HARDEST_LEVEL, LEVELS
 from rules.catalog import END, YIELDS, base_terrain
@@ -199,6 +200,7 @@ def view(game,n,mode,w,event) -> Frame:
         v["economyAdvisor"] = economy_advisor(w, viewer)
         if human:
             v["council"] = council_data(w, viewer, v)
+            v["adminOptions"] = legal_admin(w, viewer) if not w.get("winner") and viewer in w.get("civs", {}) else []
             if "supply" in v:
                 v["tradeBalance"] = contracts.trade_balance(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
@@ -407,15 +409,72 @@ async def diplomacy_respond_endpoint(request:Request):
             state=view(game, idx + 1, mode, next_world, event),
         )
 
+def _only_admin_frames_between(game, start_exclusive, end_inclusive):
+    if end_inclusive <= start_exclusive or not DB.exists():
+        return False
+    with closing(sqlite3.connect(DB)) as db:
+        rows = db.execute(
+            "SELECT event FROM frames WHERE game=? AND n>? AND n<=? ORDER BY n ASC",
+            (game, start_exclusive, end_inclusive),
+        ).fetchall()
+    if len(rows) != end_inclusive - start_exclusive:
+        return False
+    return all("admin_actions" in json.loads(raw) for (raw,) in rows)
+
+
+@app.post("/api/manage")
+async def manage_endpoint(request:Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültiger JSON-Request") from error
+    if not isinstance(payload, dict):
+        raise HTTPException(422, "Request muss ein JSON-Objekt sein")
+    game = payload.get("game")
+    actions = payload.get("actions")
+    if not isinstance(game, str) or not game or not isinstance(actions, list):
+        raise HTTPException(422, "game und actions (Liste) sind erforderlich")
+    async with lock:
+        idx, mode, world, _ = load(game)
+        player = world.get("player", "A")
+        if mode != "human" or player not in world.get("civs", {}):
+            raise HTTPException(403, "Reichsverwaltung ist nur in einer aktiven Spielerpartie verfügbar")
+        if world.get("winner"):
+            raise HTTPException(409, "Partie ist bereits beendet")
+        try:
+            next_world = execute_civic_management(world, player, actions)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        event = dict(
+            source="Verwaltung",
+            actor=player,
+            round=world["round"],
+            reason="Reichsverwaltung aktualisiert",
+            actions=[],
+            admin_actions=dict(player=player, actions=actions),
+        )
+        save(game, idx + 1, mode, next_world, event)
+        return view(game, idx + 1, mode, next_world, event)
+
+
 @app.post("/step")
 async def step(game:str,n:int,actions:list[dict],preview:bool=False):
-    if lock.locked():
-        raise HTTPException(409,"Server bearbeitet einen Zug")
     async with lock:
         idx,mode,w,_ = load(game)
-        if idx!=n or w["winner"] or (mode=="human" and w.get("player","A") not in w["civs"]):
+        if w["winner"] or (mode=="human" and w.get("player","A") not in w["civs"]):
             raise HTTPException(409,"Partie beendet oder veralteter Zug")
         c = w["active"]
+        if idx != n:
+            admin_interleaved = (
+                idx > n
+                and mode == "human"
+                and not actions
+                and not preview
+                and c != w.get("player", "A")
+                and _only_admin_frames_between(game, n, idx)
+            )
+            if not admin_interleaved:
+                raise HTTPException(409,"Partie beendet oder veralteter Zug")
         event: dict[str, Any]
         if mode=="human" and c==w.get("player","A"):
             plan = dict(reason="Manuelle Befehle",actions=actions+[END])
@@ -423,7 +482,7 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
                 check(plan)
                 if preview:
                     temp = ActionValidator.run(w,c,actions,False) if actions else w
-                    return view(game,n,mode,temp,{})
+                    return view(game,idx,mode,temp,{})
                 result = ActionValidator.run(w,c,plan["actions"])
             except ValueError as e:
                 raise HTTPException(422,str(e)) from e
@@ -437,8 +496,8 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
         if notice:
             event["economyNotice"] = notice
             event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
-        save(game,n+1,mode,result,event)
-        return view(game,n+1,mode,result,event)
+        save(game,idx+1,mode,result,event)
+        return view(game,idx+1,mode,result,event)
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

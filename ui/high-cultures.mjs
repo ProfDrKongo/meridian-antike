@@ -91,7 +91,7 @@ function queueView(ctx, pipeline) {
     const row=add(pipeline,'div',undefined,'high-line')
     const label=add(row,'div')
     add(label,'strong',(index+1)+' · '+name)
-    add(label,'small',work+' / '+cost+' Arbeit · '+(total===null?'Runden offen':'fertig in etwa '+rounds(total)))
+    add(label,'small',work+'/'+cost+' A · '+(total===null?'offen':'~'+total+'R'))
     const effect=state.buildingEffects?.[name] || state.wonderEffects?.[name] || state.unitEffects?.[name]
     if(effect) add(label,'small',effect,'high-effect')
     for(const action of options.filter(a=>a.city===cityId && a.index===index && ['CANCEL','PRIORITY'].includes(a.type))){
@@ -123,14 +123,17 @@ function catalog(dialog, add) {
 
 export function showHighCity(ctx) {
   const {state,city,cityId,town,add,addBar,actionButton,options,planLength,undo,maxHp,
-         portrait,color,resourceName,productionText,growthTurns,income,yields,foodReport}=ctx
+         portrait,color,resourceName,productionText,growthTurns,income,yields,foodReport,
+         isForeignTurn=false}=ctx
   const dialog=byId('city-menu'), shell=dialog.querySelector('.city-menu-shell')
   const data=state.v.culture, nav=byId('districts'), body=byId('city-pages')
   const legacy=dialog.querySelector('.city-menu-columns'), stats=byId('city-menu-yields')
+  const cockpit=byId('city-cockpit')
   const pipeline=byId('city-pipeline'), selector=byId('catalog-filter')
   dialog.classList.toggle('high-city',!!town)
   nav.hidden=body.hidden=pipeline.hidden=selector.hidden=!town
   stats.hidden=legacy.hidden=false
+  if(cockpit) cockpit.hidden=false
   if(!town) return
   dialog.dataset.realm=city.c
   dialog.style.setProperty('--leader','url("'+portrait+'")')
@@ -144,8 +147,9 @@ export function showHighCity(ctx) {
     dialog.dataset.page=resolvedPage
     const isDash=resolvedPage==='Übersicht'
     legacy.hidden=!isDash
+    if(cockpit) cockpit.hidden=!isDash
     stats.hidden=false
-    body.hidden=isDash && !(planLength>0 || byId('msg').textContent)
+    body.hidden=isDash && !(planLength>0 || isForeignTurn || byId('msg').textContent)
     for(const btn of nav.children) btn.setAttribute('aria-pressed',String(btn.dataset.page===resolvedPage))
     for(const section of body.querySelectorAll('[data-page]')) section.hidden=isDash || section.dataset.page!==resolvedPage
     if(scroll) shell.scrollTop=0
@@ -156,7 +160,10 @@ export function showHighCity(ctx) {
     tab.onclick=()=>switchPage(page)
   }
   const plan=add(body,'div',undefined,'high-plan')
-  if(state.mode==='human' && !state.winner && state.active===state.player){
+  if(isForeignTurn){
+    add(plan,'small','Fremder Zug läuft · Verwaltungsänderungen wirken sofort')
+    if(byId('msg').textContent) add(plan,'small',byId('msg').textContent,'high-alert')
+  } else if(state.mode==='human' && !state.winner && state.active===state.player){
     add(plan,'small','Zugplan '+planLength+'/8 · Ausführung am Zugende')
     if(planLength) add(plan,'button','Letzten Befehl zurücknehmen').onclick=undo
     if(byId('msg').textContent) add(plan,'small',byId('msg').textContent,'high-alert')

@@ -116,7 +116,7 @@ const improvements = {
 }
 const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
 let planStartUnits = {}
-let state, head = 0, plan = [], busy = false, auto = false, autoBlocked = false, selected = null
+let state, head = 0, plan = [], busy = false, manageBusy = false, auto = false, autoBlocked = false, selected = null
 let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
 let cityMenuTrackingGame = null, previousCityBuilds = {}, observedCityTurn = null
 let pendingCityMenus = [], cityMenuScheduled = false, cityMenuId = null
@@ -136,7 +136,14 @@ const ROUND1_GATE_STORAGE_KEY = 'antike.round1-gate'
 let round1Gate = {game: null, ...createRound1Gate()}
 let loadedFromSave = false
 
+const ADMIN_ACTION_TYPES = new Set(['PRODUCE', 'QUEUE', 'PRIORITY', 'CANCEL', 'RESEARCH', 'RESEARCH_TARGET', 'SPECIALIST'])
 const human = () => Boolean(state && state.mode === 'human' && state.active === state.player)
+const isForeignTurn = () => Boolean(
+  state && state.mode === 'human' && state.active !== state.player && !state.winner && state.n === head
+)
+const canManageOwnRealm = () => Boolean(
+  state && state.mode === 'human' && !state.winner && state.n === head && state.v && (human() || isForeignTurn())
+)
 const shouldAutoKi = () => Boolean(
   state && !busy && !autoBlocked && state.mode === 'human' && $('autoki')?.checked &&
   state.active !== state.player && !state.winner && state.n === head
@@ -145,6 +152,10 @@ const viewer = () => state.mode === 'arena' ? state.active : state.player
 const economy = () => state.v.economy || state.v.civs?.[viewer()]
 const atLiveTurn = () => human() && head === state.n && !state.winner
 const options = () => atLiveTurn() ? state.v.options || [] : []
+const adminOptions = () => {
+  if (!canManageOwnRealm()) return []
+  return atLiveTurn() ? options() : (Array.isArray(state.v.adminOptions) ? state.v.adminOptions : [])
+}
 const leaderNamesFallback = {A: 'Echnaton', B: 'Xerxes', C: 'Sunzi', D: 'Salomon'}
 const profileName = realm => realm === 'X' ? 'Barbaren' : state.profiles[realm]?.name || realm
 const leaderName = realm => realm === 'X' ? 'Barbaren' : (state?.profiles?.[realm]?.leader || leaderNamesFallback[realm] || profileName(realm))
@@ -785,14 +796,21 @@ async function run(fn, routeBatch = false) {
 }
 
 function controls() {
+  const allowManage = canManageOwnRealm()
   for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'council-button']) {
     if ($(id)) $(id).disabled = busy || auto || !state
   }
+  if ($('council-button')) $('council-button').disabled = !state || (auto && !allowManage) || (!allowManage && busy)
   $('human').disabled = $('arena').disabled = $('realm').disabled = busy || auto
-  $('treasury-button').disabled = busy || !state
+  $('treasury-button').disabled = !state || (!allowManage && busy)
   if ($('difficulty')) $('difficulty').disabled = busy || auto
   for (const button of document.querySelectorAll('button[data-action]')) {
-    button.disabled = busy || plan.length >= 8 || button.dataset.conflict === 'true'
+    const isAdminBtn = button.dataset.admin === '1'
+    if (isAdminBtn && allowManage && isForeignTurn()) {
+      button.disabled = manageBusy || button.dataset.conflict === 'true'
+    } else {
+      button.disabled = busy || plan.length >= 8 || button.dataset.conflict === 'true'
+    }
   }
   if (!state) return
   $('auto').disabled = state.mode !== 'arena' || state.n !== head || !!state.winner
@@ -820,11 +838,13 @@ function controls() {
   const gate = round1GateState()
   $('go').title = gate.blocked
     ? gate.message
-    : goState.isUnitsPending
-      ? 'Springt zur nächsten offenen Einheit (' + openCount + ' offen · Enter)'
-      : goState.isTurnReady
-        ? 'Alle Einheiten abgehandelt – Zug beenden (Enter)'
-        : ''
+    : isForeignTurn()
+      ? 'Fremder Zug läuft – Reichsverwaltung (Städte, Forschung, Berater) bleibt bedienbar.'
+      : goState.isUnitsPending
+        ? 'Springt zur nächsten offenen Einheit (' + openCount + ' offen · Enter)'
+        : goState.isTurnReady
+          ? 'Alle Einheiten abgehandelt – Zug beenden (Enter)'
+          : ''
 }
 
 async function newGame(mode, mapSize = state?.map_size || 'medium') {
@@ -877,7 +897,9 @@ function step() {
   if (wasHuman) aiTurnDigest = []
   run(async () => {
     if (wasHuman) window.sfx?.play('endTurn')
-    state = await api('step?game=' + state.game + '&n=' + head, plan)
+    const next = await api('step?game=' + state.game + '&n=' + head, plan)
+    if (next.n < head) return
+    state = next
     head = state.n
     plan = []
     selected = null
@@ -920,11 +942,49 @@ function preview(actions, routeBatch = false) {
   }, routeBatch)
 }
 
+async function dispatchAdminActions(actions) {
+  if (!state || !actions?.length || manageBusy || !canManageOwnRealm()) return
+  manageBusy = true
+  controls()
+  $('msg')?.classList.remove('is-error')
+  try {
+    const next = await api('api/manage', {game: state.game, actions})
+    if (next.n >= head) {
+      state = next
+      head = state.n
+    }
+    write('msg', '')
+  } catch (error) {
+    window.sfx?.play('deny')
+    $('msg')?.classList.add('is-error')
+    write('msg', error.message)
+  } finally {
+    manageBusy = false
+    if (state) render()
+    else controls()
+  }
+}
+
+function executeCivicActions(actions) {
+  if (!actions?.length) return
+  if (atLiveTurn()) {
+    preview([...plan, ...actions])
+  } else if (isForeignTurn()) {
+    dispatchAdminActions(actions)
+  }
+}
+
 function actionButton(parent, action, label) {
   const button = add(parent, 'button', label)
   button.dataset.action = ''
+  const isAdmin = ADMIN_ACTION_TYPES.has(action?.type)
+  if (isAdmin) button.dataset.admin = '1'
   button.dataset.conflict = String(!!action.other && plan.some(item => item.other === action.other))
   button.onclick = () => {
+    if (isAdmin && isForeignTurn()) {
+      dispatchAdminActions([action])
+      return
+    }
     if (action.unit) unitCycle.pendingAutoAdvanceFrom = action.unit
     preview([...plan, action])
   }
@@ -1239,7 +1299,9 @@ function renderCityProductionOptions(cityId, city) {
     ['Weltwunder', wonderEntries],
   ]
 
-  const allOpts = options()
+  const allOpts = adminOptions()
+  const allowManage = canManageOwnRealm()
+  const effectivePlanLen = isForeignTurn() ? 0 : plan.length
   for (const [groupTitle, entries] of groups) {
     if (!entries.length) continue
     const groupHeading = add(list, 'h4', groupTitle, 'city-menu-group-title')
@@ -1265,12 +1327,12 @@ function renderCityProductionOptions(cityId, city) {
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
-      if (!atLiveTurn()) reasons.push('Nicht dein Zug')
-      if (plan.length >= 8) reasons.push('Zugplan voll')
+      if (!allowManage) reasons.push('Nicht verfügbar')
+      if (effectivePlanLen >= 8) reasons.push('Zugplan voll')
 
       const resolved = resolveQuickBuildPlan({
         cityId, city, item: entry.item, options: allOpts,
-        planLength: plan.length, isCultureMode,
+        planLength: effectivePlanLen, isCultureMode,
       })
       if (resolved.kind === 'active') reasons.push('Aktiv')
       else if (resolved.kind === 'blocked' && !reasons.length) {
@@ -1316,14 +1378,15 @@ function renderCityProductionOptions(cityId, city) {
       }
 
       const executeChoice = (mode = 'primary') => {
-        if (busy || !atLiveTurn()) {
+        const foreign = isForeignTurn()
+        if ((foreign ? manageBusy : busy) || !canManageOwnRealm()) {
           write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
           renderCityMenu(cityId)
           return
         }
         const liveResolved = resolveQuickBuildPlan({
-          cityId, city, item: entry.item, options: options(),
-          planLength: plan.length, isCultureMode,
+          cityId, city, item: entry.item, options: adminOptions(),
+          planLength: foreign ? 0 : plan.length, isCultureMode,
         })
         const nextActions = mode === 'queue' && liveResolved.queueOnlyAction
           ? [liveResolved.queueOnlyAction]
@@ -1333,14 +1396,14 @@ function renderCityProductionOptions(cityId, city) {
           renderCityMenu(cityId)
           return
         }
-        preview([...plan, ...nextActions])
-        if (!isCultureMode) dismissCityMenu()
+        executeCivicActions(nextActions)
       }
 
       if (resolved.actions.length > 0) {
         const pick = add(row, 'button', undefined, 'city-chip-btn')
         pick.type = 'button'
         pick.dataset.action = ''
+        pick.dataset.admin = '1'
         pick.setAttribute('aria-label',
           (resolved.kind === 'switch' ? 'Sofort wechseln zu ' : resolved.kind === 'promote' ? 'Vorziehen: ' : 'Bauen: ') +
           entry.item + ' (' + roundsShort + ', ' + workCost + ' Arbeit)')
@@ -1352,6 +1415,7 @@ function renderCityProductionOptions(cityId, city) {
         if (resolved.queueOnlyAction && resolved.kind === 'switch') {
           const qBtn = add(row, 'button', '+', 'city-chip-queue-btn')
           qBtn.type = 'button'
+          qBtn.dataset.admin = '1'
           qBtn.title = entry.item + ' hinten in die Warteschlange einreihen'
           qBtn.setAttribute('aria-label', entry.item + ' einreihen')
           qBtn.onclick = e => { e.stopPropagation(); executeChoice('queue') }
@@ -1401,9 +1465,12 @@ function renderCityDiorama(cityId, city, town) {
     {id: 'core:Stadtkern', name: 'Stadtkern', icon: '🏛', dx: 0, dz: -0.05, lift: 0.56, isCore: true},
     ...model.buildingLayers,
   ]
+  const dialogW = $('city-menu')?.clientWidth || Math.min(1260, window.innerWidth - 24)
+  const snapW = Math.max(640, Math.min(1180, Math.round(dialogW - 24)))
+  const snapH = Math.max(168, Math.min(212, Math.round(window.innerHeight * 0.21)))
   const snap = world?.snapshotCity?.(city.p, sceneCanvas, {
-    width: 960,
-    height: 340,
+    width: snapW,
+    height: snapH,
     ringCells: model.ringTiles.slice(1).map(t => t.cell),
     buildingAnchors,
   })
@@ -1425,8 +1492,8 @@ function renderCityDiorama(cityId, city, town) {
       buildingEffects: state.buildingEffects || {},
       wonderEffects: state.wonderEffects || {},
       workProgress,
-      width: 960,
-      height: 340,
+      width: snapW,
+      height: snapH,
     })
 
     for (const item of placed) {
@@ -1465,7 +1532,7 @@ function renderCityDiorama(cityId, city, town) {
   const citizensBar = add(host, 'div', undefined, 'city-citizens-strip')
   citizensBar.setAttribute('aria-label', 'Bürger und Spezialisten')
   add(citizensBar, 'span', 'Bürger (' + model.pop + '):', 'muted')
-  const specActions = atLiveTurn() ? options().filter(a => a.type === 'SPECIALIST' && a.city === cityId) : []
+  const specActions = canManageOwnRealm() ? adminOptions().filter(a => a.type === 'SPECIALIST' && a.city === cityId) : []
   const addSpecAction = specActions.find(a => a.delta === 1) || null
   for (const citizen of model.citizens) {
     const face = citizen.isSpecialist ? '🎓' : citizen.mood === 'happy' ? '🙂' : citizen.mood === 'unhappy' ? '😠' : '🧑'
@@ -1477,13 +1544,15 @@ function renderCityDiorama(cityId, city, town) {
     if (clickAction) {
       const btn = add(citizensBar, 'button', labelText, 'city-citizen-badge is-clickable is-' + citizen.mood)
       btn.type = 'button'
+      btn.dataset.admin = '1'
       btn.title = citizen.isSpecialist
         ? citizen.role + ' · Klick: wieder auf Felder einteilen'
         : citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood]) +
           ' · Klick: als ' + clickAction.role + ' einsetzen'
       btn.onclick = () => {
-        if (busy || !atLiveTurn() || plan.length >= 8) return
-        preview([...plan, clickAction])
+        const foreign = isForeignTurn()
+        if ((foreign ? manageBusy : busy) || !canManageOwnRealm() || (!foreign && plan.length >= 8)) return
+        executeCivicActions([clickAction])
       }
     } else {
       const badge = add(citizensBar, 'span', labelText, 'city-citizen-badge is-' + citizen.mood)
@@ -1564,9 +1633,9 @@ function renderCityMenu(cityId) {
       add(headerCul, 'strong', '♜ ' + headerData.culture + ' (+' + headerData.rate + '/R)')
       add(headerCul, 'small', headerData.borderTurns != null
         ? 'Grenze in ' + headerData.borderTurns + 'R'
-        : headerData.nextBorder != null ? 'Ziel: ' + headerData.nextBorder : 'Max. Stufe')
+        : headerData.nextBorder != null ? 'Ziel: ' + headerData.nextBorder : '–')
     } else {
-      add(headerCul, 'small', 'Feld ' + city.p)
+      add(headerCul, 'small', 'Feld ' + (city.p ?? '–'))
     }
   }
   renderCityDiorama(cityId, city, town)
@@ -1598,21 +1667,72 @@ function renderCityMenu(cityId) {
   })
   const deficitInfo = describeDeficitStatus(state.v.economySummary)
 
+  // Compact middle 2x2 KPI cockpit (growth/tile, culture/border, mood/defense, yields/balance)
+  const cockpitEl = $('city-cockpit')
+  if (cockpitEl && !town) cockpitEl.hidden = false
+  const kpiHost = $('city-cockpit-kpis')
+  const foodToneClass = foodReport?.tone === 'negative' ? ' is-negative' : foodReport?.tone === 'stalled' ? ' is-stalled' : ''
+  if (kpiHost) {
+    kpiHost.replaceChildren()
+    const addKpi = (label, value, sub, extraClass = '', tooltip = '') => {
+      const tile = add(kpiHost, 'div', undefined, ('city-cockpit-kpi ' + extraClass).trim())
+      add(tile, 'span', label, 'city-cockpit-kpi-label')
+      add(tile, 'strong', value, 'city-cockpit-kpi-value')
+      add(tile, 'small', sub, 'city-cockpit-kpi-sub')
+      if (tooltip) tile.title = tooltip
+      return tile
+    }
+    addKpi(
+      'Wachstum & Feld',
+      city.food + ' / ' + foodTarget + ' (' + (growth >= 0 ? '+' : '') + growth + '/R)',
+      growthTurns != null ? 'Wachstum in ' + growthTurns + 'R' : (foodReport?.headline || 'Stagniert'),
+      foodToneClass,
+      foodReport?.tooltip || ''
+    )
+    addKpi(
+      headerData.hasCulture ? 'Kultur & Grenze' : 'Lage & Größe',
+      headerData.hasCulture
+        ? '♜ ' + headerData.culture + ' (+' + headerData.rate + '/R)'
+        : 'Feld ' + (city.p ?? '–'),
+      headerData.hasCulture
+        ? (headerData.borderTurns != null
+            ? 'Grenze in ' + headerData.borderTurns + 'R'
+            : headerData.nextBorder != null ? 'Ziel ' + headerData.nextBorder : '–')
+        : 'Pop ' + city.pop
+    )
+    addKpi(
+      town ? 'Stimmung & Schutz' : 'Schutz & Bevölkerung',
+      town
+        ? 'Zufrieden ' + (town.happiness > 0 ? '+' : '') + town.happiness + ' · Stab ' + (town.stability > 0 ? '+' : '') + town.stability
+        : 'Stadt-LP ' + city.hp + '/' + maxHp,
+      town
+        ? 'Kapazität ' + city.pop + '/' + town.capacity + ' · LP ' + city.hp + '/' + maxHp
+        : 'Bevölkerung ' + city.pop
+    )
+    addKpi(
+      'Erträge & Bilanz',
+      '⚒ +' + (income[1] || 0) + ' · 🪙 +' + (income[2] || 0) + ' · 📜 +' + (income[3] || 0),
+      town
+        ? 'Unterhalt −' + town.upkeep + ' G/R'
+        : (supply?.bonus?.some(Boolean) ? 'Bonus ' + yields(supply.bonus) : '–')
+    )
+  }
+
   const cityStats = $('city-menu-yields')
   cityStats.replaceChildren()
-  const foodToneClass = foodReport?.tone === 'negative' ? ' is-negative' : foodReport?.tone === 'stalled' ? ' is-stalled' : ''
   const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat' + foodToneClass)
   if (foodReport?.tooltip) foodStat.title = foodReport.tooltip
-  add(foodStat, 'span', 'Nahrung · Wachstum', 'city-menu-stat-label')
-  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' (' + (growth >= 0 ? '+' : '') + growth + '/R)')
+  add(foodStat, 'span', 'Nahrungs-Vorrat', 'city-menu-stat-label')
+  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' Nahrung')
   addBar(foodStat, city.food, foodTarget, 'progress-food')
-  add(foodStat, 'small', growthTurns === null ? (foodReport?.headline || 'Stagniert') :
-    'Wachstum in ' + growthTurns + 'R')
+  if (foodReport?.summaryLine && (foodReport.deductions?.length || foodToneClass)) {
+    add(foodStat, 'small', foodReport.summaryLine, 'city-food-factors' + foodToneClass)
+  }
 
   const factors = workFactors(cityId)
   const breakdown = workBreakdownText(factors)
   const workStat = add(cityStats, 'div', undefined, 'city-menu-stat')
-  add(workStat, 'span', 'Produktion', 'city-menu-stat-label')
+  add(workStat, 'span', 'Produktion / Arbeit', 'city-menu-stat-label')
   add(workStat, 'strong', '+' + (income[1] || 0) + ' Arbeit/R')
   if (breakdown) {
     const hint = add(workStat, 'small', breakdown, 'city-work-factors')
@@ -1620,13 +1740,12 @@ function renderCityMenu(cityId) {
   }
 
   const tradeStat = add(cityStats, 'div', undefined, 'city-menu-stat')
-  add(tradeStat, 'span', 'Handel · Forschung', 'city-menu-stat-label')
+  add(tradeStat, 'span', 'Handel & Haushalt', 'city-menu-stat-label')
   add(tradeStat, 'strong', '🪙 +' + (income[2] || 0) + ' · 📜 +' + (income[3] || 0))
-  if (supply?.bonus?.some(Boolean)) {
-    add(tradeStat, 'small', 'Rohstoffbonus ' + yields(supply.bonus))
-  } else if (town) {
-    add(tradeStat, 'small', 'Unterhalt ' + town.upkeep + ' G/R · Zufriedenheit ' + (town.happiness > 0 ? '+' : '') + town.happiness)
-  }
+  const tradeNotes = []
+  if (town) tradeNotes.push('Netto ' + signedGold((income[2] || 0) - town.upkeep) + ' G/R')
+  if (supply?.bonus?.some(Boolean)) tradeNotes.push('Bonus ' + yields(supply.bonus))
+  if (tradeNotes.length) add(tradeStat, 'small', tradeNotes.join(' · '))
 
   const active = $('city-menu-active')
   active.replaceChildren()
@@ -1750,8 +1869,9 @@ function renderCityMenu(cityId) {
       healthSection.hidden = true
     }
   }
-  showHighCity({state, cityId, city, town, options:options(), add, addBar, actionButton,
-    planLength:plan.length, resourceName, yields, productionText, maxHp, income, growthTurns,
+  showHighCity({state, cityId, city, town, options: adminOptions(), add, addBar, actionButton,
+    planLength: isForeignTurn() ? 0 : plan.length, isForeignTurn: isForeignTurn(),
+    resourceName, yields, productionText, maxHp, income, growthTurns,
     foodReport, portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
   return true
 }
@@ -3356,18 +3476,19 @@ function openScienceMenu() {
 }
 
 function dispatchResearchSelection(techName, catalog, faction) {
-  if (!state || busy || !atLiveTurn() || plan.length >= 8) return
-  const direct = options().find(a => a.type === 'RESEARCH' && a.tech === techName)
+  const foreign = isForeignTurn()
+  if (!state || (foreign ? manageBusy : busy) || !canManageOwnRealm() || (!foreign && plan.length >= 8)) return
+  const direct = adminOptions().find(a => a.type === 'RESEARCH' && a.tech === techName)
   const hasQueue = Array.isArray(faction?.research_queue) && faction.research_queue.length > 0
-  // Standard 1-step RESEARCH when no active goal/queue exists; otherwise RESEARCH_TARGET handles
-  // both multi-step prerequisites (e.g. Archiv -> Optik) and mid-research goal switching.
-  if (direct && !faction?.goal && !hasQueue) {
-    preview([...plan, direct])
+  // Standard 1-step RESEARCH when no active goal/queue exists (or switching immediately during foreign turn);
+  // RESEARCH_TARGET handles multi-step prerequisites (e.g. Archiv -> Optik) and queue rewriting.
+  if (direct && (foreign || !faction?.goal) && !hasQueue) {
+    executeCivicActions([direct])
     return
   }
   const path = planResearchPath(catalog, faction?.tech || [], faction?.goal || null, techName)
   if (!path.length) return
-  preview([...plan, {type: 'RESEARCH_TARGET', tech: techName}])
+  executeCivicActions([{type: 'RESEARCH_TARGET', tech: techName}])
 }
 
 function renderScienceMenu() {
@@ -3385,7 +3506,8 @@ function renderScienceMenu() {
   const unitCat = state.catalogs?.[realm]?.units || state.units || {}
   const researched = faction.tech || []
   const {goal, queue, chain, target: finalTarget} = activeResearchChain(faction, catalog)
-  const canCommand = atLiveTurn() && !busy && plan.length < 8
+  const foreign = isForeignTurn()
+  const canCommand = canManageOwnRealm() && (foreign ? !manageBusy : (!busy && plan.length < 8))
   const civCities = Object.values(state.v.cities || {}).filter(c => c.c === realm)
   const sciencePerTurn = civCities.reduce((sum, c) => sum + (c.income?.[3] || 0), 0)
 
@@ -3395,9 +3517,10 @@ function renderScienceMenu() {
     ? 'Wähle deine erste Technologie – oder klicke direkt ein späteres Forschungsziel (z. B. Optik).'
     : goal
       ? goal + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen' +
-        (queue.length ? ' · Pfad: ' + chain.join(' → ') : '')
-      : atLiveTurn()
-        ? 'Wähle eine Technologie oder ein mehrstufiges Forschungsziel.'
+        (queue.length ? ' · Pfad: ' + chain.join(' → ') : '') +
+        (foreign ? ' · Fremder Zug (Wechsel sofort aktiv)' : '')
+      : canManageOwnRealm()
+        ? 'Wähle eine Technologie oder ein mehrstufiges Forschungsziel.' + (foreign ? ' (Fremder Zug: sofort aktiv)' : '')
         : 'Forschung und Zielwahl sind im eigenen Zug möglich.'
   write('science-subtitle', subtitleText)
   if (goal && catalog[goal]) addBar(body, faction.science, catalog[goal][0], 'progress-sci')
@@ -3427,7 +3550,7 @@ function renderScienceMenu() {
         removeBtn.title = stepTech + ' (und abhängige Folgeschritte) aus der Warteschlange entfernen'
         removeBtn.setAttribute('aria-label', stepTech + ' aus Forschungs-Warteschlange entfernen')
         removeBtn.onclick = () => {
-          preview([...plan, removeQueuedTechAction(chain, stepTech, catalog)])
+          executeCivicActions([removeQueuedTechAction(chain, stepTech, catalog)])
         }
       }
     })
@@ -3435,7 +3558,7 @@ function renderScienceMenu() {
       const clearBtn = add(queueBar, 'button', 'Warteschlange leeren', 'science-queue-clear')
       clearBtn.type = 'button'
       clearBtn.title = 'Folgeschritte entfernen, aktuelle Forschung beibehalten'
-      clearBtn.onclick = () => preview([...plan, {type: 'RESEARCH_TARGET', tech: null}])
+      clearBtn.onclick = () => executeCivicActions([{type: 'RESEARCH_TARGET', tech: null}])
     }
   }
 
@@ -3685,7 +3808,7 @@ function renderScienceMenu() {
         if (info.status === 'In Warteschlange') {
           const rmBtn = add(footer, 'button', 'Aus Warteschlange entfernen')
           rmBtn.type = 'button'
-          rmBtn.onclick = () => preview([...plan, removeQueuedTechAction(chain, info.name, catalog)])
+          rmBtn.onclick = () => executeCivicActions([removeQueuedTechAction(chain, info.name, catalog)])
         }
         if (!(info.status === 'In Forschung' && queue.length === 0) && !(info.isFinalTarget && finalTarget === info.name)) {
           const pickLabel = info.path.length > 1
@@ -3872,7 +3995,7 @@ const council = createCouncil({
 })
 $('council-button').onclick = () => council.show(0)
 document.addEventListener('keydown', event => {
-  if (!state || state.mode !== 'human' || busy || $('game-shell').hidden ||
+  if (!state || state.mode !== 'human' || (busy && !canManageOwnRealm()) || $('game-shell').hidden ||
       (!$('science-menu').open && hasOpenModal())) return
   council.key(event)
 }, true)
@@ -3956,7 +4079,7 @@ document.addEventListener('keydown', event => {
   if (target instanceof Element && target.closest(
     'input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable="false"])'
   )) return
-  if (hasOpenModal() || $('game-shell').hidden || busy || !state ||
+  if (hasOpenModal() || $('game-shell').hidden || !state ||
       $('treasury-button').disabled || !state.v.economySummary) return
   event.preventDefault()
   event.stopImmediatePropagation()

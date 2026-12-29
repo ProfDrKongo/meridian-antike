@@ -281,17 +281,49 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     mapHoverText = await evalJson(`(document.querySelector('#map output')?.textContent || '').trim()`)
   }
 
-  // City menu open, cycle next/prev when multi-city, and close check
+  // City menu open, scroll-free build choice visibility + 1-click live switch, cycle next/prev when multi-city, and close check
   const cityMenu = await evalJson(`(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const trigger = document.querySelector('#cities .city button.city-menu-trigger, #cities .city button');
-    if (!trigger) return {found: false, overflowX: false, buildButtons: 0, visited: []};
+    if (!trigger) return {found: false, overflowX: false, buildButtons: 0, visibleWithoutScroll: 0, switchedLive: false, visited: []};
     trigger.click();
     await wait(450);
     const dlg = document.getElementById('city-menu');
     const shell = dlg?.querySelector('.city-menu-shell');
     const overflowX = shell ? shell.scrollWidth > shell.clientWidth + 2 : false;
-    const buildButtons = document.querySelectorAll('#city-menu-options button').length;
+    const shellRect = shell?.getBoundingClientRect() || {top: 0, bottom: window.innerHeight};
+    const buttons = [...document.querySelectorAll('#city-menu-options button.city-chip-btn')];
+    const buildButtons = buttons.length;
+    const visibleButtons = buttons.filter(btn => {
+      const r = btn.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 &&
+        r.top >= Math.max(0, shellRect.top - 2) &&
+        r.bottom <= Math.min(window.innerHeight + 2, shellRect.bottom + 2);
+    });
+    const visibleWithoutScroll = visibleButtons.length;
+    const scrollTopBefore = shell?.scrollTop || 0;
+    let switchedLive = false;
+    let switchInfo = null;
+    if (visibleButtons.length > 0) {
+      const activeEl = document.getElementById('city-menu-active');
+      const beforeText = (activeEl?.textContent || '').trim();
+      const targetBtn = visibleButtons.find(b => {
+        const name = (b.querySelector('.city-chip-name')?.textContent || '').replace(/^[^A-Za-zÄÖÜäöüß]+/, '').trim();
+        return name && !beforeText.includes(name);
+      }) || visibleButtons[0];
+      const clickedName = (targetBtn.querySelector('.city-chip-name')?.textContent || '').replace(/^[^A-Za-zÄÖÜäöüß]+/, '').trim();
+      targetBtn.click();
+      let afterText = beforeText;
+      for (let i = 0; i < 20; i += 1) {
+        await wait(120);
+        afterText = (document.getElementById('city-menu-active')?.textContent || '').trim();
+        if (afterText !== beforeText && clickedName && afterText.includes(clickedName)) break;
+      }
+      const turnsText = (document.querySelector('#city-menu-active .city-active-turns')?.textContent || '').trim();
+      const hasTurns = /^(\\d+R|fertig|∞)$/.test(turnsText);
+      switchedLive = Boolean(clickedName && afterText.includes(clickedName) && hasTurns);
+      switchInfo = {clickedName, beforeText, afterText, turnsText, hasTurns, scrollTopBefore};
+    }
     const visited = [];
     const readTitle = () => document.getElementById('city-menu-title')?.textContent?.trim() || '';
     visited.push(readTitle());
@@ -304,13 +336,13 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
       if (prevBtn && !prevBtn.disabled) { prevBtn.click(); await wait(300); }
       const backTitle = readTitle();
       if (backTitle !== visited[1]) {
-        return {found: true, overflowX, buildButtons, visited, prevMismatch: [backTitle, visited[1]], closedCleanly: false};
+        return {found: true, overflowX, buildButtons, visibleWithoutScroll, switchedLive, switchInfo, visited, prevMismatch: [backTitle, visited[1]], closedCleanly: false};
       }
     }
     const closeBtn = document.getElementById('city-menu-close');
     if (closeBtn && !closeBtn.disabled) closeBtn.click();
     await wait(250);
-    return {found: true, overflowX, buildButtons, visited, closedCleanly: !dlg?.open};
+    return {found: true, overflowX, buildButtons, visibleWithoutScroll, switchedLive, switchInfo, visited, closedCleanly: !dlg?.open};
   })()`)
 
   // Keyboard navigation check for F1-F7, ArrowRight/Left, Home/End, i-detail focus return, and Escape
@@ -428,6 +460,9 @@ function collectFailures(report) {
     }
     if (!vp.cityMenu.found || vp.cityMenu.overflowX || vp.cityMenu.buildButtons < 1 || !vp.cityMenu.closedCleanly) {
       failures.push(`${tag}: #city-menu Check fehlgeschlagen ${JSON.stringify(vp.cityMenu)}`)
+    }
+    if (vp.cityMenu.visibleWithoutScroll < 1 || !vp.cityMenu.switchedLive) {
+      failures.push(`${tag}: #city-menu scrollfreie Bauauswahl/Ein-Klick-Wechsel fehlgeschlagen ${JSON.stringify({visibleWithoutScroll: vp.cityMenu.visibleWithoutScroll, switchedLive: vp.cityMenu.switchedLive, switchInfo: vp.cityMenu.switchInfo})}`)
     }
     if (vp.expectMultiCity && new Set(vp.cityMenu.visited).size < 3) {
       failures.push(`${tag}: #city-next wechselte nicht durch 3 verschiedene Städte ${JSON.stringify(vp.cityMenu.visited)}`)

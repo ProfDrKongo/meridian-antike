@@ -1165,10 +1165,10 @@ def _advance_research_queue(f, c):
             f.pop("research_target", None)
 
 
-def is_legal_research_target(w, c, a):
+def _is_legal_research_target_for_civ(w, c, a):
     if not isinstance(a, dict) or a.get("type") != "RESEARCH_TARGET":
         return False
-    if set(a) != {"type", "tech"} or w["winner"] or c != w["active"]:
+    if set(a) != {"type", "tech"} or w.get("winner") or c not in w.get("civs", {}):
         return False
     f = w["civs"][c]
     target = a.get("tech")
@@ -1184,6 +1184,12 @@ def is_legal_research_target(w, c, a):
         return False
     current_chain = ([f["goal"]] if f["goal"] else []) + list(f.get("research_queue", ()))
     return chain != current_chain or f.get("research_target") != target
+
+
+def is_legal_research_target(w, c, a):
+    if w["winner"] or c != w["active"]:
+        return False
+    return _is_legal_research_target_for_civ(w, c, a)
 
 
 def _can_build_on_tile(w, c, p, land):
@@ -2179,6 +2185,102 @@ def apply(w,c,a):
         for side in sorted(w["civs"]):
             w["civs"][side]["known"] = contacts(w, side)
             register_diplomacy_contacts(w, side)
+
+ADMIN_ACTION_TYPES = frozenset({
+    "PRODUCE", "QUEUE", "PRIORITY", "CANCEL",
+    "RESEARCH", "RESEARCH_TARGET", "SPECIALIST",
+})
+
+
+def legal_admin(w, c):
+    """Legal civic management orders for realm ``c`` even during another realm's turn.
+
+    Allows immediate city production changes, queue/priority/cancel, specialist
+    reassignment, and research switching (preserving accumulated science).
+    Never includes unit moves, attacks, founding, building, diplomacy, or END_TURN.
+    """
+    if w.get("winner") or c not in w.get("civs", {}):
+        return []
+    f = w["civs"][c]
+    modern = civic.enabled(w)
+    opts = []
+    if modern:
+        for order in civic.orders(w, c):
+            if order["type"] in ("PRIORITY", "CANCEL", "SPECIALIST"):
+                opts.append(order)
+    unit_catalog = catalog(c)
+    special_building = SPECIAL[c]["building"]
+    wonders_built = w.get("wonders_built", {})
+    wonders = WONDERS | civic.WONDERS if modern else WONDERS
+    buildings = BASIC_BUILDINGS | civic.BUILDINGS if modern else BASIC_BUILDINGS
+    if sickness.enabled(w):
+        buildings = {**sickness.BUILDINGS, **buildings}
+    wonders_in_progress = {
+        name for t in owned(w, c, "cities").values()
+        for name in [t["build"], *t.get("queue", ())] if name in wonders
+    }
+    for j, t in owned(w, c, "cities").items():
+        queued = list(t.get("queue", ()))
+        can_queue = modern and bool(t["build"]) and len(queued) < 4
+        candidates = []
+        for k, (_, _gold, _, _, need) in unit_catalog.items():
+            if not need or need in f["tech"]:
+                candidates.append(k)
+        for bname, (_bwork, _bgold, btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():
+            if (bname not in t.get("buildings", ())
+                    and (not modern or civic.permitted(w, t, bname))
+                    and (not sickness.enabled(w) or sickness.permitted(t, bname))
+                    and (not btech or btech in f["tech"])):
+                candidates.append(bname)
+        for wname, (_wwork, _wgold, wtech) in wonders.items():
+            if (wname not in wonders_built
+                    and (wname not in wonders_in_progress or wname == t["build"])
+                    and (not modern or civic.permitted(w, t, wname))
+                    and (not wtech or wtech in f["tech"])):
+                candidates.append(wname)
+        for item in candidates:
+            if item != t["build"] and (item in unit_catalog or item not in queued):
+                opts.append(dict(type="PRODUCE", city=j, item=item))
+            if can_queue and item != t["build"] and item not in queued:
+                opts.append(dict(type="QUEUE", city=j, item=item))
+    for k, (_, deps) in tech_catalog(c).items():
+        if k not in f["tech"] and set(deps) <= set(f["tech"]) and k != f["goal"]:
+            opts.append(dict(type="RESEARCH", tech=k))
+    return opts
+
+
+def execute_civic_management(world, player, actions):
+    """Apply validated civic management orders for ``player`` without ending any turn.
+
+    Works identically during the player's own turn and during foreign/AI turns.
+    Preserves ``w["active"]``, ``w["round"]``, unit flags, and accumulated ``science``.
+    """
+    if not isinstance(actions, list) or not (1 <= len(actions) <= 4):
+        raise ValueError("1–4 Verwaltungsbefehle erforderlich")
+    if world.get("winner"):
+        raise ValueError("Partie ist bereits beendet")
+    if player not in world.get("civs", {}):
+        raise ValueError(f"Unbekanntes Reich: {player}")
+    w = deepcopy(world)
+    saved_active = w["active"]
+    w["active"] = player
+    try:
+        for idx, a in enumerate(actions, 1):
+            if not isinstance(a, dict) or a.get("type") not in ADMIN_ACTION_TYPES:
+                raise ValueError(f"Aktion {idx} ist im Verwaltungsmodus nicht erlaubt: {a!r}")
+            if any(type(a[key]) is not int for key in ("index", "delta") if key in a):
+                raise ValueError("Ganzzahl erwartet")
+            if a not in legal_admin(w, player) and not _is_legal_research_target_for_civ(w, player, a):
+                raise ValueError(f"Verwaltungsaktion {idx} {a!s} illegal."[:240])
+            if a["type"] == "PRODUCE":
+                town = w["cities"][a["city"]]
+                if town.get("build") and town["build"] != a["item"]:
+                    town["work"] = 0
+            apply(w, player, a)
+    finally:
+        w["active"] = saved_active
+    return w
+
 
 class ActionValidator:
     @staticmethod

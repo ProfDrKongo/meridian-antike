@@ -3,7 +3,8 @@ import sys
 from app import load
 from engine.game import (
     ActionValidator, apply_diplomacy_chat_outcome,
-    execute_diplomacy_interaction, resolve_diplomacy_proposal,
+    execute_civic_management, execute_diplomacy_interaction,
+    resolve_diplomacy_proposal,
 )
 from engine.strategy import apply_plan
 
@@ -89,6 +90,9 @@ def verify(game):
             state, _, _ = resolve_diplomacy_proposal(
                 state, info["player"], info["other"], info["action"], info["accept"]
             )
+        elif "admin_actions" in event:
+            info = event["admin_actions"]
+            state = execute_civic_management(state, info["player"], info["actions"])
         else:
             state = ActionValidator.run(state, actor, event["actions"])
         _check_difficulty_snapshot(initial, state, i)

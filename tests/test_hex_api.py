@@ -160,6 +160,82 @@ class HexAPI(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(dict(reason="Test",actions=[dict(type="MOVE",unit="C1",to=475), END]))
 
+    def test_manage_during_foreign_turn_survives_ai_step_and_verifies(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                w = new_hex(19)
+                w["player"] = "A"
+                w["civs"]["A"]["goal"] = "Archiv"
+                w["civs"]["A"]["science"] = 2
+                city_id, city = next((k, v) for k, v in w["cities"].items() if v["c"] == "A")
+                city["build"] = "Wache"
+                city["work"] = 3
+                app.save("manage_foreign", 0, "human", w, {})
+
+                # End player A's turn so B (foreign AI) is active.
+                after_a = client.post("/step?game=manage_foreign&n=0", json=[])
+                self.assertEqual(after_a.status_code, 200)
+                f_b = after_a.json()
+                self.assertEqual(f_b["active"], "B")
+                n_before_manage = f_b["n"]
+                admin_opts = f_b["v"]["adminOptions"]
+                self.assertTrue(admin_opts)
+                self.assertTrue(all(a["type"] in {
+                    "PRODUCE", "QUEUE", "PRIORITY", "CANCEL",
+                    "RESEARCH", "RESEARCH_TARGET", "SPECIALIST",
+                } for a in admin_opts))
+
+                # Forbidden non-admin actions must be rejected with HTTP 422.
+                for bad in (
+                    {"type": "END_TURN"},
+                    {"type": "MOVE", "unit": "A1", "to": 38},
+                    {"type": "FOUND_CITY", "unit": "A2"},
+                    {"type": "BUILD", "unit": "A3", "improvement": "FARM"},
+                ):
+                    rejected = client.post(
+                        "/api/manage",
+                        json={"game": "manage_foreign", "actions": [bad]},
+                    )
+                    self.assertEqual(rejected.status_code, 422, bad)
+
+                # Switch production and research IMMEDIATELY during B's turn (preserving science!).
+                prod_action = next(
+                    a for a in admin_opts
+                    if a["type"] == "PRODUCE" and a["city"] == city_id and a["item"] == "Bote"
+                )
+                sci_action = next(
+                    a for a in admin_opts
+                    if a["type"] == "RESEARCH" and a["tech"] != "Archiv"
+                )
+                sci_before = f_b["v"]["economy"]["science"]
+                managed = client.post(
+                    "/api/manage",
+                    json={"game": "manage_foreign", "actions": [prod_action, sci_action]},
+                )
+                self.assertEqual(managed.status_code, 200)
+                f_managed = managed.json()
+                self.assertEqual(f_managed["active"], "B")
+                self.assertEqual(f_managed["n"], n_before_manage + 1)
+                self.assertEqual(f_managed["v"]["cities"][city_id]["build"], "Bote")
+                self.assertEqual(f_managed["v"]["cities"][city_id]["work"], 0)
+                self.assertEqual(f_managed["v"]["economy"]["goal"], sci_action["tech"])
+                self.assertEqual(f_managed["v"]["economy"]["science"], sci_before)
+
+                # Interleaved AI step using the stale n_before_manage must proceed cleanly
+                # because only admin_actions frames were appended in between.
+                after_b = client.post(
+                    f"/step?game=manage_foreign&n={n_before_manage}",
+                    json=[],
+                )
+                self.assertEqual(after_b.status_code, 200)
+                f_after_b = after_b.json()
+                self.assertEqual(f_after_b["v"]["cities"][city_id]["build"], "Bote")
+                self.assertEqual(f_after_b["v"]["economy"]["goal"], sci_action["tech"])
+                self.assertEqual(f_after_b["v"]["economy"]["science"], sci_before)
+
+                # Deterministic replay audit must verify every frame including admin_actions.
+                self.assertEqual(verify("manage_foreign"), f_after_b["n"])
+
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark
         for c, unit_round, signal_round in (("A",10,34), ("B",10,40), ("C",11,33)):

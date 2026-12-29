@@ -216,6 +216,18 @@
       <section id="city-diorama" class="city-diorama" aria-label="Stadtansicht und Stadtkranz"></section>
       <nav id="districts" aria-label="Stadtverwaltung" hidden></nav>
       <div id="city-pages" hidden></div>
+      <div id="city-cockpit" class="city-cockpit" aria-label="Stadtkern-Cockpit und Bauauftrag-Schnellwahl">
+        <section class="city-cockpit-summary" aria-label="Kernkennzahlen">
+          <div id="city-cockpit-kpis" class="city-cockpit-kpis"></div>
+        </section>
+        <section class="city-cockpit-builder city-menu-orders" aria-label="Bauauftrag-Schnellwähler">
+          <div class="city-cockpit-builder-head">
+            <h3>Bauauftrag wählen</h3>
+            <div id="catalog-filter" aria-label="Bauaufträge filtern" hidden></div>
+          </div>
+          <div id="city-menu-options" class="city-menu-options city-dash-scroll"></div>
+        </section>
+      </div>
       <div class="city-menu-columns city-dashboard" aria-label="Stadtübersicht und Produktionsdock">
         <section class="city-dash-col city-col-buildings">
           <h3>Gebäude &amp; Wunder</h3>
@@ -238,8 +250,6 @@
           <h3>Produktions-Dock</h3>
           <div id="city-menu-active" class="city-menu-active"></div>
           <div id="city-pipeline" class="city-pipeline-compact" hidden></div>
-          <div id="catalog-filter" aria-label="Bauaufträge filtern" hidden></div>
-          <div id="city-menu-options" class="city-menu-options city-dash-scroll"></div>
         </section>
       </div>
     </div>
