@@ -5,7 +5,8 @@ import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=7'
 import {motion} from './world-motion.js?v=units3'
 import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=roads1'
+import {models} from './world-models.js?v=civ3'
+import {drawCityBanner} from './city-banner.mjs?v=civ3'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
 import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites2'
@@ -460,38 +461,24 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.drawImage(img,rect.dx,rect.dy,rect.dw,rect.dh)
       ctx.restore()
     }
-    ctx.textAlign='center'
-    ctx.font='bold 13px Georgia'
+    // Pass 1: unit HP bars, fortification badges, ready/skipped markers.
+    const cityOverlays=[]
     for(const p of data.pieces){
       const c=cells[p.p]
       if(!c) continue
       const city=p.k==='Stadt'
+      if(city){cityOverlays.push({p,c});continue}
       const offset=shifts?.get(p.id)?.offset
       const [x,y]=offset?point(c.x+offset.x,c.z+offset.z):point(c.x,c.z)
       const color=data.colors[p.c] || '#eed7a6'
-      const base=y+(city ? .56 : -.68)*scale
-      let length=18
-      if(city){
-        const town=data.culture?.towns?.[p.p]
-        const culture=town?.culture??p.culture
-        const rate=town?' (+'+town.rate+')':''
-        const suffix=showCulture && culture!=null?' · ♜ '+culture+rate:p.pop?' · '+p.pop:''
-        const text=(p.golden?'☀ ':p.festival?'✦ ':'')+(p.name || 'Stadt')+suffix
-        length=ctx.measureText(text).width+16
-        ctx.fillStyle='#061521ed'
-        ctx.fillRect(x-length/2,base-10,length,20)
-        ctx.strokeStyle=p.golden?'#ffcd56':color
-        ctx.lineWidth=p.golden?2:1
-        ctx.strokeRect(x-length/2,base-10,length,20)
-        ctx.fillStyle=color
-        ctx.fillText(text,x,base+4)
-      }
-      const top=base+(city?10:0)
+      const base=y-.68*scale
+      const length=18
+      const top=base
       ctx.fillStyle='#06121d'
       ctx.fillRect(x-length/2-1,top-1,length+2,4)
       ctx.fillStyle=p.hp<p.maxHp*.4?'#ff855a':color
       ctx.fillRect(x-length/2,top,length*clamp(p.hp/p.maxHp,0,1),2)
-      if(p.fortified && !city){
+      if(p.fortified){
         const fx=c.x+(offset?.x||0), fz=c.z+(offset?.z||0)
         const [ux,uy]=point(fx,fz,.02)
         fortificationBadge(ux+.43*scale,uy+.12*scale,clamp(scale*.2,7,11))
@@ -502,13 +489,24 @@ export function createWorld(host, fallback, forceCPU=false) {
         ctx.fillStyle='#95ffaf'
         ctx.fill()
         line('#14222b',1.3)
-      }else if(!city && data.skippedCells?.includes(p.p)){
+      }else if(data.skippedCells?.includes(p.p)){
         ctx.beginPath()
         ctx.arc(x-length/2-3,top,3.2,0,Math.PI*2)
         ctx.fillStyle='#92abc0'
         ctx.fill()
         line('#14222b',1.2)
       }
+    }
+    // Pass 2: Civ-3-inspired city banners drawn on top of ALL units so garrisons never hide them.
+    for(const {p,c} of cityOverlays){
+      const [x,y]=point(c.x,c.z)
+      const color=data.colors[p.c] || '#eed7a6'
+      drawCityBanner(ctx,{
+        x, y:y+.56*scale, scale, color, piece:p,
+        showCulture, town:data.culture?.towns?.[p.p] || null,
+        ready:data.readyCells.includes(p.p),
+        canvasWidth:w, canvasHeight:h,
+      })
     }
     if(data.stackBadge && cells[data.stackBadge.cell]){
       const sc=cells[data.stackBadge.cell]

@@ -1788,18 +1788,45 @@ function showMap(focus = false) {
       }
     }
   }
+  const ownCities = Object.entries(v.cities || {})
+  const palaceCityId = ownCities.find(([, c]) => c.buildings?.includes('Palast'))?.[0] ?? ownCities[0]?.[0]
+  const capitalNames = new Set(['Memphis', 'Susa', 'Chang’an', 'Jerusalem'])
   const pieces = [
     ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unitMaxHp(unit.k)})),
-    ...Object.entries(v.cities || {}).map(([id, city]) => ({
-      ...city, stage:v.culture?.towns?.[id]?.stage ?? city.stage,
-      golden: city.golden ?? (city.c === viewer() && v.culture?.golden > 0),
-      festival:city.festival ?? city.festival_until>state.round,
-      buildCost: productionRequirement(city), id: 'cities:' + id, k: 'Stadt', maxHp: city.maxHp || cityMaxHp(city.c)
-    })),
+    ...ownCities.map(([id, city]) => {
+      const town = v.culture?.towns?.[id]
+      const foodTarget = town?.threshold ?? (city.pop || 1) * 12
+      const growth = town?.growth ?? (city.income?.[0] ?? 0)
+      const growthTurns = growth > 0
+        ? Math.max(1, Math.ceil(Math.max(0, foodTarget - (city.food || 0)) / growth))
+        : null
+      const bCost = productionRequirement(city)
+      const remaining = city.build ? Math.max(0, bCost - (city.work || 0)) : 0
+      const workRate = city.income?.[1] ?? 0
+      const buildTurns = city.build
+        ? (remaining <= 0 ? 1 : (workRate > 0 ? Math.ceil(remaining / workRate) : null))
+        : null
+      return {
+        ...city,
+        isOwn: true,
+        capital: id === palaceCityId || capitalNames.has(city.name),
+        stage: town?.stage ?? city.stage,
+        golden: city.golden ?? (city.c === viewer() && v.culture?.golden > 0),
+        festival: city.festival ?? city.festival_until > state.round,
+        buildCost: bCost,
+        growthTurns,
+        buildTurns,
+        id: 'cities:' + id,
+        k: 'Stadt',
+        maxHp: city.maxHp || cityMaxHp(city.c),
+      }
+    }),
     ...(v.visibleEnemies || []).map(([id, c, p, k, hp]) => {
       const isCity = id.startsWith('cities:')
       return {
         id, c, p,
+        isOwn: false,
+        capital: isCity && capitalNames.has(k),
         k: isCity ? 'Stadt' : (k || 'Einheit'),
         name: isCity ? k : undefined,
         hp,

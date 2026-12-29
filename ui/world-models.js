@@ -185,6 +185,27 @@ export function models(T, group, data, cells, height) {
     // Raised central court and ascending steps.
     for (let i=0;i<4;i++) box(i===3?plaster:stone,0,-.045+i*.039,0,.84-i*.06,.155,.75-i*.055)
     for (let i=0;i<5;i++) box(plaster,0,.025+i*.028,.45-.035*i,.2,.04,.055)
+    // Civ-3-style ancient settlement base pads & cluster growth (Stage 1 / 2 / 3+).
+    const clusterLevel = tier || (piece.pop || 1)
+    if (clusterLevel >= 1) {
+      // Stage 1: warm clay courtyard pad & small mudbrick/thatch settlement edge.
+      box('#a98055', 0, .012, 0, 1.06, .024, .96)
+    }
+    if (clusterLevel >= 2) {
+      // Stage 2: denser inner courtyard walls & warm sandstone flanking wings.
+      for (const side of [-1, 1]) {
+        box(stone, side * .41, .06, -.08, .12, .12, .34)
+        put('roof', '#b55634', side * .41, .145, -.08, .16, .06, .38)
+      }
+    }
+    if (clusterLevel >= 3) {
+      // Stage 3+: slender corner district watchtowers rising from the denser urban cluster.
+      for (const [tx, tz] of [[-.44, .34], [.44, -.34]]) {
+        box(stone, tx, .18, tz, .11, .36, .11)
+        box(plaster, tx, .37, tz, .13, .035, .13)
+        put('roof', roof, tx, .425, tz, .15, .085, .15)
+      }
+    }
     if (c==='A') {
       if(!tier) {
         put('pyramid','#f2ca7b',-.075,.45,-.04,.62,.62,.62)
@@ -317,7 +338,7 @@ export function models(T, group, data, cells, height) {
     }
 
     // Four gate openings remain aligned with the radial roads.
-    if (tier?tier>=3||has('Stadtmauer'):pop>=2) {
+    if (has('Stadtmauer') || (tier ? tier >= 3 : pop >= 2)) {
       const wallColor=c==='D'?'#e6dcc4':c==='C'?'#9a8a74':c==='B'?'#cf9162':'#dfbb82'
       const wallH=Math.min(.235,.108+.028*(pop-2))+(tier&&has('Stadtmauer') ? .078 : 0)
       for (let i=0;i<32;i++) {
@@ -329,7 +350,7 @@ export function models(T, group, data, cells, height) {
         const h=wallH+(tower ? .103:0)
         box(wallColor,x,y+h/2-.05,z,tower ? .107:.055,h+.1,.15,-a)
         box(plaster,x,y+h,z,tower ? .119:.067,.026,.153,-a)
-        if(tower && pop>=3) {
+        if(tower && (pop>=3 || has('Stadtmauer'))) {
           if(c==='A') box(gold,x,y+h+.035,z,.089,.04,.127,-a)
           else put('roof',roof,x,y+h+.055,z,.141,.091,.18,-a)
         } else box(wallColor,x,y+h+.027,z,.06,.044,.058,-a)
@@ -448,7 +469,7 @@ export function models(T, group, data, cells, height) {
     }
 
     // Speicherhof / Lagerhaus / Hafenlager: enclosed courtyard storehouse with twin vaults & amphorae
-    if (has('Speicherhof') || has('Lagerhaus') || has('Hafenlager')) {
+    if (has('Speicherhof') || has('Lagerhaus')) {
       at(-.36, -.45)
       box(stone, 0, .085, 0, .27, .17, .21)
       for (const dx of [-.068, .068]) {
@@ -458,15 +479,38 @@ export function models(T, group, data, cells, height) {
         put('robe', '#a85a32', ax, .052, .128, .046, .095, .046)
       }
     }
+    // Hafenlager / Großer Leuchtturm: coastal wooden quay & stone breakwater facing adjacent Meer
+    if (has('Hafenlager') || piece.wonders?.includes('Großer Leuchtturm')) {
+      const seaNeighbor = cells.find(q => q !== cell && q.kind === 'Meer' && Math.hypot(q.x - cell.x, q.z - cell.z) < 1.76)
+      if (seaNeighbor) {
+        const ang = Math.atan2(seaNeighbor.z - cell.z, seaNeighbor.x - cell.x)
+        const hx = Math.cos(ang) * .76, hz = Math.sin(ang) * .76
+        at(hx, hz)
+        box(wood, 0, .065, 0, .34, .045, .19, -ang)
+        for (const sx of [-.12, .12]) for (const sz of [-.08, .08]) {
+          put('pole', '#4c2c16', sx * Math.cos(ang) - sz * Math.sin(ang), .03, sx * Math.sin(ang) + sz * Math.cos(ang), .035, .12, .035)
+        }
+        box(stone, -Math.cos(ang) * .18, .10, -Math.sin(ang) * .18, .18, .16, .16, -ang)
+        put('roof', '#9e5330', -Math.cos(ang) * .18, .21, -Math.sin(ang) * .18, .22, .07, .20, -ang)
+      } else if (has('Hafenlager')) {
+        at(-.36, -.45)
+        box(stone, 0, .085, 0, .27, .17, .21)
+        put('roof', '#b86839', 0, .205, 0, .29, .08, .23)
+      }
+    }
 
-    // Kaserne / Arsenal / Wachturm: fortified drill compound with stone watchtower & weapon rack
+    // Kaserne / Arsenal / Wachturm: fortified drill compound with stone gatehouse, twin turrets & banner
     if (has('Kaserne') || has('Arsenal') || has('Wachturm')) {
       at(.50, .11)
-      box(stone, -.05, .10, 0, .19, .20, .18)
-      put('roof', roof, -.05, .235, 0, .23, .085, .21)
-      box(plaster, .085, .185, -.03, .105, .37, .105)
-      metal('spire', gold, .085, .41, -.03, .12, .09, .12)
-      box(wood, -.05, .06, .115, .14, .09, .025)
+      box(stone, -.05, .10, 0, .20, .20, .18)
+      put('roof', roof, -.05, .235, 0, .24, .085, .21)
+      for (const tz of [-.07, .06]) {
+        box(plaster, .09, .185, tz, .09, .37, .09)
+        box(stone, .09, .385, tz, .11, .035, .11)
+      }
+      metal('spire', gold, .09, .44, -.07, .11, .08, .11)
+      box(wood, -.05, .06, .115, .15, .09, .025)
+      banner(-.14, .42, -.06, cloth)
     }
 
     // Bibliothek / Schreibschule / Archiv / Stadtarchiv / Akademie / Lehrhaus: colonnaded hall of scrolls
