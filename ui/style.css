@@ -42,6 +42,23 @@ body {
     0 10px 28px #05060485;
 }
 .brand { display: flex; align-items: center; gap: 14px }
+.masthead-council-button {
+  padding: 8px 16px;
+  font-family: var(--serif);
+  font-size: .96rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--gold);
+  background: linear-gradient(180deg, #352e21 0%, #211e17 100%);
+  border: 1px solid var(--line-bright);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 #fff1c226, 0 2px 8px #0006;
+  cursor: pointer;
+}
+.masthead-council-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #433927 0%, #2b261c 100%);
+  border-color: var(--gold);
+}
 .brand-mark {
   display: grid;
   place-items: center;

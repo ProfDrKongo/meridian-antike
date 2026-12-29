@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=trade1'
+import {createCouncil} from './advisor-council.mjs?v=council2'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -81,10 +81,10 @@ const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
 const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', X: '#c8a878'}
 const leaderPortraits = {
-  A: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
-  B: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
-  C: '/assets/images/' + encodeURIComponent("Han-Kaiser (Chang'an).jpeg"),
-  D: '/assets/images/' + encodeURIComponent('König Salomo (Jerusalem).jpeg'),
+  A: '/assets/images/pharao-memphis.webp',
+  B: '/assets/images/schah-susa.webp',
+  C: '/assets/images/han-kaiser-chang-an.webp',
+  D: '/assets/images/koenig-salomo-jerusalem.webp',
 }
 const diplomacy = {
   WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten', REJECT: 'Angebot ablehnen',
@@ -353,11 +353,6 @@ function renderRound1Hint() {
     const button = add(row, 'button', 'Baumenü der ersten Stadt öffnen')
     button.type = 'button'
     button.onclick = () => openCityMenu(status.cityId, true)
-  }
-  if (status.missing.includes('tech')) {
-    const button = add(row, 'button', 'Wissenschaftsmenü öffnen')
-    button.type = 'button'
-    button.onclick = openScienceMenu
   }
 }
 
@@ -768,7 +763,7 @@ async function run(fn, routeBatch = false) {
 }
 
 function controls() {
-  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'science-button', 'council-button']) {
+  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'council-button']) {
     if ($(id)) $(id).disabled = busy || auto || !state
   }
   $('human').disabled = $('arena').disabled = $('realm').disabled = busy || auto
@@ -800,7 +795,6 @@ function controls() {
   write('auto', auto ? 'Pause' : 'Automatik')
   write('go', goState.label)
   $('council-button').hidden = state.mode !== 'human'
-  if ($('science-button')) $('science-button').hidden = state.mode !== 'human'
   const gate = round1GateState()
   $('go').title = gate.blocked
     ? gate.message
@@ -3168,13 +3162,11 @@ function openFinanceMenu() {
 let activeScienceInfoTech = null
 
 function firstResearchRequired() {
-  return requiresFirstResearch(state?.round, atLiveTurn(), economy(), options())
+  return false
 }
 
 function openScienceMenu() {
-  if (!state || $('science-menu').open || hasOpenModal()) return false
-  council.show(SCIENCE)
-  return true
+  return false
 }
 
 function dispatchResearchSelection(techName, catalog, faction) {
@@ -3671,8 +3663,6 @@ $('finance-menu').addEventListener('close', () => {
 })
 const council = createCouncil({
   getState: () => state,
-  required: firstResearchRequired,
-  renderScience: renderScienceMenu,
   policy: economyPolicyDetails,
   status: id => diplomacyStatusLabel(diplomacyStatus(id)),
   navigate(kind, id) {
@@ -3693,7 +3683,6 @@ document.addEventListener('keydown', event => {
       (!$('science-menu').open && hasOpenModal())) return
   council.key(event)
 }, true)
-$('science-button').onclick = openScienceMenu
 function dismissScienceMenu() {
   if (!firstResearchRequired()) $('science-menu').close()
 }

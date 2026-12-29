@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""
+Automatisierte Sprite-Pipeline für Meridian – Antike.
+Legt Rohbilder (PNG/WebP/JPG) aus assets/images/inbox/ als zugeschnittene,
+quadratische WebP-Sprites in assets/images/ ab, berechnet footAnchorY
+und aktualisiert assets/images/manifest.json.
+
+Voraussetzung:
+    pip install pillow
+
+Verwendung:
+    python tools/build_unit_sprites.py
+    python tools/build_unit_sprites.py --test
+    python tools/build_unit_sprites.py --size 512 --bottom-margin 0.04
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+IMAGES_DIR = REPO_ROOT / "assets" / "images"
+INBOX_DIR = IMAGES_DIR / "inbox"
+MANIFEST_PATH = IMAGES_DIR / "manifest.json"
+
+SUPPORTED_EXTS = {".png", ".webp", ".jpg", ".jpeg"}
+ANCHOR_MIN = 0.84
+ANCHOR_MAX = 0.98
+
+
+def normalize_stem(stem: str) -> str:
+    """Normalisiert Dateinamen zu kleingeschriebenem kebab-case (z. B. 'persia-wache')."""
+    cleaned = stem.strip().lower()
+    cleaned = (
+        cleaned.replace("ä", "ae")
+        .replace("ö", "oe")
+        .replace("ü", "ue")
+        .replace("ß", "ss")
+    )
+    cleaned = re.sub(r"[^a-z0-9]+", "-", cleaned)
+    return cleaned.strip("-")
+
+
+def trim_transparent(img: Image.Image, alpha_threshold: int = 12) -> Image.Image:
+    """Schneidet transparente Ränder anhand des Alpha-Kanals zu."""
+    rgba = img.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
+    bbox = mask.getbbox()
+    if bbox is None:
+        return rgba
+    return rgba.crop(bbox)
+
+
+def fit_to_square_canvas(
+    img: Image.Image,
+    canvas_size: int = 512,
+    bottom_margin: float = 0.04,
+    side_padding: float = 0.06,
+) -> tuple[Image.Image, float]:
+    """
+    Skaliert das zugeschnittene Motiv proportional in eine 1:1-Leinwand,
+    richtet es unten mittig aus und berechnet footAnchorY.
+    """
+    max_w = int(canvas_size * (1.0 - 2 * side_padding))
+    max_h = int(canvas_size * (1.0 - bottom_margin - side_padding))
+
+    w, h = img.size
+    if w == 0 or h == 0:
+        raise ValueError("Bild hat ungültige Abmessungen (0).")
+
+    scale = min(max_w / w, max_h / h)
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+
+    resized = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+
+    offset_x = (canvas_size - new_w) // 2
+    offset_y = int(round(canvas_size * (1.0 - bottom_margin) - new_h))
+    offset_y = max(0, min(offset_y, canvas_size - new_h))
+
+    canvas.paste(resized, (offset_x, offset_y), resized)
+
+    alpha = canvas.getchannel("A")
+    mask = alpha.point(lambda p: 255 if p > 12 else 0)
+    bbox = mask.getbbox()
+    if bbox:
+        foot_y = bbox[3] / float(canvas_size)
+    else:
+        foot_y = 1.0 - bottom_margin
+
+    foot_anchor_y = round(max(ANCHOR_MIN, min(ANCHOR_MAX, foot_y)), 4)
+    return canvas, foot_anchor_y
+
+
+def load_manifest(path: Path) -> dict:
+    if not path.exists():
+        return {"images": {}}
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError(f"Unerwartetes manifest.json-Format: {path}")
+    return data
+
+
+def save_manifest(path: Path, data: dict) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def register_in_manifest(
+    manifest: dict, key: str, rel_filename: str, foot_anchor_y: float
+) -> None:
+    """
+    Trägt das Sprite passend in manifest.json ein.
+    Unterstützt sowohl {"sprites": {...}} und {"units": {...}} als auch {"images": {...}}.
+    """
+    entry = {
+        "file": rel_filename,
+        "footAnchorY": foot_anchor_y,
+    }
+    if "sprites" in manifest and isinstance(manifest["sprites"], dict):
+        manifest["sprites"][key] = entry
+    elif "units" in manifest and isinstance(manifest["units"], dict):
+        manifest["units"][key] = entry
+    else:
+        manifest.setdefault("images", {})
+        manifest["images"][key] = entry
+
+
+def process_inbox(
+    canvas_size: int,
+    bottom_margin: float,
+    quality: int,
+    delete_source: bool,
+) -> int:
+    INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    candidates = sorted(
+        p
+        for p in INBOX_DIR.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS
+    )
+    if not candidates:
+        print(f"Keine neuen Dateien in {INBOX_DIR} gefunden.")
+        return 0
+
+    manifest = load_manifest(MANIFEST_PATH)
+    processed = 0
+
+    for src in candidates:
+        key = normalize_stem(src.stem)
+        out_name = f"{key}.webp"
+        out_path = IMAGES_DIR / out_name
+
+        with Image.open(src) as img:
+            trimmed = trim_transparent(img)
+            final_img, foot_anchor_y = fit_to_square_canvas(
+                trimmed,
+                canvas_size=canvas_size,
+                bottom_margin=bottom_margin,
+            )
+            final_img.save(out_path, format="WEBP", quality=quality, method=6)
+
+        register_in_manifest(manifest, key, out_name, foot_anchor_y)
+        print(f"OK: {src.name} -> {out_name} (footAnchorY={foot_anchor_y})")
+        processed += 1
+
+        if delete_source:
+            src.unlink()
+
+    save_manifest(MANIFEST_PATH, manifest)
+    print(f"\n{processed} Sprite(s) verarbeitet und in {MANIFEST_PATH.name} aktualisiert.")
+    return processed
+
+
+def run_js_tests() -> int:
+    cmd = ["node", "--test", "tests/unit_graphics.test.mjs"]
+    print(f"\nStarte Test: {' '.join(cmd)}")
+    result = subprocess.run(cmd, cwd=REPO_ROOT)
+    return result.returncode
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Verarbeitet Einheiten-Sprites aus assets/images/inbox/."
+    )
+    parser.add_argument(
+        "--size", type=int, default=512, help="Kantenlänge der 1:1-WebP-Ausgabe (Standard: 512)"
+    )
+    parser.add_argument(
+        "--bottom-margin", type=float, default=0.04, help="Unterer Randanteil (Standard: 0.04)"
+    )
+    parser.add_argument(
+        "--quality", type=int, default=90, help="WebP-Qualität 1–100 (Standard: 90)"
+    )
+    parser.add_argument(
+        "--delete-source", action="store_true", help="Rohdateien nach Erfolg aus inbox löschen"
+    )
+    parser.add_argument(
+        "--test", action="store_true", help="Danach node --test tests/unit_graphics.test.mjs ausführen"
+    )
+    args = parser.parse_args()
+
+    try:
+        process_inbox(
+            canvas_size=args.size,
+            bottom_margin=args.bottom_margin,
+            quality=args.quality,
+            delete_source=args.delete_source,
+        )
+    except Exception as exc:
+        print(f"Fehler: {exc}", file=sys.stderr)
+        return 1
+
+    if args.test:
+        return run_js_tests()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+

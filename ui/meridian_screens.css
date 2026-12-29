@@ -23,7 +23,7 @@
 }
 
 .start-bg {
-  background: url("/assets/images/Panorama-Startbildschirm.jpeg") center 45% / cover no-repeat;
+  background: url("/assets/images/panorama-startbildschirm.webp") center 45% / cover no-repeat;
   animation: start-pan 26s ease-in-out infinite alternate;
   filter: brightness(.57) contrast(1.06) saturate(.88);
 }

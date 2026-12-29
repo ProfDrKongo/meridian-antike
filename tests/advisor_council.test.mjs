@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {advisors, advisorHighlights, advisorKey, advisorReport, SCIENCE} from '../ui/advisor-council.mjs'
+import {advisors, advisorHighlights, advisorKey, advisorReport} from '../ui/advisor-council.mjs'
 
 const state = {
   player:'A', profiles:{A:{name:'Ägypten'}, B:{name:'Persien'}, C:{name:'China'}},
@@ -25,18 +25,18 @@ const state = {
   },
 }
 
-test('F1–F7 map to tabs, arrows wrap only inside the tablist', () => {
-  assert.equal(advisors.length, 7)
+test('F1–F6 map to tabs, arrows wrap only inside the tablist', () => {
+  assert.equal(advisors.length, 6)
   advisors.forEach((_, i) => assert.equal(advisorKey({key:'F'+(i+1)}, 0), i))
-  assert.equal(advisorKey({key:'ArrowRight'},6,true),0)
-  assert.equal(advisorKey({key:'ArrowLeft'},0,true),6)
+  assert.equal(advisorKey({key:'ArrowRight'},5,true),0)
+  assert.equal(advisorKey({key:'ArrowLeft'},0,true),5)
   assert.equal(advisorKey({key:'Home'},4,true),0)
-  assert.equal(advisorKey({key:'End'},4,true),6)
-  for (const event of [{key:'ArrowRight'}, {key:'F1',ctrlKey:true}, {key:'F8'}, {key:'F2',defaultPrevented:true}])
+  assert.equal(advisorKey({key:'End'},4,true),5)
+  for (const event of [{key:'ArrowRight'}, {key:'F1',ctrlKey:true}, {key:'F7'}, {key:'F8'}, {key:'F2',defaultPrevented:true}])
     assert.equal(advisorKey(event,2),null)
 })
 
-test('all seven reports tolerate missing optional data and leave snapshots unchanged', () => {
+test('all six reports tolerate missing optional data and leave snapshots unchanged', () => {
   const before = structuredClone(state)
   advisors.forEach((_, i) => {
     assert.ok(advisorReport(i).summary)
@@ -44,7 +44,7 @@ test('all seven reports tolerate missing optional data and leave snapshots uncha
     assert.ok(advisorReport(i,state).summary)
   })
   assert.deepEqual(state,before)
-  assert.match(advisorReport(6).summary,/Keine Seuchendaten/)
+  assert.match(advisorReport(5).summary,/Keine Seuchendaten/)
 })
 
 test('domestic and culture reports restrict city details and provide direct city links', () => {
@@ -70,22 +70,21 @@ test('military groups stacked units, excludes civilians and foreign cities from 
   assert.deepEqual(military.sections[1].rows,[['Ägypten',1,6,4],['Persien',1,7,4]])
 })
 
-test('foreign affairs lists established contacts separately and science delegates the tech tree', () => {
+test('foreign affairs lists established contacts separately', () => {
   const contacts = advisorReport(3,state).sections[0].rows
   assert.equal(contacts.length,1)
   assert.deepEqual(contacts[0][0],{kind:'contact',id:'B',label:'Persien'})
-  assert.deepEqual(advisorReport(SCIENCE,state),{summary:'Optik',sections:[]})
 })
 
 test('health lists disease bars, hygiene, buildings and local risk tiles', () => {
-  const report = advisorReport(6,state)
+  const report = advisorReport(5,state)
   assert.match(report.sections[0].rows[0][2], /Pest 55.*Malaria 10.*Cholera 0/)
   assert.deepEqual(report.sections[1].rows[0].slice(1),[70,'Brunnen','Sumpf 7'])
 })
 
-test('the seven cards summarize only player data', () => {
+test('the six cards summarize only player data', () => {
   assert.deepEqual(advisorHighlights(state), ['–','2 Güterarten','2 Einheiten','1 Kontakt',
-    'Prestige –','Optik','Auffällig · 1'])
+    'Prestige –','Auffällig · 1'])
   assert.equal(advisorHighlights().length, advisors.length)
 })
 

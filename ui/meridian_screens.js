@@ -1,54 +1,54 @@
 (() => {
   const UNIT_SPRITE_FALLBACKS = Object.freeze({
-    Schütze: '/assets/images/Schuetze.jpeg',
-    Streitwagen: '/assets/images/Aegypten-Streitwagen.jpeg',
-    Hoplit: '/assets/images/wache.png',
-    Trireme: '/assets/images/Aegypten-Nil-Bote.jpeg',
-    Wache: '/assets/images/wache.png',
-    Bote: '/assets/images/bote.png',
-    Siedler: '/assets/images/siedler.png',
-    Bauarbeiter: '/assets/images/bauarbeiter.png',
+    Schütze: '/assets/images/schuetze.webp',
+    Streitwagen: '/assets/images/aegypten-streitwagen.webp',
+    Hoplit: '/assets/images/wache.webp',
+    Trireme: '/assets/images/aegypten-nil-bote.webp',
+    Wache: '/assets/images/wache.webp',
+    Bote: '/assets/images/bote.webp',
+    Siedler: '/assets/images/siedler.webp',
+    Bauarbeiter: '/assets/images/bauarbeiter.webp',
   })
   const CIV_UNIT_SPRITE_FALLBACKS = Object.freeze({
     A: Object.freeze({
-      Wache: '/assets/images/wache.png',
-      Bote: '/assets/images/bote.png',
-      Siedler: '/assets/images/siedler.png',
-      Bauarbeiter: '/assets/images/bauarbeiter.png',
+      Wache: '/assets/images/wache.webp',
+      Bote: '/assets/images/bote.webp',
+      Siedler: '/assets/images/siedler.webp',
+      Bauarbeiter: '/assets/images/bauarbeiter.webp',
     }),
     B: Object.freeze({
-      Wache: '/assets/images/Perser-Wache.jpeg',
-      Bote: '/assets/images/Perser-Bote.jpeg',
-      Siedler: '/assets/images/Perser-Siedler.jpeg',
-      Bauarbeiter: '/assets/images/Perser-Bauarbeiter.jpeg',
+      Wache: '/assets/images/perser-wache.webp',
+      Bote: '/assets/images/perser-bote.webp',
+      Siedler: '/assets/images/perser-siedler.webp',
+      Bauarbeiter: '/assets/images/perser-bauarbeiter.webp',
     }),
     C: Object.freeze({
-      Wache: '/assets/images/China-Wache.jpeg',
-      Bote: '/assets/images/China-Bote.jpeg',
-      Siedler: '/assets/images/China-Siedler.jpeg',
-      Bauarbeiter: '/assets/images/China-Bauarbeiter.jpeg',
+      Wache: '/assets/images/china-wache.webp',
+      Bote: '/assets/images/china-bote.webp',
+      Siedler: '/assets/images/china-siedler.webp',
+      Bauarbeiter: '/assets/images/china-bauarbeiter.webp',
     }),
     D: Object.freeze({
-      Wache: '/assets/images/Israel-Wache.jpeg',
-      Bote: '/assets/images/Israel-Bote.jpeg',
-      Siedler: '/assets/images/Israel-Siedler.jpeg',
-      Bauarbeiter: '/assets/images/Israel-Bauarbeiter.jpeg',
+      Wache: '/assets/images/israel-wache.webp',
+      Bote: '/assets/images/israel-bote.webp',
+      Siedler: '/assets/images/israel-siedler.webp',
+      Bauarbeiter: '/assets/images/israel-bauarbeiter.webp',
     }),
   })
   const SHARED_UNIT_SPRITES = Object.freeze({
     Schütze: '/assets/images/archer.webp',
-    Reiter: '/assets/images/Reiter.jpeg',
-    Katapult: '/assets/images/Katapult.jpeg',
+    Reiter: '/assets/images/reiter.webp',
+    Katapult: '/assets/images/katapult.webp',
     Streitwagen: '/assets/images/chariot.webp',
     Hoplit: '/assets/images/hoplites.webp',
     Trireme: '/assets/images/trireme.webp',
-    'Nil-Bote': '/assets/images/Aegypten-Nil-Bote.jpeg',
-    Unsterbliche: '/assets/images/Perser-Unsterbliche.jpeg',
-    'Königsbote': '/assets/images/Perser-Koenigsbote.jpeg',
-    Armbrustschütze: '/assets/images/China-Armbrustschuetze.jpeg',
-    'Han-Pionier': '/assets/images/China-Han-Pionier.jpeg',
-    Schleuderer: '/assets/images/Israel-Schleuderer.jpeg',
-    Makkabäer: '/assets/images/Israel-Makkabaeer.jpeg',
+    'Nil-Bote': '/assets/images/aegypten-nil-bote.webp',
+    Unsterbliche: '/assets/images/perser-unsterbliche.webp',
+    'Königsbote': '/assets/images/perser-koenigsbote.webp',
+    Armbrustschütze: '/assets/images/china-armbrustschuetze.webp',
+    'Han-Pionier': '/assets/images/china-han-pionier.webp',
+    Schleuderer: '/assets/images/israel-schleuderer.webp',
+    Makkabäer: '/assets/images/israel-makkabaeer.webp',
   })
   const UNIT_SPRITES = Object.freeze({
     A: Object.freeze({
@@ -78,7 +78,7 @@
       Bauarbeiter: '/assets/images/2d67c963-93d6-454a-8500-a11cbdc33f06.webp',
       Wache: '/assets/images/2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp',
       Bote: '/assets/images/7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp',
-      Schleuderer: '/assets/images/Israel-Schleuderer.jpeg',
+      Schleuderer: '/assets/images/israel-schleuderer.webp',
     }),
   })
   const UNIT_ICONS = Object.freeze({
@@ -127,22 +127,22 @@
     A: Object.freeze({
       name: 'Echnaton',
       realm: 'Ägypten · Memphis',
-      portrait: '/assets/images/' + encodeURIComponent('Pharao (Memphis).jpeg'),
+      portrait: '/assets/images/pharao-memphis.webp',
     }),
     B: Object.freeze({
       name: 'Xerxes',
       realm: 'Persien · Susa',
-      portrait: '/assets/images/' + encodeURIComponent('Schah (Susa).jpeg'),
+      portrait: '/assets/images/schah-susa.webp',
     }),
     C: Object.freeze({
       name: 'Sunzi',
       realm: 'China · Chang’an',
-      portrait: '/assets/images/' + encodeURIComponent("Han-Kaiser (Chang'an).jpeg"),
+      portrait: '/assets/images/han-kaiser-chang-an.webp',
     }),
     D: Object.freeze({
       name: 'Salomon',
       realm: 'Israel · Jerusalem',
-      portrait: '/assets/images/' + encodeURIComponent('König Salomo (Jerusalem).jpeg'),
+      portrait: '/assets/images/koenig-salomo-jerusalem.webp',
     }),
   })
 

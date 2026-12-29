@@ -61,145 +61,363 @@
       "file": "archer.webp",
       "path": "/assets/images/archer.webp",
       "unit": "Schütze",
-      "fallback": "/assets/images/Schuetze.jpeg"
+      "fallback": "/assets/images/schuetze.webp"
     },
     "chariot": {
       "file": "chariot.webp",
       "path": "/assets/images/chariot.webp",
       "unit": "Streitwagen",
-      "fallback": "/assets/images/Aegypten-Streitwagen.jpeg"
+      "fallback": "/assets/images/aegypten-streitwagen.webp"
     },
     "hoplite": {
       "file": "hoplites.webp",
       "path": "/assets/images/hoplites.webp",
       "unit": "Hoplit",
-      "fallback": "/assets/images/wache.png"
+      "fallback": "/assets/images/wache.webp"
     },
     "trireme": {
       "file": "trireme.webp",
       "path": "/assets/images/trireme.webp",
       "unit": "Trireme",
-      "fallback": "/assets/images/Aegypten-Nil-Bote.jpeg"
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
     },
     "wache": {
       "unit": "Wache",
-      "fallback": "/assets/images/wache.png",
+      "fallback": "/assets/images/wache.webp",
       "civs": {
         "A": {
           "realm": "Egypt",
           "file": "52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
           "path": "/assets/images/52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
-          "fallback": "/assets/images/wache.png"
+          "fallback": "/assets/images/wache.webp"
         },
         "B": {
           "realm": "Persia",
           "file": "94273341-6858-442f-bc6e-6dbc11e92b55.webp",
           "path": "/assets/images/94273341-6858-442f-bc6e-6dbc11e92b55.webp",
-          "fallback": "/assets/images/Perser-Wache.jpeg"
+          "fallback": "/assets/images/perser-wache.webp"
         },
         "C": {
           "realm": "China",
           "file": "ed4a7fb2-943f-4880-a053-6d36711f6158.webp",
           "path": "/assets/images/ed4a7fb2-943f-4880-a053-6d36711f6158.webp",
-          "fallback": "/assets/images/China-Wache.jpeg"
+          "fallback": "/assets/images/china-wache.webp"
         },
         "D": {
           "realm": "Israel",
           "file": "2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp",
           "path": "/assets/images/2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp",
-          "fallback": "/assets/images/Israel-Wache.jpeg"
+          "fallback": "/assets/images/israel-wache.webp"
         }
       }
     },
     "bote": {
       "unit": "Bote",
-      "fallback": "/assets/images/bote.png",
+      "fallback": "/assets/images/bote.webp",
       "civs": {
         "A": {
           "realm": "Egypt",
           "file": "9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
           "path": "/assets/images/9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
-          "fallback": "/assets/images/bote.png"
+          "fallback": "/assets/images/bote.webp"
         },
         "B": {
           "realm": "Persia",
           "file": "5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp",
           "path": "/assets/images/5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp",
-          "fallback": "/assets/images/Perser-Bote.jpeg"
+          "fallback": "/assets/images/perser-bote.webp"
         },
         "C": {
           "realm": "China",
           "file": "c8cf2210-d70d-47da-a0c5-58221849d518.webp",
           "path": "/assets/images/c8cf2210-d70d-47da-a0c5-58221849d518.webp",
-          "fallback": "/assets/images/China-Bote.jpeg"
+          "fallback": "/assets/images/china-bote.webp"
         },
         "D": {
           "realm": "Israel",
           "file": "7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp",
           "path": "/assets/images/7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp",
-          "fallback": "/assets/images/Israel-Bote.jpeg"
+          "fallback": "/assets/images/israel-bote.webp"
         }
       }
     },
     "siedler": {
       "unit": "Siedler",
-      "fallback": "/assets/images/siedler.png",
+      "fallback": "/assets/images/siedler.webp",
       "civs": {
         "A": {
           "realm": "Egypt",
           "file": "5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
           "path": "/assets/images/5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
-          "fallback": "/assets/images/siedler.png"
+          "fallback": "/assets/images/siedler.webp"
         },
         "B": {
           "realm": "Persia",
           "file": "df975531-80a5-42b0-8e1d-c23274b772cf.webp",
           "path": "/assets/images/df975531-80a5-42b0-8e1d-c23274b772cf.webp",
-          "fallback": "/assets/images/Perser-Siedler.jpeg"
+          "fallback": "/assets/images/perser-siedler.webp"
         },
         "C": {
           "realm": "China",
           "file": "2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp",
           "path": "/assets/images/2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp",
-          "fallback": "/assets/images/China-Siedler.jpeg"
+          "fallback": "/assets/images/china-siedler.webp"
         },
         "D": {
           "realm": "Israel",
           "file": "7fc91f4d-ed6e-4c12-8550-492191217fa3.webp",
           "path": "/assets/images/7fc91f4d-ed6e-4c12-8550-492191217fa3.webp",
-          "fallback": "/assets/images/Israel-Siedler.jpeg"
+          "fallback": "/assets/images/israel-siedler.webp"
         }
       }
     },
     "bauarbeiter": {
       "unit": "Bauarbeiter",
-      "fallback": "/assets/images/bauarbeiter.png",
+      "fallback": "/assets/images/bauarbeiter.webp",
       "civs": {
         "A": {
           "realm": "Egypt",
           "file": "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
           "path": "/assets/images/87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
-          "fallback": "/assets/images/bauarbeiter.png"
+          "fallback": "/assets/images/bauarbeiter.webp"
         },
         "B": {
           "realm": "Persia",
           "file": "8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp",
           "path": "/assets/images/8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp",
-          "fallback": "/assets/images/Perser-Bauarbeiter.jpeg"
+          "fallback": "/assets/images/perser-bauarbeiter.webp"
         },
         "C": {
           "realm": "China",
           "file": "1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
           "path": "/assets/images/1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
-          "fallback": "/assets/images/China-Bauarbeiter.jpeg"
+          "fallback": "/assets/images/china-bauarbeiter.webp"
         },
         "D": {
           "realm": "Israel",
           "file": "2d67c963-93d6-454a-8500-a11cbdc33f06.webp",
           "path": "/assets/images/2d67c963-93d6-454a-8500-a11cbdc33f06.webp",
-          "fallback": "/assets/images/Israel-Bauarbeiter.jpeg"
+          "fallback": "/assets/images/israel-bauarbeiter.webp"
         }
       }
+    }
+  },
+  "images": {
+    "1f6544e8-091d-4015-8f70-a9a3329e88c5": {
+      "file": "1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
+      "footAnchorY": 0.9609
+    },
+    "2aaeda2c-6115-466d-a3f1-d7c55ec9b012": {
+      "file": "2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp",
+      "footAnchorY": 0.9609
+    },
+    "2d67c963-93d6-454a-8500-a11cbdc33f06": {
+      "file": "2d67c963-93d6-454a-8500-a11cbdc33f06.webp",
+      "footAnchorY": 0.9609
+    },
+    "2fbc45dd-dc06-4779-8afd-de8ee9c9c17e": {
+      "file": "2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp",
+      "footAnchorY": 0.9609
+    },
+    "52ad00c2-4dc7-4456-8484-5b55999268e1": {
+      "file": "52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
+      "footAnchorY": 0.9609
+    },
+    "5820e3c5-05fa-4b0d-88b8-41c61a1004da": {
+      "file": "5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
+      "footAnchorY": 0.9609
+    },
+    "5d99f4cc-edb7-4fb3-870b-88fcf794d15f": {
+      "file": "5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp",
+      "footAnchorY": 0.9609
+    },
+    "7eac471b-1556-44d4-86a8-bd5bbba74ce8": {
+      "file": "7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp",
+      "footAnchorY": 0.9609
+    },
+    "7fc91f4d-ed6e-4c12-8550-492191217fa3": {
+      "file": "7fc91f4d-ed6e-4c12-8550-492191217fa3.webp",
+      "footAnchorY": 0.9609
+    },
+    "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406": {
+      "file": "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
+      "footAnchorY": 0.9609
+    },
+    "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406-1": {
+      "file": "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406-1.webp",
+      "footAnchorY": 0.9609
+    },
+    "8b2f82b9-d275-40a2-8790-89d672ec2ce8": {
+      "file": "8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp",
+      "footAnchorY": 0.959
+    },
+    "8b2f82b9-d275-40a2-8790-89d672ec2ce8-1": {
+      "file": "8b2f82b9-d275-40a2-8790-89d672ec2ce8-1.webp",
+      "footAnchorY": 0.959
+    },
+    "94273341-6858-442f-bc6e-6dbc11e92b55": {
+      "file": "94273341-6858-442f-bc6e-6dbc11e92b55.webp",
+      "footAnchorY": 0.9609
+    },
+    "9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3": {
+      "file": "9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
+      "footAnchorY": 0.9609
+    },
+    "aegypten-nil-bote": {
+      "file": "aegypten-nil-bote.webp",
+      "footAnchorY": 0.9609
+    },
+    "aegypten-streitwagen": {
+      "file": "aegypten-streitwagen.webp",
+      "footAnchorY": 0.9609
+    },
+    "archer": {
+      "file": "archer.webp",
+      "footAnchorY": 0.9609
+    },
+    "bauarbeiter": {
+      "file": "bauarbeiter.webp",
+      "footAnchorY": 0.9609
+    },
+    "bote": {
+      "file": "bote.webp",
+      "footAnchorY": 0.959
+    },
+    "c8cf2210-d70d-47da-a0c5-58221849d518": {
+      "file": "c8cf2210-d70d-47da-a0c5-58221849d518.webp",
+      "footAnchorY": 0.9609
+    },
+    "chariot": {
+      "file": "chariot.webp",
+      "footAnchorY": 0.959
+    },
+    "china-armbrustschuetze": {
+      "file": "china-armbrustschuetze.webp",
+      "footAnchorY": 0.9609
+    },
+    "china-bauarbeiter": {
+      "file": "china-bauarbeiter.webp",
+      "footAnchorY": 0.9609
+    },
+    "china-bote": {
+      "file": "china-bote.webp",
+      "footAnchorY": 0.9609
+    },
+    "china-han-pionier": {
+      "file": "china-han-pionier.webp",
+      "footAnchorY": 0.9609
+    },
+    "china-siedler": {
+      "file": "china-siedler.webp",
+      "footAnchorY": 0.9609
+    },
+    "china-wache": {
+      "file": "china-wache.webp",
+      "footAnchorY": 0.9609
+    },
+    "df975531-80a5-42b0-8e1d-c23274b772cf": {
+      "file": "df975531-80a5-42b0-8e1d-c23274b772cf.webp",
+      "footAnchorY": 0.9609
+    },
+    "ed4a7fb2-943f-4880-a053-6d36711f6158": {
+      "file": "ed4a7fb2-943f-4880-a053-6d36711f6158.webp",
+      "footAnchorY": 0.9609
+    },
+    "han-kaiser-chang-an": {
+      "file": "han-kaiser-chang-an.webp",
+      "footAnchorY": 0.9609
+    },
+    "hoplites": {
+      "file": "hoplites.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-bauarbeiter": {
+      "file": "israel-bauarbeiter.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-bote": {
+      "file": "israel-bote.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-makkabaeer": {
+      "file": "israel-makkabaeer.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-schleuderer": {
+      "file": "israel-schleuderer.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-siedler": {
+      "file": "israel-siedler.webp",
+      "footAnchorY": 0.9609
+    },
+    "israel-wache": {
+      "file": "israel-wache.webp",
+      "footAnchorY": 0.9609
+    },
+    "katapult": {
+      "file": "katapult.webp",
+      "footAnchorY": 0.9609
+    },
+    "koenig-salomo-jerusalem": {
+      "file": "koenig-salomo-jerusalem.webp",
+      "footAnchorY": 0.9609
+    },
+    "panorama-startbildschirm": {
+      "file": "panorama-startbildschirm.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-bauarbeiter": {
+      "file": "perser-bauarbeiter.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-bote": {
+      "file": "perser-bote.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-koenigsbote": {
+      "file": "perser-koenigsbote.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-siedler": {
+      "file": "perser-siedler.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-unsterbliche": {
+      "file": "perser-unsterbliche.webp",
+      "footAnchorY": 0.9609
+    },
+    "perser-wache": {
+      "file": "perser-wache.webp",
+      "footAnchorY": 0.9609
+    },
+    "pharao-memphis": {
+      "file": "pharao-memphis.webp",
+      "footAnchorY": 0.9609
+    },
+    "reiter": {
+      "file": "reiter.webp",
+      "footAnchorY": 0.9609
+    },
+    "schah-susa": {
+      "file": "schah-susa.webp",
+      "footAnchorY": 0.9609
+    },
+    "schuetze": {
+      "file": "schuetze.webp",
+      "footAnchorY": 0.9609
+    },
+    "siedler": {
+      "file": "siedler.webp",
+      "footAnchorY": 0.9609
+    },
+    "trireme": {
+      "file": "trireme.webp",
+      "footAnchorY": 0.9609
+    },
+    "wache": {
+      "file": "wache.webp",
+      "footAnchorY": 0.957
     }
   }
 }

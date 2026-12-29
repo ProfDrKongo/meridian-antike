@@ -25,7 +25,7 @@
       <h1 id="start-title" class="start-title">MERIDIAN</h1>
       <p class="start-subtitle">Antike</p>
       <div class="start-leader-card" id="start-leader-card">
-        <img id="start-leader-portrait" class="start-leader-portrait" src="/assets/images/Pharao%20(Memphis).jpeg" alt="Porträt · Echnaton" width="112" height="112" decoding="async">
+        <img id="start-leader-portrait" class="start-leader-portrait" src="/assets/images/pharao-memphis.webp" alt="Porträt · Echnaton" width="112" height="112" decoding="async">
         <div class="start-leader-meta">
           <strong id="start-leader-name">Echnaton</strong>
           <span id="start-leader-realm">Ägypten · Memphis</span>
@@ -87,6 +87,9 @@
       <small id="stock-strip" hidden></small>
       <span id="treasury-tip" class="treasury-tip" role="tooltip"></span>
     </button>
+    <button id="council-button" class="masthead-council-button" type="button"
+            aria-haspopup="dialog" aria-controls="science-menu"
+            title="Beraterrat öffnen (F1–F6)">Beraterrat</button>
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
       <select id="realm" aria-label="Dein Reich">
@@ -130,7 +133,7 @@
     <aside class="command-panel" aria-label="Reich und Aktionen">
       <div class="command-heading">
         <div class="leader-banner">
-          <img id="player-portrait" class="portrait leader-portrait" src="/assets/images/Pharao%20(Memphis).jpeg" alt="" width="52" height="52" decoding="async">
+          <img id="player-portrait" class="portrait leader-portrait" src="/assets/images/pharao-memphis.webp" alt="" width="52" height="52" decoding="async">
           <h2 id="title">Reich</h2>
         </div>
         <div id="traits"></div>
@@ -138,10 +141,6 @@
         <div id="court" hidden></div>
         <div class="row turn-actions">
           <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
-          <button id="council-button" type="button" aria-haspopup="dialog" aria-controls="science-menu"
-                  title="Beraterrat öffnen (F1–F7)">Beraterrat</button>
-          <button id="science-button" type="button" aria-haspopup="dialog" aria-controls="science-menu"
-                  title="Wissenschaftsmenü öffnen">Wissenschaft</button>
           <label id="autoki-wrap" class="inline-toggle" title="KI-Züge im Menschenmodus automatisch ausführen">
             <input type="checkbox" id="autoki" checked> Auto-KI
           </label>
@@ -311,12 +310,11 @@
       <section id="council-panel" role="tabpanel" tabindex="0">
         <header class="science-header">
           <div>
-            <h2 id="science-title" tabindex="-1">Wissenschaft · Antike</h2>
+            <h2 id="science-title" tabindex="-1">Inland</h2>
             <p id="science-subtitle" aria-live="polite"></p>
           </div>
         </header>
         <div id="council-report"></div>
-        <div id="science-body" class="science-body"></div>
       </section>
     </div>
   </dialog>
