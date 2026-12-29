@@ -1,3 +1,4 @@
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=1'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -767,7 +768,7 @@ async function run(fn, routeBatch = false) {
 }
 
 function controls() {
-  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'science-button']) {
+  for (const id of ['arena', 'human', 'back', 'next', 'slider', 'live', 'go', 'undo', 'debug', 'auto', 'realm', 'difficulty', 'menu', 'science-button', 'council-button']) {
     if ($(id)) $(id).disabled = busy || auto || !state
   }
   $('human').disabled = $('arena').disabled = $('realm').disabled = busy || auto
@@ -798,6 +799,7 @@ function controls() {
   $('go').classList.toggle('is-units-pending', goState.isUnitsPending)
   write('auto', auto ? 'Pause' : 'Automatik')
   write('go', goState.label)
+  $('council-button').hidden = state.mode !== 'human'
   if ($('science-button')) $('science-button').hidden = state.mode !== 'human'
   const gate = round1GateState()
   $('go').title = gate.blocked
@@ -3122,9 +3124,7 @@ function firstResearchRequired() {
 
 function openScienceMenu() {
   if (!state || $('science-menu').open || hasOpenModal()) return false
-  renderScienceMenu()
-  $('science-menu').showModal()
-  $('science-title').focus({preventScroll: true})
+  council.show(SCIENCE)
   return true
 }
 
@@ -3527,7 +3527,7 @@ function render(center = false) {
     }
   } else if ($('science-menu').open) {
     if (economy()?.goal && $('science-close').hidden) $('science-menu').close()
-    else renderScienceMenu()
+    else council.refresh()
   } else if (firstResearchRequired() && $('start-screen').hidden && !$('city-menu').open) {
     openScienceMenu()
   }
@@ -3619,6 +3619,30 @@ $('finance-menu').addEventListener('close', () => {
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
 })
+const council = createCouncil({
+  getState: () => state,
+  required: firstResearchRequired,
+  renderScience: renderScienceMenu,
+  policy: economyPolicyDetails,
+  status: id => diplomacyStatusLabel(diplomacyStatus(id)),
+  navigate(kind, id) {
+    $('science-menu').close()
+    if (kind === 'contact') openDiplomacyModal(id)
+    if (kind === 'city') openCityMenu(id)
+    if (kind === 'field') {
+      selected = id
+      unitStack = []
+      render(true)
+      $('map').scrollIntoView({block:'nearest'})
+    }
+  },
+})
+$('council-button').onclick = () => council.show(0)
+document.addEventListener('keydown', event => {
+  if (!state || state.mode !== 'human' || busy || $('game-shell').hidden ||
+      (!$('science-menu').open && hasOpenModal())) return
+  council.key(event)
+}, true)
 $('science-button').onclick = openScienceMenu
 function dismissScienceMenu() {
   if (!firstResearchRequired()) $('science-menu').close()

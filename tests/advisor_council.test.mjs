@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {advisors, advisorHighlights, advisorKey, advisorReport, SCIENCE} from '../ui/advisor-council.mjs'
+
+const state = {
+  player:'A', profiles:{A:{name:'Ägypten'}, B:{name:'Persien'}, C:{name:'China'}},
+  catalogs:{A:{units:{Wache:[9,2,4]}}, B:{units:{Wache:[9,2,4]}}},
+  v:{
+    economy:{goal:'Optik', gold:-5, bankruptcy_level:2},
+    economySummary:{upkeep:{units_military:1, units_overseas:1, units_civil:0},
+      road_routes:[{from:'1',to:'2',length:4,gold:2}]},
+    cities:{1:{name:'Memphis', c:'A', pop:3, build:'Markt', income:[4,3,2,1],
+      disease:{phase:'warning',risk:{pest:55, malaria:10, cholera:0}}}, 2:{c:'B', name:'Susa'}},
+    culture:{towns:{1:{happiness:1,culture:44,rate:2,nextBorder:45}}},
+    neighbors:['B'], supply:{Eisen:1, Seide:1},
+    contracts:[
+      {seller:'A',buyer:'B',give:'Eisen',take:'Seide',active:true},
+      {seller:'B',buyer:'A',give:'Seide',take:'Gold',active:true},
+      {seller:'B',buyer:'A',give:'Seide',take:'Eisen',active:false},
+    ],
+    units:{A1:{p:1,k:'Wache',c:'A',hp:6}, A2:{p:1,k:'Bote',c:'A',hp:8}},
+    visibleEnemies:[['units:B1','B',5,'Wache',7],['cities:5','B',5,'Susa',14]],
+    council:{strategic:['Eisen'], luxury:['Seide'], civilians:['Bote'], visibleCulture:{A:44,B:10},
+      health:{1:{hygiene:70,buildings:['Brunnen'],fields:[[7,'Sumpf']]}}},
+  },
+}
+
+test('F1–F7 map to tabs, arrows wrap only inside the tablist', () => {
+  assert.equal(advisors.length, 7)
+  advisors.forEach((_, i) => assert.equal(advisorKey({key:'F'+(i+1)}, 0), i))
+  assert.equal(advisorKey({key:'ArrowRight'},6,true),0)
+  assert.equal(advisorKey({key:'ArrowLeft'},0,true),6)
+  assert.equal(advisorKey({key:'Home'},4,true),0)
+  assert.equal(advisorKey({key:'End'},4,true),6)
+  for (const event of [{key:'ArrowRight'}, {key:'F1',ctrlKey:true}, {key:'F8'}, {key:'F2',defaultPrevented:true}])
+    assert.equal(advisorKey(event,2),null)
+})
+
+test('all seven reports tolerate missing optional data and leave snapshots unchanged', () => {
+  const before = structuredClone(state)
+  advisors.forEach((_, i) => {
+    assert.ok(advisorReport(i).summary)
+    assert.doesNotMatch(JSON.stringify(advisorReport(i)), /undefined|NaN/)
+    assert.ok(advisorReport(i,state).summary)
+  })
+  assert.deepEqual(state,before)
+  assert.match(advisorReport(6).summary,/Keine Seuchendaten/)
+})
+
+test('domestic and culture reports restrict city details and provide direct city links', () => {
+  const home = advisorReport(0,state)
+  assert.match(home.summary,/Bankrottstufe 2/)
+  assert.equal(home.sections[0].rows.length,1)
+  assert.deepEqual(home.sections[0].rows[0],[{kind:'city',id:'1',label:'Memphis'},3,'Markt',3,1,44])
+  const culture = advisorReport(4,state)
+  assert.deepEqual(culture.sections[0].rows[0].slice(1),[44,2,45])
+  assert.equal(culture.sections[1].rows[1][1],10)
+})
+
+test('active barter counts both flows, pending offers and one-time payments do not', () => {
+  const trade = advisorReport(1,state)
+  assert.deepEqual(trade.sections[0].rows,[['Eisen','Strategisch',1,0,1],['Seide','Luxus',1,2,0]])
+  assert.equal(trade.sections[2].rows[0][3],2)
+})
+
+test('military groups stacked units, excludes civilians and foreign cities from strength', () => {
+  const military = advisorReport(2,state)
+  assert.match(military.summary,/2 Gold/)
+  assert.equal(military.sections[0].rows[0][1],2)
+  assert.deepEqual(military.sections[1].rows,[['Ägypten',1,6,4],['Persien',1,7,4]])
+})
+
+test('foreign affairs only links known realms and science delegates the tech tree', () => {
+  const contacts = advisorReport(3,state).sections[0].rows
+  assert.equal(contacts.length,1)
+  assert.deepEqual(contacts[0][0],{kind:'contact',id:'B',label:'Persien'})
+  assert.deepEqual(advisorReport(SCIENCE,state),{summary:'Optik',sections:[]})
+})
+
+test('health lists disease bars, hygiene, buildings and local risk tiles', () => {
+  const report = advisorReport(6,state)
+  assert.match(report.sections[0].rows[0][2], /Pest 55.*Malaria 10.*Cholera 0/)
+  assert.deepEqual(report.sections[1].rows[0].slice(1),[70,'Brunnen','Sumpf 7'])
+})
+
+test('the seven cards summarize only player data', () => {
+  assert.deepEqual(advisorHighlights(state), ['–','2 Güterarten','2 Einheiten','1 Kontakt',
+    'Prestige –','Optik','Auffällig · 1'])
+  assert.equal(advisorHighlights().length, advisors.length)
+})

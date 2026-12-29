@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Beraterrat
+
+- Sieben Berater sind über den Beraterrat und F1 bis F7 erreichbar. Der Wissenschaftsberater verwendet den bestehenden Forschungsbaum samt Zielpfad und Pflichtwahl.
+- Die HTTP-Ansicht liefert unter `v.council` eigene Gesundheitsdaten, sichtbare Stadtkultur und Kataloggruppen. KI-Snapshot und Spielregeln bleiben unverändert.
+
 ## Unterhalt und Staatsbankrott
 
 - Unterhalt und Garnisonsschutz gelten einheitlich. Der Replay-Test prüft neue Partien ohne Ergänzungen für historische Archivstände.

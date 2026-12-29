@@ -237,6 +237,24 @@ class Cities(unittest.TestCase):
         finish(w,"A")
         self.assertEqual((w["winner"],w["victory_reason"]), ("A","Kultur"))
 
+    def test_council_reports_only_own_health_and_visible_culture(self):
+        w = new_hex(19, culture=True, disease=True)
+        town = w["cities"]["37"]
+        town["buildings"].append("Brunnen")
+        town["culture"] = 17
+        other = next(t for t in w["cities"].values() if t["c"] == "B")
+        other["culture"] = 91
+        before = deepcopy(w)
+        snapshot = dict(tiles=[[37, "Aue", "A"]], neighbors=["B"])
+        data = app.council_data(w, "A", snapshot)
+        self.assertEqual(data["visibleCulture"], {"A": 17})
+        self.assertEqual(set(data["health"]), {"37"})
+        self.assertEqual(data["health"]["37"]["buildings"], ["Brunnen"])
+        self.assertEqual(data["health"]["37"]["hygiene"], app.disease.hygiene(town))
+        snapshot["tiles"].append([other["p"], "Aue", "B"])
+        self.assertEqual(app.council_data(w, "A", snapshot)["visibleCulture"]["B"], 91)
+        self.assertEqual(w, before)
+
     def test_api_forecast_and_health_use_the_same_rules(self):
         w = self.w
         w["civs"]["A"]["tech"] = ["Maurer"]
@@ -244,6 +262,7 @@ class Cities(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"preview.db"):
             before = deepcopy(w)
             v = app.view("test", 0, "human", w, {})["v"]
+            self.assertEqual(v["council"]["health"], {})
             self.assertEqual(v["projectForecast"]["37"]["Werkstatt"], [0,3,0,0])
             self.assertEqual(v["citySupply"]["37"]["health"], 1)
             self.assertEqual(v["culture"]["towns"]["37"]["health"], 1)

@@ -16,7 +16,7 @@ from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer, disease_chronicle
 from engine import culture, disease, resources
 from engine.game import (
-    new_hex, ActionValidator, borders, income, build_cost, tile_yields, terrain_features,
+    new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
     economy_summary, economy_advisor, execute_diplomacy_interaction,
@@ -83,6 +83,34 @@ def last_reason(game, c, upto=-1):
             return ev["reason"]
     return None
 
+def council_data(w, viewer, snapshot):
+    """UI only. Restrict local reports to the viewer's cities and visible terrain."""
+    health = {}
+    visible = {p for p, *_ in snapshot.get("tiles", ())}
+    if disease.enabled(w):
+        for key, town in w["cities"].items():
+            if town["c"] != viewer:
+                continue
+            fields = []
+            for p in sorted(visible.intersection(disease.local_tiles(w, town))):
+                if w["tiles"][p] == disease.rules.SUMP:
+                    fields.append([p, "Sumpf"])
+                if p in w.get("delta", ()):
+                    fields.append([p, "Delta"])
+                if improvement_at(w, p) == disease.rules.PASTURE:
+                    fields.append([p, "Weide"])
+            health[key] = dict(hygiene=disease.hygiene(town), fields=fields,
+                               buildings=[b for b in town["buildings"] if b in disease.BUILDINGS])
+    visible_culture = {}
+    if culture.enabled(w):
+        for town in w["cities"].values():
+            owner = town["c"]
+            if town["p"] in visible and (owner == viewer or owner in snapshot.get("neighbors", ())):
+                visible_culture[owner] = visible_culture.get(owner, 0) + town.get("culture", 0)
+    return dict(health=health, strategic=list(resources.STRATEGIC), luxury=list(resources.LUXURY),
+                civilians=sorted(CIVILIAN_UNITS), visibleCulture=visible_culture)
+
+
 def view(game,n,mode,w,event):
     player = w.get("player","A")
     human = mode=="human"
@@ -134,6 +162,8 @@ def view(game,n,mode,w,event):
         v["projectForecast"] = culture.forecasts(w, viewer, v["options"])
     if v:
         v["economyAdvisor"] = economy_advisor(w, viewer)
+        if human:
+            v["council"] = council_data(w, viewer, v)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
     return dict(grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
