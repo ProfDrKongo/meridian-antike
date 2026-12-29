@@ -7,26 +7,210 @@
  * has no mapped sprite or its image is still loading / failed to load.
  */
 
+export const SHARED_SPRITE_UNITS = Object.freeze(['Schütze', 'Streitwagen', 'Hoplit', 'Trireme'])
+
+const CIV_ALIASES = Object.freeze({
+  a: 'A',
+  egypt: 'A',
+  ägypten: 'A',
+  aegypten: 'A',
+  b: 'B',
+  persia: 'B',
+  persien: 'B',
+  c: 'C',
+  china: 'C',
+  d: 'D',
+  israel: 'D',
+})
+
+const UNIT_ALIASES = Object.freeze({
+  wache: 'Wache',
+  guard: 'Wache',
+  bote: 'Bote',
+  messenger: 'Bote',
+  scout: 'Bote',
+  siedler: 'Siedler',
+  settler: 'Siedler',
+  bauarbeiter: 'Bauarbeiter',
+  worker: 'Bauarbeiter',
+  builder: 'Bauarbeiter',
+  schütze: 'Schütze',
+  schuetze: 'Schütze',
+  archer: 'Schütze',
+  streitwagen: 'Streitwagen',
+  chariot: 'Streitwagen',
+  hoplit: 'Hoplit',
+  hoplite: 'Hoplit',
+  trireme: 'Trireme',
+})
+
+export function normalizeSpriteCiv(civ) {
+  if (civ == null) return null
+  const key = String(civ).trim().toLowerCase()
+  return Object.hasOwn(CIV_ALIASES, key) ? CIV_ALIASES[key] : null
+}
+
+export function normalizeSpriteUnit(kind) {
+  if (kind == null) return null
+  const key = String(kind).trim().toLowerCase()
+  return Object.hasOwn(UNIT_ALIASES, key) ? UNIT_ALIASES[key] : null
+}
+
 export const MAP_UNIT_SPRITES = Object.freeze({
   Schütze: Object.freeze({
     src: '/assets/images/archer.webp',
+    fallback: '/assets/images/Schuetze.jpeg',
     scale: 1.18,
     footAnchorY: 0.90,
   }),
   Streitwagen: Object.freeze({
     src: '/assets/images/chariot.webp',
+    fallback: '/assets/images/Aegypten-Streitwagen.jpeg',
     scale: 1.52,
     footAnchorY: 0.87,
   }),
   Hoplit: Object.freeze({
     src: '/assets/images/hoplites.webp',
+    fallback: '/assets/images/wache.png',
     scale: 1.32,
     footAnchorY: 0.89,
   }),
   Trireme: Object.freeze({
     src: '/assets/images/trireme.webp',
+    fallback: '/assets/images/Aegypten-Nil-Bote.jpeg',
     scale: 1.66,
     footAnchorY: 0.84,
+  }),
+  Wache: Object.freeze({
+    src: '/assets/images/wache.png',
+    fallback: '/assets/images/wache.png',
+    scale: 1.46,
+    footAnchorY: 0.88,
+  }),
+  Bote: Object.freeze({
+    src: '/assets/images/bote.png',
+    fallback: '/assets/images/bote.png',
+    scale: 1.24,
+    footAnchorY: 0.86,
+  }),
+  Siedler: Object.freeze({
+    src: '/assets/images/siedler.png',
+    fallback: '/assets/images/siedler.png',
+    scale: 1.56,
+    footAnchorY: 0.85,
+  }),
+  Bauarbeiter: Object.freeze({
+    src: '/assets/images/bauarbeiter.png',
+    fallback: '/assets/images/bauarbeiter.png',
+    scale: 1.40,
+    footAnchorY: 0.86,
+  }),
+})
+
+export const CIV_UNIT_SPRITES = Object.freeze({
+  A: Object.freeze({
+    Wache: Object.freeze({
+      src: '/assets/images/52ad00c2-4dc7-4456-8484-5b55999268e1.webp',
+      fallback: '/assets/images/wache.png',
+      scale: 1.46,
+      footAnchorY: 0.88,
+    }),
+    Bote: Object.freeze({
+      src: '/assets/images/9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp',
+      fallback: '/assets/images/bote.png',
+      scale: 1.24,
+      footAnchorY: 0.86,
+    }),
+    Siedler: Object.freeze({
+      src: '/assets/images/5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp',
+      fallback: '/assets/images/siedler.png',
+      scale: 1.56,
+      footAnchorY: 0.85,
+    }),
+    Bauarbeiter: Object.freeze({
+      src: '/assets/images/87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp',
+      fallback: '/assets/images/bauarbeiter.png',
+      scale: 1.40,
+      footAnchorY: 0.86,
+    }),
+  }),
+  B: Object.freeze({
+    Wache: Object.freeze({
+      src: '/assets/images/94273341-6858-442f-bc6e-6dbc11e92b55.webp',
+      fallback: '/assets/images/Perser-Wache.jpeg',
+      scale: 1.46,
+      footAnchorY: 0.88,
+    }),
+    Bote: Object.freeze({
+      src: '/assets/images/5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp',
+      fallback: '/assets/images/Perser-Bote.jpeg',
+      scale: 1.24,
+      footAnchorY: 0.86,
+    }),
+    Siedler: Object.freeze({
+      src: '/assets/images/df975531-80a5-42b0-8e1d-c23274b772cf.webp',
+      fallback: '/assets/images/Perser-Siedler.jpeg',
+      scale: 1.56,
+      footAnchorY: 0.85,
+    }),
+    Bauarbeiter: Object.freeze({
+      src: '/assets/images/8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp',
+      fallback: '/assets/images/Perser-Bauarbeiter.jpeg',
+      scale: 1.40,
+      footAnchorY: 0.86,
+    }),
+  }),
+  C: Object.freeze({
+    Wache: Object.freeze({
+      src: '/assets/images/ed4a7fb2-943f-4880-a053-6d36711f6158.webp',
+      fallback: '/assets/images/China-Wache.jpeg',
+      scale: 1.46,
+      footAnchorY: 0.88,
+    }),
+    Bote: Object.freeze({
+      src: '/assets/images/c8cf2210-d70d-47da-a0c5-58221849d518.webp',
+      fallback: '/assets/images/China-Bote.jpeg',
+      scale: 1.24,
+      footAnchorY: 0.86,
+    }),
+    Siedler: Object.freeze({
+      src: '/assets/images/2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp',
+      fallback: '/assets/images/China-Siedler.jpeg',
+      scale: 1.56,
+      footAnchorY: 0.85,
+    }),
+    Bauarbeiter: Object.freeze({
+      src: '/assets/images/1f6544e8-091d-4015-8f70-a9a3329e88c5.webp',
+      fallback: '/assets/images/China-Bauarbeiter.jpeg',
+      scale: 1.40,
+      footAnchorY: 0.86,
+    }),
+  }),
+  D: Object.freeze({
+    Wache: Object.freeze({
+      src: '/assets/images/2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp',
+      fallback: '/assets/images/Israel-Wache.jpeg',
+      scale: 1.46,
+      footAnchorY: 0.88,
+    }),
+    Bote: Object.freeze({
+      src: '/assets/images/7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp',
+      fallback: '/assets/images/Israel-Bote.jpeg',
+      scale: 1.24,
+      footAnchorY: 0.86,
+    }),
+    Siedler: Object.freeze({
+      src: '/assets/images/7fc91f4d-ed6e-4c12-8550-492191217fa3.webp',
+      fallback: '/assets/images/Israel-Siedler.jpeg',
+      scale: 1.56,
+      footAnchorY: 0.85,
+    }),
+    Bauarbeiter: Object.freeze({
+      src: '/assets/images/2d67c963-93d6-454a-8500-a11cbdc33f06.webp',
+      fallback: '/assets/images/Israel-Bauarbeiter.jpeg',
+      scale: 1.40,
+      footAnchorY: 0.86,
+    }),
   }),
 })
 
@@ -46,8 +230,27 @@ export const CITY_GARRISON_SLOTS = Object.freeze([
   Object.freeze([-0.52, 0.22]),
 ])
 
-export function resolveMapSprite(kind) {
-  return (kind && Object.hasOwn(MAP_UNIT_SPRITES, kind)) ? MAP_UNIT_SPRITES[kind] : null
+export function resolveMapSprite(kind, civ = null) {
+  const normKind = normalizeSpriteUnit(kind)
+  if (!normKind) return null
+  const normCiv = normalizeSpriteCiv(civ)
+  if (normCiv && CIV_UNIT_SPRITES[normCiv] && Object.hasOwn(CIV_UNIT_SPRITES[normCiv], normKind)) {
+    return CIV_UNIT_SPRITES[normCiv][normKind]
+  }
+  return Object.hasOwn(MAP_UNIT_SPRITES, normKind) ? MAP_UNIT_SPRITES[normKind] : null
+}
+
+export function allMapSpriteEntries() {
+  const entries = []
+  for (const [civ, units] of Object.entries(CIV_UNIT_SPRITES)) {
+    for (const [kind, entry] of Object.entries(units)) {
+      entries.push({key: `${civ}:${kind}`, kind, civ, entry})
+    }
+  }
+  for (const [kind, entry] of Object.entries(MAP_UNIT_SPRITES)) {
+    entries.push({key: kind, kind, civ: null, entry})
+  }
+  return entries
 }
 
 export function unitSpriteSlot(index, count, insideCity = false) {

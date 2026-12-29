@@ -80,6 +80,126 @@
       "path": "/assets/images/trireme.webp",
       "unit": "Trireme",
       "fallback": "/assets/images/Aegypten-Nil-Bote.jpeg"
+    },
+    "wache": {
+      "unit": "Wache",
+      "fallback": "/assets/images/wache.png",
+      "civs": {
+        "A": {
+          "realm": "Egypt",
+          "file": "52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
+          "path": "/assets/images/52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
+          "fallback": "/assets/images/wache.png"
+        },
+        "B": {
+          "realm": "Persia",
+          "file": "94273341-6858-442f-bc6e-6dbc11e92b55.webp",
+          "path": "/assets/images/94273341-6858-442f-bc6e-6dbc11e92b55.webp",
+          "fallback": "/assets/images/Perser-Wache.jpeg"
+        },
+        "C": {
+          "realm": "China",
+          "file": "ed4a7fb2-943f-4880-a053-6d36711f6158.webp",
+          "path": "/assets/images/ed4a7fb2-943f-4880-a053-6d36711f6158.webp",
+          "fallback": "/assets/images/China-Wache.jpeg"
+        },
+        "D": {
+          "realm": "Israel",
+          "file": "2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp",
+          "path": "/assets/images/2aaeda2c-6115-466d-a3f1-d7c55ec9b012.webp",
+          "fallback": "/assets/images/Israel-Wache.jpeg"
+        }
+      }
+    },
+    "bote": {
+      "unit": "Bote",
+      "fallback": "/assets/images/bote.png",
+      "civs": {
+        "A": {
+          "realm": "Egypt",
+          "file": "9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
+          "path": "/assets/images/9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
+          "fallback": "/assets/images/bote.png"
+        },
+        "B": {
+          "realm": "Persia",
+          "file": "5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp",
+          "path": "/assets/images/5d99f4cc-edb7-4fb3-870b-88fcf794d15f.webp",
+          "fallback": "/assets/images/Perser-Bote.jpeg"
+        },
+        "C": {
+          "realm": "China",
+          "file": "c8cf2210-d70d-47da-a0c5-58221849d518.webp",
+          "path": "/assets/images/c8cf2210-d70d-47da-a0c5-58221849d518.webp",
+          "fallback": "/assets/images/China-Bote.jpeg"
+        },
+        "D": {
+          "realm": "Israel",
+          "file": "7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp",
+          "path": "/assets/images/7eac471b-1556-44d4-86a8-bd5bbba74ce8.webp",
+          "fallback": "/assets/images/Israel-Bote.jpeg"
+        }
+      }
+    },
+    "siedler": {
+      "unit": "Siedler",
+      "fallback": "/assets/images/siedler.png",
+      "civs": {
+        "A": {
+          "realm": "Egypt",
+          "file": "5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
+          "path": "/assets/images/5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
+          "fallback": "/assets/images/siedler.png"
+        },
+        "B": {
+          "realm": "Persia",
+          "file": "df975531-80a5-42b0-8e1d-c23274b772cf.webp",
+          "path": "/assets/images/df975531-80a5-42b0-8e1d-c23274b772cf.webp",
+          "fallback": "/assets/images/Perser-Siedler.jpeg"
+        },
+        "C": {
+          "realm": "China",
+          "file": "2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp",
+          "path": "/assets/images/2fbc45dd-dc06-4779-8afd-de8ee9c9c17e.webp",
+          "fallback": "/assets/images/China-Siedler.jpeg"
+        },
+        "D": {
+          "realm": "Israel",
+          "file": "7fc91f4d-ed6e-4c12-8550-492191217fa3.webp",
+          "path": "/assets/images/7fc91f4d-ed6e-4c12-8550-492191217fa3.webp",
+          "fallback": "/assets/images/Israel-Siedler.jpeg"
+        }
+      }
+    },
+    "bauarbeiter": {
+      "unit": "Bauarbeiter",
+      "fallback": "/assets/images/bauarbeiter.png",
+      "civs": {
+        "A": {
+          "realm": "Egypt",
+          "file": "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
+          "path": "/assets/images/87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
+          "fallback": "/assets/images/bauarbeiter.png"
+        },
+        "B": {
+          "realm": "Persia",
+          "file": "8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp",
+          "path": "/assets/images/8b2f82b9-d275-40a2-8790-89d672ec2ce8.webp",
+          "fallback": "/assets/images/Perser-Bauarbeiter.jpeg"
+        },
+        "C": {
+          "realm": "China",
+          "file": "1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
+          "path": "/assets/images/1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
+          "fallback": "/assets/images/China-Bauarbeiter.jpeg"
+        },
+        "D": {
+          "realm": "Israel",
+          "file": "2d67c963-93d6-454a-8500-a11cbdc33f06.webp",
+          "path": "/assets/images/2d67c963-93d6-454a-8500-a11cbdc33f06.webp",
+          "fallback": "/assets/images/Israel-Bauarbeiter.jpeg"
+        }
+      }
     }
   }
 }

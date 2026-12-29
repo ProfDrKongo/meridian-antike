@@ -1395,7 +1395,7 @@ export function models(T, group, data, cells, height) {
     const n=visible.length
     const unitScale=inside ? (n>2?.56:n>1?.61:.67) : (n===1?1 : n===2?.82 : n===3?.75 : n===4?.70 : .65)
     visible.forEach((piece,i)=>{
-      if(skipKinds?.has(piece.k)) return
+      if(skipKinds?.has(piece.k) || skipKinds?.has(piece.c+':'+piece.k)) return
       const [dx,dz]=inside ? CITY_GARRISON_SLOTS[i] : STACK_FORMATIONS[n][i]
       unitId=piece.id
       unit(piece,x+dx,z+dz,unitScale)

@@ -7,8 +7,12 @@ import {fileURLToPath} from 'node:url'
 import * as T from '../ui/vendor/three.module.js'
 import {models} from '../ui/world-models.js'
 import {
+  CIV_UNIT_SPRITES,
   MAP_UNIT_SPRITES,
+  allMapSpriteEntries,
   computeSpriteDrawRect,
+  normalizeSpriteCiv,
+  normalizeSpriteUnit,
   resolveMapSprite,
   unitSpriteSlot,
 } from '../ui/world-sprites.mjs'
@@ -174,4 +178,113 @@ test('world-sprites anchors all 4 webp billboards onto hex footpoints and world-
   models(T, skipGroup, {pieces, skipSpriteUnits: new Set(['Schütze'])}, cells, () => 0)
   const skipCount = skipGroup.children.reduce((s, m) => s + m.count, 0)
   assert.ok(fullCount > 20 && skipCount === 0, `expected Schütze 3D figure skipped (${skipCount} vs ${fullCount})`)
+})
+
+test('manifest, world-sprites, world-models, and MeridianScreens wire all 16 faction sprites with fallbacks', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
+  const civEntries = [
+    ['wache', 'Wache'],
+    ['bote', 'Bote'],
+    ['siedler', 'Siedler'],
+    ['bauarbeiter', 'Bauarbeiter'],
+  ]
+  const civAliases = [
+    ['A', 'Egypt'],
+    ['B', 'Persia'],
+    ['C', 'China'],
+    ['D', 'Israel'],
+  ]
+  const seenPaths = new Set()
+
+  for (const [manifestKey, unitName] of civEntries) {
+    const block = manifest.sprites[manifestKey]
+    assert.ok(block, `missing manifest sprite block for ${manifestKey}`)
+    assert.equal(block.unit, unitName)
+    assert.ok(fs.existsSync(path.join(root, block.fallback.slice(1))), `missing block fallback ${block.fallback}`)
+    for (const [civId, realmName] of civAliases) {
+      const civEntry = block.civs?.[civId]
+      assert.ok(civEntry, `missing ${manifestKey}.civs.${civId}`)
+      assert.equal(civEntry.realm, realmName)
+      assert.ok(fs.existsSync(path.join(root, 'assets', 'images', civEntry.file)), `missing file ${civEntry.file}`)
+      assert.ok(fs.existsSync(path.join(root, civEntry.fallback.slice(1))), `missing fallback ${civEntry.fallback}`)
+      assert.ok(!seenPaths.has(civEntry.path), `duplicate faction sprite path ${civEntry.path}`)
+      seenPaths.add(civEntry.path)
+
+      assert.equal(normalizeSpriteCiv(realmName), civId)
+      assert.equal(normalizeSpriteUnit(manifestKey), unitName)
+      const resolvedById = resolveMapSprite(unitName, civId)
+      const resolvedByAlias = resolveMapSprite(manifestKey, realmName)
+      assert.deepEqual(resolvedById, resolvedByAlias)
+      assert.equal(resolvedById.src, civEntry.path)
+      assert.equal(resolvedById.fallback, civEntry.fallback)
+      assert.equal(CIV_UNIT_SPRITES[civId][unitName].src, civEntry.path)
+    }
+  }
+  assert.equal(seenPaths.size, 16, 'expected 16 unique faction sprite files')
+
+  // All entries must have grounded footpoints in [0.84, 0.90]
+  const allEntries = allMapSpriteEntries()
+  assert.ok(allEntries.length >= 20, `expected >= 20 sprite entries, got ${allEntries.length}`)
+  for (const {key, entry} of allEntries) {
+    assert.ok(entry.footAnchorY >= 0.84 && entry.footAnchorY <= 0.90, `${key} footAnchorY out of range: ${entry.footAnchorY}`)
+    assert.ok(fs.existsSync(path.join(root, entry.src.slice(1))), `missing sprite file for ${key}: ${entry.src}`)
+    if (entry.fallback) {
+      assert.ok(fs.existsSync(path.join(root, entry.fallback.slice(1))), `missing fallback file for ${key}: ${entry.fallback}`)
+    }
+    const rect = computeSpriteDrawRect({
+      x: 150, y: 240, hexScale: 44, imgWidth: 1024, imgHeight: 1024, entry, unitScale: 1,
+    })
+    assert.equal(Math.round(rect.dw), Math.round(rect.dh), `${key} must keep 1:1 aspect ratio`)
+    assert.ok(Math.abs(rect.dy + rect.dh * entry.footAnchorY - 240) < 0.01, `${key} footpoint mismatch`)
+  }
+
+  // world-models.js skips only exact civ:kind keys while keeping unskipped fallback units
+  const cells = [
+    {x: 0, z: 0, kind: 'Aue'},
+    {x: 2, z: 0, kind: 'Aue'},
+    {x: 4, z: 0, kind: 'Aue'},
+    {x: 6, z: 0, kind: 'Aue'},
+  ]
+  const skippedPieces = [
+    {id: 'units:1', k: 'Wache', c: 'A', p: 0, hp: 8, maxHp: 8},
+    {id: 'units:2', k: 'Bote', c: 'B', p: 1, hp: 6, maxHp: 6},
+    {id: 'units:3', k: 'Siedler', c: 'C', p: 2, hp: 4, maxHp: 4},
+    {id: 'units:4', k: 'Bauarbeiter', c: 'D', p: 3, hp: 4, maxHp: 4},
+  ]
+  const skipSet = new Set(['A:Wache', 'B:Bote', 'C:Siedler', 'D:Bauarbeiter'])
+  const allSkippedGroup = new T.Group()
+  models(T, allSkippedGroup, {pieces: skippedPieces, skipSpriteUnits: skipSet}, cells, () => 0)
+  assert.equal(allSkippedGroup.children.reduce((s, m) => s + m.count, 0), 0, 'all 4 civ:kind sprites should skip 3D meshes')
+
+  const mixedGroup = new T.Group()
+  models(T, mixedGroup, {
+    pieces: [...skippedPieces, {id: 'units:5', k: 'Wache', c: 'B', p: 0, hp: 8, maxHp: 8}],
+    skipSpriteUnits: skipSet,
+  }, cells, () => 0)
+  assert.ok(mixedGroup.children.reduce((s, m) => s + m.count, 0) > 20, 'unskipped B:Wache must retain 3D fallback mesh')
+
+  // MeridianScreens resolves all 16 faction sprites and valid on-disk fallbacks
+  const jsSource = fs.readFileSync(path.join(root, 'ui', 'meridian_screens.js'), 'utf8')
+  const sandbox = {
+    window: {requestAnimationFrame: () => {}},
+    document: {
+      getElementById: () => ({
+        value: 'A', hidden: false, inert: false, disabled: false, textContent: '', addEventListener: () => {}, focus: () => {},
+      }),
+    },
+  }
+  vm.runInNewContext(jsSource, sandbox)
+  const screens = sandbox.window.MeridianScreens
+  for (const [manifestKey, unitName] of civEntries) {
+    for (const [civId] of civAliases) {
+      const expected = manifest.sprites[manifestKey].civs[civId]
+      const asset = screens.resolveUnitAsset(unitName, civId)
+      assert.equal(asset.mode, 'sprite')
+      assert.equal(asset.sprite, expected.path)
+      assert.equal(asset.fallback, expected.fallback)
+      assert.equal(screens.unitSpriteFallback(unitName, civId), expected.fallback)
+      assert.ok(fs.existsSync(path.join(root, asset.sprite.slice(1))), `missing ${asset.sprite}`)
+      assert.ok(fs.existsSync(path.join(root, asset.fallback.slice(1))), `missing ${asset.fallback}`)
+    }
+  }
 })

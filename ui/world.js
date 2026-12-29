@@ -5,10 +5,10 @@ import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js?v=units3'
 import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=cityscene2'
+import {models} from './world-models.js?v=cityscene3'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
-import {MAP_UNIT_SPRITES, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites1'
+import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites2'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -112,23 +112,57 @@ export function createWorld(host, fallback, forceCPU=false) {
   let data,cells,ground,flora,actors,forestKey,landKey,armyKey,loop,last=0,dirty=true
   let spriteRevision=0, loadedSpriteKey=''
   const spriteCache=new Map()
-  if(typeof Image!=='undefined'){
-    for(const [kind,entry] of Object.entries(MAP_UNIT_SPRITES)){
-      const img=new Image()
-      img.decoding='async'
-      img.onload=()=>{
+  const spriteEntries=allMapSpriteEntries()
+  const sharedSpriteSet=new Set(SHARED_SPRITE_UNITS)
+  function loadSpriteUrl(url,fallbackUrl){
+    if(!url || typeof Image==='undefined') return null
+    if(spriteCache.has(url)) return spriteCache.get(url)
+    const img=new Image()
+    const record={img,failed:false}
+    img.decoding='async'
+    img.onload=()=>{
+      spriteRevision++
+      armyKey=null
+      dirty=true
+    }
+    img.onerror=()=>{
+      record.failed=true
+      if(fallbackUrl && fallbackUrl!==url){
+        loadSpriteUrl(fallbackUrl)
         spriteRevision++
         armyKey=null
         dirty=true
       }
-      img.src=entry.src
-      spriteCache.set(kind,{img,entry})
     }
+    spriteCache.set(url,record)
+    img.src=url
+    return record
+  }
+  if(typeof Image!=='undefined'){
+    for(const {entry} of spriteEntries){
+      loadSpriteUrl(entry.src,entry.fallback)
+    }
+  }
+  function loadedSpriteImage(entry){
+    if(!entry) return null
+    const primary=spriteCache.get(entry.src)
+    if(primary && !primary.failed && primary.img.complete && primary.img.naturalWidth>0){
+      return primary.img
+    }
+    if(primary?.failed && entry.fallback){
+      const fallback=spriteCache.get(entry.fallback)
+      if(fallback && !fallback.failed && fallback.img.complete && fallback.img.naturalWidth>0){
+        return fallback.img
+      }
+    }
+    return null
   }
   function readySpriteKinds(){
     const kinds=new Set()
-    for(const [kind,{img}] of spriteCache){
-      if(img.complete && img.naturalWidth>0) kinds.add(kind)
+    for(const {kind,civ,entry} of spriteEntries){
+      if(!loadedSpriteImage(entry)) continue
+      if(civ) kinds.add(`${civ}:${kind}`)
+      else if(sharedSpriteSet.has(kind)) kinds.add(kind)
     }
     return kinds
   }
@@ -387,13 +421,14 @@ export function createWorld(host, fallback, forceCPU=false) {
       if(!spriteStacks.has(p.p)) spriteStacks.set(p.p,[])
       spriteStacks.get(p.p).push(p)
     }
+    const drawList=[]
     for(const [cellIdx,stack] of spriteStacks){
       const c=cells[cellIdx], inside=cityCells.has(cellIdx)
       const visible=stack.slice(0,5)
       visible.forEach((p,i)=>{
-        const entry=resolveMapSprite(p.k)
-        const cached=spriteCache.get(p.k)
-        if(!entry || !cached?.img?.complete || !cached.img.naturalWidth) return
+        const entry=resolveMapSprite(p.k,p.c)
+        const img=loadedSpriteImage(entry)
+        if(!entry || !img) return
         const slot=unitSpriteSlot(i,visible.length,inside)
         const shift=shifts?.get(p.id)?.offset
         const wx=c.x+slot.dx+(shift?.x||0)
@@ -402,24 +437,28 @@ export function createWorld(host, fallback, forceCPU=false) {
         const color=data.colors[p.c] || '#eed7a6'
         const rect=computeSpriteDrawRect({
           x:sx, y:sy, hexScale:scale,
-          imgWidth:cached.img.naturalWidth, imgHeight:cached.img.naturalHeight,
+          imgWidth:img.naturalWidth, imgHeight:img.naturalHeight,
           entry, unitScale:slot.unitScale,
         })
-        ctx.save()
-        ctx.beginPath()
-        ctx.ellipse(sx,sy,Math.max(8,scale*.34*slot.unitScale),Math.max(4,scale*.15*slot.unitScale),0,0,Math.PI*2)
-        ctx.fillStyle='#0a100d88'
-        ctx.fill()
-        ctx.strokeStyle=p.used?'#7a7468':color
-        ctx.lineWidth=p.used?1.2:2
-        ctx.stroke()
-        if(p.used){
-          ctx.globalAlpha=0.72
-          ctx.filter='grayscale(45%) brightness(88%)'
-        }
-        ctx.drawImage(cached.img,rect.dx,rect.dy,rect.dw,rect.dh)
-        ctx.restore()
+        drawList.push({sx,sy,rect,img,p,slot,color})
       })
+    }
+    drawList.sort((a,b)=>a.sy-b.sy)
+    for(const {sx,sy,rect,img,p,slot,color} of drawList){
+      ctx.save()
+      ctx.beginPath()
+      ctx.ellipse(sx,sy,Math.max(8,scale*.34*slot.unitScale),Math.max(4,scale*.15*slot.unitScale),0,0,Math.PI*2)
+      ctx.fillStyle='#0a100d55'
+      ctx.fill()
+      ctx.strokeStyle=p.used?'#7a7468':color
+      ctx.lineWidth=p.used?1.2:2
+      ctx.stroke()
+      if(p.used){
+        ctx.globalAlpha=0.72
+        ctx.filter='grayscale(45%) brightness(88%)'
+      }
+      ctx.drawImage(img,rect.dx,rect.dy,rect.dw,rect.dh)
+      ctx.restore()
     }
     ctx.textAlign='center'
     ctx.font='bold 13px Georgia'
