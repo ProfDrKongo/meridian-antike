@@ -55,5 +55,31 @@
       "scale": 1,
       "rotationY": 0
     }
+  },
+  "sprites": {
+    "archer": {
+      "file": "archer.webp",
+      "path": "/assets/images/archer.webp",
+      "unit": "Schütze",
+      "fallback": "/assets/images/Schuetze.jpeg"
+    },
+    "chariot": {
+      "file": "chariot.webp",
+      "path": "/assets/images/chariot.webp",
+      "unit": "Streitwagen",
+      "fallback": "/assets/images/Aegypten-Streitwagen.jpeg"
+    },
+    "hoplite": {
+      "file": "hoplites.webp",
+      "path": "/assets/images/hoplites.webp",
+      "unit": "Hoplit",
+      "fallback": "/assets/images/wache.png"
+    },
+    "trireme": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Trireme",
+      "fallback": "/assets/images/Aegypten-Nil-Bote.jpeg"
+    }
   }
 }

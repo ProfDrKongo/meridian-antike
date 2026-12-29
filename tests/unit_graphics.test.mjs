@@ -116,4 +116,22 @@ test('MeridianScreens resolves every catalog unit to an existing painted image a
   const fallback = screens.resolveUnitAsset('Unbekannte Garde', 'A')
   assert.equal(fallback.mode, 'vector')
   assert.ok(fallback.sprite.startsWith('data:image/svg+xml;utf8,'))
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
+  assert.ok(manifest.sprites, 'manifest.json must declare sprites section')
+  for (const [key, unitName] of [
+    ['archer', 'Schütze'],
+    ['chariot', 'Streitwagen'],
+    ['hoplite', 'Hoplit'],
+    ['trireme', 'Trireme'],
+  ]) {
+    const entry = manifest.sprites[key]
+    assert.ok(entry, `missing manifest sprite entry for ${key}`)
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'images', entry.file)), `missing file ${entry.file}`)
+    assert.ok(fs.existsSync(path.join(root, entry.fallback.slice(1))), `missing fallback ${entry.fallback}`)
+    const resolved = screens.resolveUnitAsset(unitName, 'A')
+    assert.equal(resolved.mode, 'sprite')
+    assert.equal(resolved.sprite, entry.path)
+    assert.equal(resolved.fallback, entry.fallback)
+  }
 })

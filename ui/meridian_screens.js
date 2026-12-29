@@ -1,9 +1,17 @@
 (() => {
-  const SHARED_UNIT_SPRITES = Object.freeze({
+  const UNIT_SPRITE_FALLBACKS = Object.freeze({
     Schütze: '/assets/images/Schuetze.jpeg',
+    Streitwagen: '/assets/images/Aegypten-Streitwagen.jpeg',
+    Hoplit: '/assets/images/wache.png',
+    Trireme: '/assets/images/Aegypten-Nil-Bote.jpeg',
+  })
+  const SHARED_UNIT_SPRITES = Object.freeze({
+    Schütze: '/assets/images/archer.webp',
     Reiter: '/assets/images/Reiter.jpeg',
     Katapult: '/assets/images/Katapult.jpeg',
-    Streitwagen: '/assets/images/Aegypten-Streitwagen.jpeg',
+    Streitwagen: '/assets/images/chariot.webp',
+    Hoplit: '/assets/images/hoplites.webp',
+    Trireme: '/assets/images/trireme.webp',
     'Nil-Bote': '/assets/images/Aegypten-Nil-Bote.jpeg',
     Unsterbliche: '/assets/images/Perser-Unsterbliche.jpeg',
     'Königsbote': '/assets/images/Perser-Koenigsbote.jpeg',
@@ -59,6 +67,8 @@
     'Han-Pionier': '🧰',
     Schleuderer: '🎯',
     Makkabäer: '🛡',
+    Hoplit: '🛡',
+    Trireme: '⛵',
   })
   const BUILDING_ICONS = Object.freeze({
     Kornspeicher: '🌾',
@@ -123,11 +133,14 @@
 
   function resolveUnitAsset(kind, civ) {
     if (!kind || kind === 'Stadt') {
-      return { sprite: null, icon: '🏛', color: CIV_COLORS[civ] || '#d8c6a3', mode: 'none' }
+      return { sprite: null, fallback: null, icon: '🏛', color: CIV_COLORS[civ] || '#d8c6a3', mode: 'none' }
     }
     const raster = UNIT_SPRITES[civ]?.[kind] || SHARED_UNIT_SPRITES[kind] || null
+    const vector = illustratedUnitSvg(kind, civ)
+    const fallback = UNIT_SPRITE_FALLBACKS[kind] || vector
     return {
-      sprite: raster || illustratedUnitSvg(kind, civ),
+      sprite: raster || vector,
+      fallback,
       icon: UNIT_ICONS[kind] || '⚔',
       color: CIV_COLORS[civ] || '#d8c6a3',
       mode: raster ? 'sprite' : 'vector',
@@ -229,6 +242,10 @@
     unitSprite(kind, civ) {
       if (!kind || kind === 'Stadt') return null
       return UNIT_SPRITES[civ]?.[kind] || SHARED_UNIT_SPRITES[kind] || illustratedUnitSvg(kind, civ)
+    },
+    unitSpriteFallback(kind) {
+      if (!kind || kind === 'Stadt') return null
+      return UNIT_SPRITE_FALLBACKS[kind] || illustratedUnitSvg(kind)
     },
     resolveUnitAsset,
     unitIcon(kind) {

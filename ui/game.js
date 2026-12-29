@@ -1230,7 +1230,8 @@ function renderCityProductionOptions(cityId, city) {
       const row = add(list, 'article', undefined, 'city-menu-build')
       row.dataset.group = groupTitle
       if (groupTitle === 'Einheiten') {
-        const thumbSrc = window.MeridianScreens?.unitSprite(entry.item, city.c)
+        const asset = window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)
+        const thumbSrc = asset?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c)
         if (thumbSrc) {
           const thumb = add(row, 'img', undefined, 'city-build-thumb')
           thumb.src = thumbSrc
@@ -1239,6 +1240,12 @@ function renderCityProductionOptions(cityId, city) {
           thumb.height = 54
           thumb.loading = 'lazy'
           thumb.decoding = 'async'
+          if (asset?.fallback) {
+            thumb.onerror = () => {
+              if (thumb.src !== asset.fallback) thumb.src = asset.fallback
+              else thumb.onerror = null
+            }
+          }
         }
       }
       const detail = add(row, 'div', undefined, 'city-menu-build-detail')
@@ -1911,7 +1918,8 @@ function showMap(focus = false) {
     const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP'
     const ariaStatus = visualState?.badges.map(b => b.text).join(', ')
     const fullAriaLabel = ariaStatus ? unitDescription + ' · ' + ariaStatus : unitDescription
-    const sprite = window.MeridianScreens?.unitSprite(piece.k, piece.c)
+    const asset = window.MeridianScreens?.resolveUnitAsset?.(piece.k, piece.c)
+    const sprite = asset?.sprite ?? window.MeridianScreens?.unitSprite(piece.k, piece.c)
     if (sprite) {
       const token = add(info, 'div', undefined, 'unit-token')
       token.classList.toggle('is-selected', Boolean(visualState ? visualState.isFocused : piece.c === viewer()))
@@ -1934,6 +1942,12 @@ function showMap(focus = false) {
       const image = add(token, 'img', undefined, 'unit-sprite')
       image.src = sprite
       image.alt = piece.k
+      if (asset?.fallback) {
+        image.onerror = () => {
+          if (image.src !== asset.fallback) image.src = asset.fallback
+          else image.onerror = null
+        }
+      }
       const badge = add(token, 'span', piece.c, 'civ-badge')
       badge.setAttribute('aria-label', profileName(piece.c))
       badge.style.setProperty('--civ-color', colors[piece.c] || '#aaa')
