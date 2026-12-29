@@ -70,7 +70,7 @@ UNIT_EFFECTS = {
     "Reiter": "Schnelle Kavallerie (2 Felder Bewegung)",
     "Katapult": "Belagerungsgerät (+2 Schaden gegen Städte, RW 2)",
     "Streitwagen": "Ägyptens Elite-Streitwagen (2 Felder auf Aue/Wüste)",
-    "Nil-Bote": "Ägyptens Späher (Sichtweite 4, schnell an Fluss/Aue)",
+    "Nil-Bote": "Ägyptens Fluss- & Küstenboot (nur Fluss/Meer/Hafenstadt, Sichtweite 4, 2 Felder auf Wasser)",
     "Unsterbliche": "Persiens Garde (+1 LP Regeneration pro Runde)",
     "Königsbote": "Persiens Kurier (2 Felder Bewegung, 3 auf Straßen)",
     "Armbrustschütze": "Chinas Repetierarmbrust (+1 Angriffsschaden, RW 2)",
@@ -134,7 +134,7 @@ def costs(c,k):
 
 def catalog(c):
     foreign = foreign_unique_units(c)
-    return {k:costs(c,k) for k in UNITS if k not in foreign}
+    return {k:costs(c,k) for k in UNITS if k not in foreign and k != "Trireme"}
 
 # Bauaufträge (Einheiten, Gebäude, Weltwunder) kosten ausschließlich Arbeit der Stadt.
 # Die Gold-Spalte der Kostentabellen bleibt als Balance-Richtwert und Reichsprofil

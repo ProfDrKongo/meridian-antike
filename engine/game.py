@@ -11,7 +11,7 @@ from pathlib import Path
 from random import Random
 from typing import Any, TypedDict
 from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_config, make_civ_rules
-from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
+from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, WATER_TERRAINS, canonical_terrain, is_water_unit
 
 CELLS = range(N*N)
 MAX_HP = 8
@@ -73,6 +73,11 @@ def unit_hp(kind):
         return 10
     return MAX_HP
 
+def unit_max_hp(unit):
+    """Bonuses are fixed at recruitment, including after a change of city owner."""
+    return unit_hp(unit["k"]) + unit.get("bonus_hp", 0)
+
+
 def has_wonder(w, c, name):
     return w.get("wonders_built", {}).get(name, {}).get("civ") == c
 
@@ -85,6 +90,8 @@ def city_max_hp(w, town):
     return limit + (civic.defense(town) if civic.enabled(w) else 0)
 
 def spawn(w,c,p,k,bonus_hp=0):
+    if is_water_unit(k) and not unit_can_enter(w, c, k, p):
+        raise ValueError("Boote benötigen Wasser oder einen eigenen Hafen.")
     w["civs"][c]["serial"] += 1
     unit = dict(c=c,p=p,k=k,hp=unit_hp(k)+bonus_hp,used=False,fortified=False)
     if bonus_hp:
@@ -355,10 +362,60 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
     return w
 
 def passable(w, p):
-    """Land movement, spawning and founding. No current unit crosses peaks or
-    either sea depth. Future unit exceptions belong in _destinations only.
-    """
+    """Land movement, spawning and founding. Naval movement uses unit_can_enter."""
     return w["tiles"][p] not in IMPASSABLE
+
+
+def water_tile(w, p):
+    """Return True for navigable river and sea tiles."""
+    return canonical_terrain(w["tiles"][p]) in WATER_TERRAINS
+
+
+def city_has_water_access(w, town):
+    """Return True when a city stands on or directly borders a river or sea tile."""
+    if not town:
+        return False
+    pos = town["p"]
+    return water_tile(w, pos) or any(water_tile(w, q) for q in neighbors(w, pos))
+
+
+def unit_can_enter(w, c, unit_kind, q):
+    """Check domain-specific terrain legality for land and water units."""
+    if is_water_unit(unit_kind):
+        town = w["cities"].get(str(q))
+        if town:
+            return town["c"] == c and city_has_water_access(w, town)
+        return water_tile(w, q)
+    return passable(w, q)
+
+
+def normalize_naval_units(w):
+    """Keep pre-naval saves playable without revealing or occupying foreign tiles."""
+    for town in w["cities"].values():
+        if not (is_water_unit(town.get("build")) or any(map(is_water_unit, town.get("queue", ())))):
+            continue
+        if not city_has_water_access(w, town):
+            # Old inland scouts still finish as scouts. Retain all invested work.
+            if is_water_unit(town.get("build")):
+                town["build"] = "Bote"
+            if town.get("queue"):
+                town["queue"] = ["Bote" if is_water_unit(k) else k for k in town["queue"]]
+    for unit in w["units"].values():
+        c, p, k = unit["c"], unit["p"], unit["k"]
+        if not is_water_unit(k) or unit_can_enter(w, c, k, p):
+            continue
+        occupied = {u["p"] for u in w["units"].values() if u["c"] != c}
+        owned_towns = [t for t in owned(w, c, "cities").values() if t["p"] not in occupied]
+        ports = [t["p"] for t in owned_towns if city_has_water_access(w, t)]
+        if ports:
+            unit["p"] = min(ports, key=lambda q: (distance_on(w, p, q), q))
+            unit["fortified"] = False
+        else:
+            # Legacy 9x9 maps have no rivers or sea.
+            unit["k"] = "Bote"
+            if owned_towns and (p in occupied or str(p) in w["cities"] or not passable(w, p)):
+                unit["p"] = min((t["p"] for t in owned_towns), key=lambda q: (distance_on(w, p, q), q))
+                unit["fortified"] = False
 
 
 def ruin_at(w, p, terrain):
@@ -1043,9 +1100,11 @@ def road_trade_routes(w, c):
 
 def _destinations(w, c, unit, occupied):
     territory = borders(w)
+    kind = unit.get("k")
+    is_naval = is_water_unit(kind)
     def open_tile(q):
         town = w["cities"].get(str(q))
-        if q in occupied or not passable(w, q) or (town and town["c"] != c):
+        if q in occupied or not unit_can_enter(w, c, kind, q) or (town and town["c"] != c):
             return False
         owner = territory.get(q, (None, None))[1]
         if owner and owner != c:
@@ -1055,14 +1114,17 @@ def _destinations(w, c, unit, occupied):
 
     start = unit["p"]
     first = [q for q in neighbors(w, start) if open_tile(q)]
-    kind = unit.get("k")
     terrain = canonical_terrain(w["tiles"][start])
-    on_road = unit.get("started_road", road_at(w, start))
+    start_town = w["cities"].get(str(start))
+    on_road = False if is_naval else unit.get("started_road", road_at(w, start))
     fast = (
         on_road
         or kind in ("Reiter", "Königsbote", "Han-Pionier")
         or (kind == "Streitwagen" and terrain in ("Aue", "Wüste"))
-        or (kind == "Nil-Bote" and terrain in ("Fluss", "Aue"))
+        or (is_naval and (
+            terrain in WATER_TERRAINS
+            or bool(start_town and start_town["c"] == c and city_has_water_access(w, start_town))
+        ))
         or (kind == "Schleuderer" and terrain in ("Hügel", "Wüste"))
         or (kind in ("Bote", "Reiter", "Königsbote") and has_wonder(w, c, "Großer Leuchtturm"))
     )
@@ -1325,6 +1387,8 @@ def legal(w,c):
         order = "QUEUE" if t["build"] else "PRODUCE"
         # Regular build orders cost city work only; gold is never a prerequisite.
         for k,(_,_gold,_,_,need) in unit_catalog.items():
+            if is_water_unit(k) and not city_has_water_access(w, t):
+                continue
             if not need or need in f["tech"]:
                 opts.append(dict(type=order,city=j,item=k))
         for bname,(_bwork,_bgold,btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():
@@ -1789,6 +1853,24 @@ def _complete_city_project(w, c, city_id, town):
             town["hp"] = min(city_max_hp(w, town), town["hp"] + 6)
         town.update(build=None, work=0)
         return True
+    if is_water_unit(item):
+        if not city_has_water_access(w, town):
+            return False
+        bonus_hp = 2 if "Kaserne" in town.get("buildings", ()) else 0
+        bonus_hp += int("Arsenal" in town.get("buildings", ()))
+        land = borders(w)
+        water_adj = [p for p in neighbors(w, town["p"]) if water_tile(w, p)
+                     and land.get(p, (None, None))[1] == c]
+        free_water = [p for p in water_adj if not any(unit["p"] == p for unit in w["units"].values())]
+        safe_water = [p for p in water_adj if not any(unit["p"] == p and unit["c"] != c for unit in w["units"].values())]
+        spawn_at = free_water[0] if free_water else (safe_water[0] if safe_water else None)
+        if spawn_at is None and not any(unit["p"] == town["p"] and unit["c"] != c for unit in w["units"].values()):
+            spawn_at = town["p"]
+        if spawn_at is None:
+            return False
+        spawn(w, c, spawn_at, item, bonus_hp=bonus_hp)
+        town.update(build=None, work=0)
+        return True
     for p in nearby_on(w, town["p"], 1):
         if not passable(w, p):
             continue
@@ -1823,7 +1905,8 @@ def finish(w,c):
         if _rule_value(w,"bonus_heal_enabled") else 0
     )
     for u in owned(w,c,"units").values():
-        limit = unit_hp(u["k"]) + u.get("bonus_hp", 0)
+        limit = unit_max_hp(u)
+        u["hp"] = min(limit, max(0, u["hp"]))
         worked = u.pop("workshop", None)
         u.pop("started_road", None)
         if not u["used"] and not worked and u["hp"] < limit:
@@ -1850,6 +1933,7 @@ def finish(w,c):
     for city_id, t in owned(w,c,"cities").items():
         measure = t.pop("disease_measure", None)
         max_hp = city_max_hp(w, t)
+        t["hp"] = min(max_hp, max(0, t["hp"]))
         if not t.pop("captured", False) and t["hp"] < max_hp:
             t["hp"] = min(max_hp, t["hp"] + 1)
         food,work,gold,science = income(w,t)
@@ -2176,6 +2260,9 @@ def apply(w,c,a):
                         v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
                         for wonder in v["wonders"]:
                             w["wonders_built"][wonder]["civ"] = c
+                    # Losing the Great Wall also lowers the limit in other cities.
+                    for town in owned(w, b, "cities").values():
+                        town["hp"] = min(town["hp"], city_max_hp(w, town))
                     for unit in w["units"].values():
                         if unit["p"] == v["p"]:
                             unit["fortified"] = False
@@ -2186,6 +2273,7 @@ def apply(w,c,a):
                         w["offers"] = [x for x in w["offers"] if b not in x]
                         if "trades" in w:
                             w["trades"] = {x: r for x, r in w["trades"].items() if b not in x}
+                    normalize_naval_units(w)
     contracts.cleanup(w)
     remember(w, c)
     if k != "END_TURN":
@@ -2231,6 +2319,8 @@ def legal_admin(w, c):
         can_queue = modern and bool(t["build"]) and len(queued) < 4
         candidates = []
         for k, (_, _gold, _, _, need) in unit_catalog.items():
+            if is_water_unit(k) and not city_has_water_access(w, t):
+                continue
             if not need or need in f["tech"]:
                 candidates.append(k)
         for bname, (_bwork, _bgold, btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():

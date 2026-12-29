@@ -1,6 +1,6 @@
 import {stages, monument} from './world-civic.js?v=high7'
 import {visibleResources,visibleRoads} from './resources.mjs'
-import {buildRoadMeshes} from './world-roads.mjs?v=roads1'
+import {buildRoadMeshes} from './world-roads.mjs?v=roads2'
 
 // One draw call per shape, including buildings and tiny details across all realms.
 export function models(T, group, data, cells, height) {

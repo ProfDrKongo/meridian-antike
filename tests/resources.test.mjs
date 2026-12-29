@@ -107,3 +107,89 @@ test('Caravan routes follow only unbroken real roads with no cosmetic beam strip
   const totalParts = roadGroup.children.reduce((sum, m) => sum + m.count, 0)
   assert.equal(totalParts, 27)
 })
+
+test('Desert mine roads place a visible NE node and skirt the mine model', async () => {
+  const {buildRoadMeshes} = await import('../ui/world-roads.mjs')
+  const cells = [
+    {x: 0, z: 0, kind: 'Wüste'},
+    {x: 1.73, z: 0, kind: 'Aue'},
+    {x: -1.73, z: 0, kind: 'Wüste'},
+  ]
+  // 1. Isolated road tile with MINE on desert
+  const isoGroup = new T.Group()
+  buildRoadMeshes(T, isoGroup, {
+    me: 'A', pieces: [], economy: {tech: []},
+    improvements: {0: {kind: 'MINE'}},
+    roads: {0: {civ: 'A'}},
+  }, cells, () => 0, [cells[0]])
+  const isoMesh = isoGroup.children.find(m => m.userData?.roadType === 'dirt')
+  assert.ok(isoMesh)
+  const isoPos = isoMesh.geometry.attributes.position.array
+  assert.ok(isoPos.every(Number.isFinite))
+  let hasRaisedNeNode = false
+  let minY = Infinity
+  for (let i = 0; i < isoPos.length; i += 3) {
+    const x = isoPos[i], y = isoPos[i + 1], z = isoPos[i + 2]
+    if (y < minY) minY = y
+    if (x > 0.18 && z < -0.18 && y >= 0.05) hasRaisedNeNode = true
+  }
+  assert.ok(minY > 0.01, `expected road lift > 0.01, got ${minY}`)
+  assert.ok(hasRaisedNeNode, 'expected isolated mine road node at free NE rim')
+  assert.equal(isoMesh.material.polygonOffsetFactor, -2)
+  assert.equal(isoMesh.material.polygonOffsetUnits, -4)
+
+  // 2. Connected road passing through desert MINE tile reaches both hex edges
+  const connGroup = new T.Group()
+  buildRoadMeshes(T, connGroup, {
+    me: 'A', pieces: [], economy: {tech: []},
+    improvements: {0: {kind: 'MINE'}},
+    roads: {0: {civ: 'A'}, 1: {civ: 'A'}, 2: {civ: 'A'}},
+  }, cells, () => 0, [cells[0], cells[1], cells[2]])
+  const connMesh = connGroup.children.find(m => m.userData?.roadType === 'dirt')
+  assert.ok(connMesh)
+  const connPos = connMesh.geometry.attributes.position.array
+  assert.ok(connPos.every(Number.isFinite))
+  let maxAbsX = 0
+  for (let i = 0; i < connPos.length; i += 3) {
+    maxAbsX = Math.max(maxAbsX, Math.abs(connPos[i]))
+  }
+  assert.ok(maxAbsX >= 1.73, `expected road spokes reaching neighbor tiles, got ${maxAbsX}`)
+})
+
+test('road ribbons face the camera above the map and share the full mine-side seam', async () => {
+  const {buildRoadMeshes} = await import('../ui/world-roads.mjs')
+  const neighbor = k => ({
+    x: Math.cos(k*Math.PI/3)*Math.sqrt(3),
+    z: Math.sin(k*Math.PI/3)*Math.sqrt(3),
+    kind: 'W\u00fcste',
+  })
+  for (let i=0; i<6; i++) for (let j=i+1; j<6; j++) {
+    const cells = [neighbor(i), {x:0, z:0, kind:'W\u00fcste'}, neighbor(j)]
+    const group = new T.Group()
+    buildRoadMeshes(T, group, {
+      improvements: {1:{kind:'MINE'}},
+      roads: {0:{}, 1:{paved:true}, 2:{}},
+    }, cells, (x,z) => 0.1*x + 0.06*z, cells)
+    assert.equal(group.children.length, 2)
+    const seams = group.children.map(({geometry}) => {
+      const pos = geometry.attributes.position
+      const idx = geometry.index.array
+      for (let i = 0; i < idx.length; i += 3) {
+        const a = idx[i], b = idx[i+1], c = idx[i+2]
+        const up = (pos.getZ(b)-pos.getZ(a)) * (pos.getX(c)-pos.getX(a))
+                 - (pos.getX(b)-pos.getX(a)) * (pos.getZ(c)-pos.getZ(a))
+        assert.ok(up > 0, 'road surface must not be culled from above')
+      }
+      const edge = []
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i)
+        if ([cells[0],cells[2]].some(q => Math.abs(x*q.x + z*q.z - 1.5) < 1e-6 && Math.hypot(x - q.x/2, z - q.z/2) < 0.35)) {
+          edge.push([x, pos.getY(i), pos.getZ(i)])
+        }
+      }
+      return edge.sort((a,b) => a[0]-b[0] || a[2]-b[2])
+    })
+    assert.ok(seams[0].length >= 10)
+    assert.deepEqual(seams[0], seams[1])
+  }
+})

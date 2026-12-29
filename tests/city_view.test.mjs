@@ -485,4 +485,17 @@ test('buildingBlockReasons mirrors engine prerequisites for culture, disease, ha
     buildingBlockReasons({item: 'Kaserne', kind: 'Gebäude', city: baseCity, allCities, isCultureMode: true, isDiseaseMode: true}),
     []
   )
+  // Water units require river or sea access
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Nil-Bote', kind: 'Sondereinheit', city: baseCity, cityTerrain: 'Aue', neighborTerrains: ['Aue', 'Hügel', 'Wüste']}),
+    ['Benötigt Fluss oder Küste']
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Nil-Bote', kind: 'Sondereinheit', city: baseCity, cityTerrain: 'Aue', neighborTerrains: ['Aue', 'Fluss']}),
+    []
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Trireme', kind: 'Einheit', city: baseCity, cityTerrain: 'Aue', neighborTerrains: ['Wüste']}),
+    ['Benötigt Fluss oder Küste']
+  )
 })

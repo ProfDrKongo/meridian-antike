@@ -1136,12 +1136,15 @@ const CULTURE_MONUMENTS = new Set([
   'Monumentales Wasserwerk',
 ])
 
+export const WATER_UNITS = new Set(['Nil-Bote', 'Trireme'])
+
 export function buildingBlockReasons({
   item,
   kind,
   city = null,
   town = null,
   allCities = {},
+  cityTerrain = null,
   neighborTerrains = [],
   isCultureMode = false,
   isDiseaseMode = false,
@@ -1150,7 +1153,12 @@ export function buildingBlockReasons({
   const reasons = []
   const built = Array.isArray(city.buildings) ? city.buildings : []
   const culture = Number(town?.culture ?? city.culture ?? 0)
+  const hasWaterAccess = cityTerrain === 'Meer' || cityTerrain === 'Fluss' ||
+    neighborTerrains.some(t => t === 'Meer' || t === 'Fluss')
 
+  if (WATER_UNITS.has(item) && !hasWaterAccess) {
+    reasons.push('Benötigt Fluss oder Küste')
+  }
   if (isCultureMode && CULTURE_REQUIRES[item] && !built.includes(CULTURE_REQUIRES[item])) {
     reasons.push('Benötigt ' + CULTURE_REQUIRES[item])
   }
@@ -1159,8 +1167,7 @@ export function buildingBlockReasons({
     if (!reasons.includes('Benötigt ' + req)) reasons.push('Benötigt ' + req)
   }
   if (isCultureMode && item === 'Hafenlager') {
-    const hasWater = neighborTerrains.some(t => t === 'Meer' || t === 'Fluss')
-    if (!hasWater) reasons.push('Benötigt Fluss oder Küste')
+    if (!hasWaterAccess) reasons.push('Benötigt Fluss oder Küste')
   }
   if (isCultureMode && item === 'Palast') {
     if (culture < 30) reasons.push('Benötigt 30 Kultur')

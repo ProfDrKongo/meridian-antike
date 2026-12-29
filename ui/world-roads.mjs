@@ -55,56 +55,72 @@ function createDirtRoadTextures(T) {
   const cctx = colorCanvas.getContext('2d')
   const bctx = bumpCanvas.getContext('2d')
 
-  // Warm clay-sandstone cross-section with darker embankment edges.
+  // Warm dark-clay cross-section with high-contrast umber embankments for desert/sand tiles.
   const grad = cctx.createLinearGradient(0, 0, size, 0)
-  grad.addColorStop(0.0, '#4f3822')
-  grad.addColorStop(0.11, '#6b4c30')
-  grad.addColorStop(0.22, '#9a7147')
-  grad.addColorStop(0.33, '#7b5634') // left wagon rut
-  grad.addColorStop(0.41, '#a67d50')
-  grad.addColorStop(0.50, '#b38a5b') // slightly lighter central ridge
-  grad.addColorStop(0.59, '#a67d50')
-  grad.addColorStop(0.67, '#7b5634') // right wagon rut
-  grad.addColorStop(0.78, '#9a7147')
-  grad.addColorStop(0.89, '#6b4c30')
-  grad.addColorStop(1.0, '#4f3822')
+  grad.addColorStop(0.0, '#2c1d11')
+  grad.addColorStop(0.07, '#422c1a')
+  grad.addColorStop(0.15, '#593b22')
+  grad.addColorStop(0.24, '#7a5432')
+  grad.addColorStop(0.34, '#52351d') // left wagon rut
+  grad.addColorStop(0.42, '#845d3a')
+  grad.addColorStop(0.50, '#946b44') // slightly lighter central ridge
+  grad.addColorStop(0.58, '#845d3a')
+  grad.addColorStop(0.66, '#52351d') // right wagon rut
+  grad.addColorStop(0.76, '#7a5432')
+  grad.addColorStop(0.85, '#593b22')
+  grad.addColorStop(0.93, '#422c1a')
+  grad.addColorStop(1.0, '#2c1d11')
   cctx.fillStyle = grad
   cctx.fillRect(0, 0, size, size)
 
   const bgrad = bctx.createLinearGradient(0, 0, size, 0)
-  bgrad.addColorStop(0.0, '#181818')
+  bgrad.addColorStop(0.0, '#121212')
   bgrad.addColorStop(0.13, '#646464')
   bgrad.addColorStop(0.24, '#b8b8b8')
-  bgrad.addColorStop(0.33, '#606060') // recessed rut
-  bgrad.addColorStop(0.50, '#d2d2d2') // slight crown
-  bgrad.addColorStop(0.67, '#606060') // recessed rut
+  bgrad.addColorStop(0.34, '#585858') // recessed rut
+  bgrad.addColorStop(0.50, '#d8d8d8') // slight crown
+  bgrad.addColorStop(0.66, '#585858') // recessed rut
   bgrad.addColorStop(0.76, '#b8b8b8')
   bgrad.addColorStop(0.87, '#646464')
-  bgrad.addColorStop(1.0, '#181818')
+  bgrad.addColorStop(1.0, '#121212')
   bctx.fillStyle = bgrad
   bctx.fillRect(0, 0, size, size)
 
   // Fine compacted earth streaks along the road direction.
   for (let i = 0; i < 42; i++) {
-    const x = 24 + seeded(i * 3.1) * (size - 48)
+    const x = 28 + seeded(i * 3.1) * (size - 56)
     const w = 1.5 + seeded(i * 7.3) * 4.5
-    cctx.fillStyle = i % 2 ? 'rgba(92,62,34,0.16)' : 'rgba(202,162,108,0.14)'
+    cctx.fillStyle = i % 2 ? 'rgba(66,42,21,0.22)' : 'rgba(176,136,88,0.16)'
     cctx.fillRect(x, 0, w, size)
-    bctx.fillStyle = i % 2 ? 'rgba(40,40,40,0.18)' : 'rgba(230,230,230,0.16)'
+    bctx.fillStyle = i % 2 ? 'rgba(40,40,40,0.20)' : 'rgba(230,230,230,0.18)'
     bctx.fillRect(x, 0, w, size)
+  }
+
+  // Dark shoulder border stones along both embankments for crisp desert contrast.
+  for (let r = 0; r < 14; r++) {
+    const y = r * (size / 14) + seeded(r * 17.1) * 5
+    for (const baseX of [12, size - 26]) {
+      const x = baseX + seeded(r * 23.3 + baseX) * 6
+      const w = 6 + seeded(r * 11.9 + baseX) * 6
+      const h = 7 + seeded(r * 7.7 + baseX) * 6
+      cctx.fillStyle = r % 2 ? '#3b2817' : '#4a331e'
+      cctx.fillRect(x, y, w, h)
+      bctx.fillStyle = '#cfcfcf'
+      bctx.fillRect(x, y, w, h)
+    }
   }
 
   // Scattered small gravel and clay pebbles.
   for (let i = 0; i < 520; i++) {
-    const x = 14 + seeded(i * 11.7) * (size - 28)
+    const x = 18 + seeded(i * 11.7) * (size - 36)
     const y = seeded(i * 19.3) * size
     const r = 0.8 + seeded(i * 23.1) * 2.2
-    const light = seeded(i * 29.7) > 0.45
-    cctx.fillStyle = light ? 'rgba(196,158,108,0.45)' : 'rgba(78,54,32,0.42)'
+    const light = seeded(i * 29.7) > 0.48
+    cctx.fillStyle = light ? 'rgba(176,136,88,0.42)' : 'rgba(52,34,18,0.48)'
     cctx.beginPath()
     cctx.arc(x, y, r, 0, Math.PI * 2)
     cctx.fill()
-    bctx.fillStyle = light ? 'rgba(245,245,245,0.48)' : 'rgba(45,45,45,0.38)'
+    bctx.fillStyle = light ? 'rgba(245,245,245,0.48)' : 'rgba(40,40,40,0.42)'
     bctx.beginPath()
     bctx.arc(x, y, r, 0, Math.PI * 2)
     bctx.fill()
@@ -126,9 +142,12 @@ function createRomanRoadTextures(T) {
   const cctx = colorCanvas.getContext('2d')
   const bctx = bumpCanvas.getContext('2d')
 
-  // Dark mortar & outer shoulder bed.
+  // Dark mortar & outer shadow skirt so stone curbs stand out on desert sand.
   cctx.fillStyle = '#47433c'
   cctx.fillRect(0, 0, size, size)
+  cctx.fillStyle = '#29241e'
+  cctx.fillRect(0, 0, 13, size)
+  cctx.fillRect(size - 13, 0, 13, size)
   bctx.fillStyle = '#1c1c1c'
   bctx.fillRect(0, 0, size, size)
 
@@ -227,7 +246,7 @@ function appendRibbon(target, samples, profile, height, uvScale) {
     const rz = tx
     const v = dist * uvScale
     for (let j = 0; j < cols; j++) {
-      const [offset, lift, u] = profile[j]
+      const [offset, lift, u] = (p.edgeProfile || profile)[j]
       const wx = p.x + rx * offset
       const wz = p.z + rz * offset
       const wy = height(wx, wz) + lift
@@ -248,7 +267,8 @@ function appendRibbon(target, samples, profile, height, uvScale) {
         const b = a + 1
         const c = base + row + cols + j
         const d = c + 1
-        indices.push(a, c, b, b, c, d)
+        // FrontSide winding must face +Y, like the node caps.
+        indices.push(a, b, c, b, d, c)
       }
     }
   }
@@ -257,7 +277,7 @@ function appendRibbon(target, samples, profile, height, uvScale) {
 
 function appendCap(target, cx, cz, radius, lift, height, centerU = 0.5) {
   const {positions, normals, uvs, indices} = target
-  const segs = 12
+  const segs = 14
   const base = target.vertexOffset
   positions.push(cx, height(cx, cz) + lift, cz)
   normals.push(0, 1, 0)
@@ -266,9 +286,10 @@ function appendCap(target, cx, cz, radius, lift, height, centerU = 0.5) {
     const a = (i / segs) * Math.PI * 2
     const wx = cx + Math.cos(a) * radius
     const wz = cz + Math.sin(a) * radius
-    positions.push(wx, height(wx, wz) + lift * 0.45, wz)
+    positions.push(wx, height(wx, wz) + lift * 0.42, wz)
     normals.push(Math.cos(a) * 0.25, 0.96, Math.sin(a) * 0.25)
-    uvs.push(centerU + Math.cos(a) * 0.28, 0.5 + Math.sin(a) * 0.28)
+    // Map rim near the outer dark border (u≈0.04) so nodes share the crisp road edge.
+    uvs.push(centerU + Math.cos(a) * 0.46, 0.5 + Math.sin(a) * 0.46)
   }
   for (let i = 1; i <= segs; i++) {
     indices.push(base, base + i + 1, base + i)
@@ -315,23 +336,27 @@ export function buildRoadMeshes(T, group, data, cells, height, roads) {
 
   // Cross-section profiles: [lateralOffset, heightLift, u]
   const dirtProfile = [
-    [-0.175, 0.008, 0.0],
-    [-0.120, 0.030, 0.2],
-    [0.0, 0.040, 0.5],
-    [0.120, 0.030, 0.8],
-    [0.175, 0.008, 1.0],
+    [-0.210, 0.016, 0.0],
+    [-0.1775, 0.029, 0.1],
+    [-0.145, 0.042, 0.2],
+    [-0.0725, 0.049, 0.35],
+    [0.0, 0.056, 0.5],
+    [0.0725, 0.049, 0.65],
+    [0.145, 0.042, 0.8],
+    [0.1775, 0.029, 0.9],
+    [0.210, 0.016, 1.0],
   ]
   // Roman road: outer skirt -> raised stone curbs -> crowned carriageway.
   const romanProfile = [
-    [-0.215, 0.008, 0.0],
-    [-0.180, 0.048, 0.08],
-    [-0.145, 0.048, 0.16],
-    [-0.125, 0.039, 0.21],
-    [0.0, 0.062, 0.5],
-    [0.125, 0.039, 0.79],
-    [0.145, 0.048, 0.84],
-    [0.180, 0.048, 0.92],
-    [0.215, 0.008, 1.0],
+    [-0.240, 0.016, 0.0],
+    [-0.200, 0.060, 0.08],
+    [-0.160, 0.060, 0.16],
+    [-0.135, 0.050, 0.21],
+    [0.0, 0.076, 0.5],
+    [0.135, 0.050, 0.79],
+    [0.160, 0.060, 0.84],
+    [0.200, 0.060, 0.92],
+    [0.240, 0.016, 1.0],
   ]
 
   function entryFor(cell) {
@@ -344,8 +369,30 @@ export function buildRoadMeshes(T, group, data, cells, height, roads) {
     return null
   }
 
-  function bucketFor(cell) {
-    return isPavedRoad(entryFor(cell), data) ? roman : dirt
+  function improvementKindFor(cell) {
+    const idx = indexOf.get(cell)
+    if (idx == null) return null
+    const imp = data.improvements?.[idx] || data.improvements?.[String(idx)]
+    if (!imp || imp.pillaged || imp.kind === 'ROAD') return null
+    return imp.kind || null
+  }
+
+  // Neighboring ribbons must have exactly the same width, orientation and
+  // elevation on the shared edge, even where paving ends or a mine offsets a hub.
+  function joinEdge(samples, cell, neighbor, atStart = false) {
+    if (!roadSet.has(neighbor)) return
+    const end = atStart ? 0 : samples.length - 1
+    const edge = samples[end]
+    edge.edgeProfile = isPavedRoad(entryFor(cell), data) && isPavedRoad(entryFor(neighbor), data)
+      ? romanProfile : dirtProfile
+    for (let i = 1; i < 4; i++) {
+      const p = samples[atStart ? i : end - i]
+      const dx = cell.x - edge.x, dz = cell.z - edge.z
+      const t = ((p.x - edge.x) * dx + (p.z - edge.z) * dz) / (dx * dx + dz * dz)
+      const weight = (4 - i) / 3
+      p.x += weight * (edge.x + t * dx - p.x)
+      p.z += weight * (edge.z + t * dz - p.z)
+    }
   }
 
   for (const cell of roads) {
@@ -353,58 +400,86 @@ export function buildRoadMeshes(T, group, data, cells, height, roads) {
     const bucket = isRoman ? roman : dirt
     const profile = isRoman ? romanProfile : dirtProfile
     const uvScale = isRoman ? 2.6 : 2.1
+    const impKind = improvementKindFor(cell)
+    // Non-pasture improvements sit in the SW quadrant (x - 0.34, z + 0.34);
+    // route road hubs around their NE edge so mines/quarries never hide the road.
+    const avoidModel = Boolean(impKind && impKind !== 'PASTURE')
+    const hub = avoidModel
+      ? {x: cell.x + 0.23, z: cell.z - 0.23}
+      : {x: cell.x, z: cell.z}
 
     const roadNeighbors = roads.filter(q => q !== cell && Math.hypot(q.x - cell.x, q.z - cell.z) < 1.76)
     const cityNeighbors = cityCells.filter(q => q !== cell && !roadSet.has(q) && Math.hypot(q.x - cell.x, q.z - cell.z) < 1.76)
     const links = [...roadNeighbors, ...cityNeighbors]
 
     if (links.length === 0) {
-      // Isolated road tile: gentle S-curve across the hex with rounded ends.
-      const s = seeded(cell.x * 13 + cell.z * 29) * Math.PI
-      const dx = Math.cos(s) * 0.52
-      const dz = Math.sin(s) * 0.52
-      const bendX = -Math.sin(s) * 0.09
-      const bendZ = Math.cos(s) * 0.09
-      const samples = quadSamples(
-        {x: cell.x - dx, z: cell.z - dz},
-        {x: cell.x + bendX, z: cell.z + bendZ},
-        {x: cell.x + dx, z: cell.z + dz},
-        10
-      )
-      appendRibbon(bucket, samples, profile, height, uvScale)
-      appendCap(bucket, cell.x - dx, cell.z - dz, isRoman ? 0.165 : 0.135, isRoman ? 0.044 : 0.032, height)
-      appendCap(bucket, cell.x + dx, cell.z + dz, isRoman ? 0.165 : 0.135, isRoman ? 0.044 : 0.032, height)
+      if (avoidModel) {
+        // Isolated road tile with mine/improvement: draw a visible paved node at the NE rim
+        // plus a spur out toward the tile edge and a short approach to the mine entrance.
+        appendCap(bucket, hub.x, hub.z, isRoman ? 0.28 : 0.25, isRoman ? 0.072 : 0.056, height)
+        const edgeOut = {x: cell.x + 0.66, z: cell.z - 0.36}
+        const mineDoor = {x: cell.x - 0.05, z: cell.z + 0.08}
+        const samples = quadSamples(mineDoor, hub, edgeOut, 12)
+        appendRibbon(bucket, samples, profile, height, uvScale)
+        appendCap(bucket, edgeOut.x, edgeOut.z, isRoman ? 0.19 : 0.165, isRoman ? 0.058 : 0.044, height)
+        appendCap(bucket, mineDoor.x, mineDoor.z, isRoman ? 0.175 : 0.15, isRoman ? 0.054 : 0.040, height)
+      } else {
+        // Isolated open road tile: gentle S-curve reaching near the hex rim with a visible center node.
+        const s = seeded(cell.x * 13 + cell.z * 29) * Math.PI
+        const dx = Math.cos(s) * 0.62
+        const dz = Math.sin(s) * 0.62
+        const bendX = -Math.sin(s) * 0.10
+        const bendZ = Math.cos(s) * 0.10
+        const samples = quadSamples(
+          {x: cell.x - dx, z: cell.z - dz},
+          {x: cell.x + bendX, z: cell.z + bendZ},
+          {x: cell.x + dx, z: cell.z + dz},
+          12
+        )
+        appendRibbon(bucket, samples, profile, height, uvScale)
+        appendCap(bucket, cell.x + bendX * 0.5, cell.z + bendZ * 0.5, isRoman ? 0.23 : 0.20, isRoman ? 0.066 : 0.052, height)
+        appendCap(bucket, cell.x - dx, cell.z - dz, isRoman ? 0.19 : 0.165, isRoman ? 0.058 : 0.044, height)
+        appendCap(bucket, cell.x + dx, cell.z + dz, isRoman ? 0.19 : 0.165, isRoman ? 0.058 : 0.044, height)
+      }
       continue
     }
 
-    if (links.length === 2) {
-      // Smooth continuous quadratic curve through the hex center between midpoints.
+    // A tight 60-degree bend around a displaced hub would fold the inner
+    // shoulder. Use two capped spokes there instead of a continuous ribbon.
+    const tightBend = avoidModel && links.length === 2 &&
+      Math.hypot(links[0].x - links[1].x, links[0].z - links[1].z) < 1.76
+    if (links.length === 2 && !tightBend) {
+      // Smooth continuous quadratic curve skirting mines/quarries.
       const [a, b] = links
       const endA = roadSet.has(a) ? {x: (cell.x + a.x) / 2, z: (cell.z + a.z) / 2} : {x: cell.x * 0.28 + a.x * 0.72, z: cell.z * 0.28 + a.z * 0.72}
       const endB = roadSet.has(b) ? {x: (cell.x + b.x) / 2, z: (cell.z + b.z) / 2} : {x: cell.x * 0.28 + b.x * 0.72, z: cell.z * 0.28 + b.z * 0.72}
-      const samples = quadSamples(endA, {x: cell.x, z: cell.z}, endB, 14)
+      const samples = quadSamples(endA, hub, endB, 14)
+      joinEdge(samples, cell, a, true)
+      joinEdge(samples, cell, b)
       appendRibbon(bucket, samples, profile, height, uvScale)
       continue
     }
 
     // Dead-end (1 link) or intersection (3+ links): curved spokes meeting a rounded hub cap.
-    appendCap(bucket, cell.x, cell.z, isRoman ? 0.185 : 0.145, isRoman ? 0.052 : 0.034, height)
+    const hubRadius = avoidModel ? (isRoman ? 0.25 : 0.22) : (isRoman ? 0.20 : 0.165)
+    appendCap(bucket, hub.x, hub.z, hubRadius, isRoman ? 0.068 : 0.052, height)
     for (const q of links) {
       const target = roadSet.has(q)
         ? {x: (cell.x + q.x) / 2, z: (cell.z + q.z) / 2}
         : {x: cell.x * 0.28 + q.x * 0.72, z: cell.z * 0.28 + q.z * 0.72}
-      const mx = (cell.x + target.x) / 2
-      const mz = (cell.z + target.z) / 2
-      const dx = target.x - cell.x
-      const dz = target.z - cell.z
+      const mx = (hub.x + target.x) / 2
+      const mz = (hub.z + target.z) / 2
+      const dx = target.x - hub.x
+      const dz = target.z - hub.z
       const len = Math.hypot(dx, dz) || 1
       const sign = seeded(cell.x * 7 + q.x * 11 + cell.z * 17) > 0.5 ? 1 : -1
       const bend = roadSet.has(q) ? 0.045 * sign : 0.025 * sign
       const ctrl = {x: mx + (-dz / len) * bend, z: mz + (dx / len) * bend}
-      const samples = quadSamples({x: cell.x, z: cell.z}, ctrl, target, 8)
+      const samples = quadSamples(hub, ctrl, target, 8)
+      joinEdge(samples, cell, q)
       appendRibbon(bucket, samples, profile, height, uvScale)
       if (!roadSet.has(q)) {
-        appendCap(bucket, target.x, target.z, isRoman ? 0.155 : 0.125, isRoman ? 0.042 : 0.028, height)
+        appendCap(bucket, target.x, target.z, isRoman ? 0.18 : 0.15, isRoman ? 0.056 : 0.042, height)
       }
     }
   }
@@ -415,15 +490,15 @@ export function buildRoadMeshes(T, group, data, cells, height, roads) {
     if (!geo) continue
     const textures = kind === 'roman' ? createRomanRoadTextures(T) : createDirtRoadTextures(T)
     const mat = new T.MeshStandardMaterial({
-      color: textures.map ? 0xffffff : (kind === 'roman' ? 0xa39d93 : 0x987046),
+      color: textures.map ? 0xffffff : (kind === 'roman' ? 0xa39d93 : 0x754f2d),
       map: textures.map,
       bumpMap: textures.bumpMap,
-      bumpScale: kind === 'roman' ? 0.055 : 0.032,
+      bumpScale: kind === 'roman' ? 0.062 : 0.042,
       roughness: kind === 'roman' ? 0.82 : 0.94,
       metalness: kind === 'roman' ? 0.06 : 0.02,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
     })
     const mesh = new T.InstancedMesh(geo, mat, 1)
     mesh.setMatrixAt(0, identity)

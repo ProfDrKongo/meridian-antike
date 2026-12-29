@@ -6,6 +6,12 @@ LEGACY_TERRAIN_ALIASES = {"Glas": "Ruinen", "Salz": "Salzpfanne"}
 YIELDS = {"Hügel":[0,2,3,0],"Aue":[3,1,0,0],"Forst":[1,3,0,0],"Salzpfanne":[1,1,2,0],
           "Meer":[0,0,0,0],"Gebirge":[0,0,0,0],"Wüste":[0,1,0,0],"Fluss":[2,1,1,0],"Sumpf":[1,0,0,1]}
 IMPASSABLE = frozenset(("Meer", "Gebirge"))
+WATER_TERRAINS = frozenset(("Meer", "Fluss"))
+WATER_UNITS = frozenset(("Nil-Bote", "Trireme"))
+
+
+def is_water_unit(kind: str | None) -> bool:
+    return kind in WATER_UNITS
 
 
 def base_terrain(terrain):
@@ -32,6 +38,8 @@ UNITS = {"Wache":[9,2,4,1,None],"Bote":[6,1,2,1,None],
          "Schleuderer":[10,3,4,2,"Schriftrollen"],
          "Makkabäer":[13,4,5,1,"Maurer"],
          "Bauarbeiter":(8,2,0,0,None)}
+# Imported fleets may use the sprite name. Keep the existing recruitment list.
+UNITS["Trireme"] = UNITS["Nil-Bote"].copy()
 # science cost, dependencies
 TECH = {"Bogen":[12,[]],"Archiv":[16,[]],"Gilde":[18,[]],
         "Optik":[26,["Archiv","Bogen"]],"Signal":[85,["Optik","Gilde"]],

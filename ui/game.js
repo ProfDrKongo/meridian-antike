@@ -55,7 +55,8 @@ import {
   renderCityDioramaSvg,
   requiresFirstCityProduction,
   resolveQuickBuildPlan,
-} from './city-view.mjs?v=civ6'
+  WATER_UNITS,
+} from './city-view.mjs?v=civ7'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -70,7 +71,7 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=maps2'
+import {createWorld} from './world.js?v=maps3'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -453,11 +454,25 @@ function routeCanEnter(unitId, cell) {
   const unit = state.v.units?.[unitId]
   if (!unit) return false
   if (cell === unit.p) return true
-  const terrain = new Map([
+  const tileKindMap = new Map([
     ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
     ...(state.v.tiles || []).map(([index, kind]) => [index, kind]),
-  ]).get(cell)
-  if (terrain === 'Meer' || terrain === 'Gebirge') return false
+  ])
+  const terrain = tileKindMap.get(cell)
+  if (WATER_UNITS.has(unit.k)) {
+    const isWater = terrain === 'Meer' || terrain === 'Fluss'
+    if (!isWater) {
+      const ownCity = Object.values(state.v.cities || {}).find(item => item.p === cell && item.c === unit.c)
+      if (!ownCity) return false
+      const adjWater = adjacentCells(routeGrid(), cell).some(q => {
+        const qt = tileKindMap.get(q)
+        return qt === 'Meer' || qt === 'Fluss'
+      })
+      if (!adjWater) return false
+    }
+  } else if (terrain === 'Meer' || terrain === 'Gebirge') {
+    return false
+  }
   for (const [id, other] of Object.entries(state.v.units || {})) {
     if (id !== unitId && other.p === cell) return false
   }
@@ -1663,11 +1678,13 @@ function renderCityProductionOptions(cityId, city) {
   const hasServerAdminOpts = Array.isArray(state.v.adminOptions)
   const isDiseaseMode = Boolean(state.v.disease?.enabled)
   const town = state.v.culture?.towns?.[cityId] || null
+  const cityTileMap = new Map([
+    ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
+    ...(state.v.tiles || []).map(([index, kind]) => [index, kind]),
+  ])
+  const cityTerrain = Number.isInteger(city.p) ? (cityTileMap.get(city.p) || null) : null
   const neighborTerrains = state.grid && Number.isInteger(city.p)
-    ? adjacentCells(state.grid, city.p).map(q => {
-      const tile = state.v.tiles?.[q]
-      return Array.isArray(tile) ? tile[0] : tile
-    }).filter(Boolean)
+    ? adjacentCells(state.grid, city.p).map(q => cityTileMap.get(q)).filter(Boolean)
     : []
   const manageGate = canManageOwnCity({
     mode: state.mode,
@@ -1705,13 +1722,17 @@ function renderCityProductionOptions(cityId, city) {
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
-      if (entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude' || entry.kind === 'Weltwunder') {
+      if (
+        entry.kind === 'Einheit' || entry.kind === 'Sondereinheit' ||
+        entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude' || entry.kind === 'Weltwunder'
+      ) {
         for (const r of buildingBlockReasons({
           item: entry.item,
           kind: entry.kind,
           city,
           town,
           allCities: state.v.cities || {},
+          cityTerrain,
           neighborTerrains,
           isCultureMode,
           isDiseaseMode,
@@ -2264,7 +2285,7 @@ function renderCityMenu(cityId) {
     for (const [unitId, unit] of units) {
       const icon = window.MeridianScreens?.unitIcon(unit.k) || '⚔'
       add(garrison, 'p', icon + ' ' + unit.k + ' (' + unitId + ') · ' + unit.hp + '/' +
-        (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · 🛡' : ''), 'city-garrison-row')
+        (unit.maxHp ?? (unitMaxHp(unit.k) + (unit.bonus_hp || 0))) + ' LP' + (unit.fortified ? ' · 🛡' : ''), 'city-garrison-row')
     }
   }
   const healthSection = $('city-menu-health-summary')
@@ -2444,7 +2465,7 @@ function showMap(focus = false) {
   const palaceCityId = ownCities.find(([, c]) => c.buildings?.includes('Palast'))?.[0] ?? ownCities[0]?.[0]
   const capitalNames = new Set(['Memphis', 'Susa', 'Chang’an', 'Jerusalem'])
   const pieces = [
-    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unitMaxHp(unit.k)})),
+    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unit.maxHp ?? (unitMaxHp(unit.k) + (unit.bonus_hp || 0))})),
     ...ownCities.map(([id, city]) => {
       const town = v.culture?.towns?.[id]
       const foodTarget = town?.threshold ?? (city.pop || 1) * 12
@@ -2482,7 +2503,7 @@ function showMap(focus = false) {
         k: isCity ? 'Stadt' : (k || 'Einheit'),
         name: isCity ? k : undefined,
         hp,
-        maxHp: isCity ? cityMaxHp(c) : unitMaxHp(k)
+        maxHp: v.visibleMaxHp?.[id] ?? Math.max(hp, isCity ? cityMaxHp(c) : unitMaxHp(k))
       }
     })
   ]
