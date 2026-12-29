@@ -113,7 +113,7 @@
   width:100%;display:block;line-height:0;padding:6px 12px 0;background:var(--cs-surface-deep);
 }
 .city-scene-stage {
-  position:relative;width:100%;height:clamp(144px,20vh,204px);
+  position:relative;width:100%;height:clamp(124px,17vh,172px);
   border-radius:6px;border:1px solid var(--cs-border-strong);
   overflow:hidden;background:#10202e;
   box-shadow:inset 0 0 24px rgba(7, 12, 18, 0.5);
@@ -123,7 +123,7 @@
   width:100%;height:100%;display:block;object-fit:cover;object-position:center 45%;
 }
 .city-diorama-svg {
-  max-width:none;height:clamp(144px,20vh,204px);border:1px solid var(--cs-border-strong);border-radius:6px;
+  max-width:none;height:clamp(124px,17vh,172px);border:1px solid var(--cs-border-strong);border-radius:6px;
 }
 .city-scene-overlay {position:absolute;inset:0;pointer-events:none}
 .city-scene-pin {
@@ -261,110 +261,165 @@
 .high-skyline b {font-size:1.45rem;line-height:1.25}
 .high-skyline ~ button {display:block;margin-top:.7rem}
 
-/* Middle 2-row cockpit: left 2x2 KPI tiles, right scroll-free quick-build selector */
+/* Middle 2-row cockpit: compact left 2x2 KPI tiles, enlarged right quick-build selector */
 .city-cockpit {
   flex:0 0 auto;display:grid;
-  grid-template-columns:minmax(310px,0.92fr) minmax(440px,1.48fr);
+  grid-template-columns:minmax(236px,0.58fr) minmax(560px,1.92fr);
   gap:8px;padding:7px 12px 0;
 }
 .city-cockpit-summary {display:flex;flex-direction:column;min-width:0}
 .city-cockpit-kpis {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;height:100%;
+  grid-template-rows:repeat(2,minmax(0,1fr));gap:5px;height:100%;
 }
 .city-cockpit-kpi {
-  display:flex;flex-direction:column;justify-content:center;gap:2px;
-  padding:6px 9px;border-radius:5px;min-width:0;
+  display:flex;flex-direction:column;justify-content:center;gap:1px;
+  padding:5px 8px;border-radius:5px;min-width:0;
   background:linear-gradient(160deg,var(--cs-surface),#111b26);
   border:1px solid var(--cs-border);
 }
 .city-cockpit-kpi.is-stalled {border-color:var(--cs-accent-soft)}
 .city-cockpit-kpi.is-negative {border-color:rgba(217, 108, 92, 0.65);background:rgba(44, 24, 28, 0.85)}
 .city-cockpit-kpi-label {
-  font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;
+  font-size:.66rem;letter-spacing:.04em;text-transform:uppercase;
   color:var(--cs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .city-cockpit-kpi-value {
-  font-size:.86rem;line-height:1.2;color:var(--cs-text);
+  font-size:.82rem;line-height:1.2;color:var(--cs-text);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .city-cockpit-kpi-sub {
-  font-size:.7rem;line-height:1.2;color:var(--cs-muted);
+  font-size:.68rem;line-height:1.18;color:var(--cs-muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .city-cockpit-kpi.is-negative .city-cockpit-kpi-value,
 .city-cockpit-kpi.is-negative .city-cockpit-kpi-sub {color:#f5aba0}
 
 .city-cockpit-builder {
-  display:flex;flex-direction:column;min-width:0;min-height:0;
-  max-height:clamp(148px,22vh,204px);
-  padding:6px 8px;border-radius:5px;
+  display:flex;flex-direction:column;min-width:0;min-height:185px;
+  max-height:clamp(210px,31vh,295px);
+  padding:8px 10px;border-radius:5px;
   background:linear-gradient(180deg,var(--cs-surface),#111b26);
-  border:1px solid var(--cs-border);
+  border:1px solid var(--cs-border-strong);
 }
 .city-cockpit-builder-head {
   flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
-  gap:8px;flex-wrap:wrap;margin-bottom:5px;padding-bottom:4px;
+  gap:8px;flex-wrap:wrap;margin-bottom:6px;padding-bottom:5px;
   border-bottom:1px solid var(--cs-border);
 }
 .city-cockpit-builder-head h3 {
   margin:0;padding:0;border:0;
-  font:700 .75rem/1.2 system-ui,-apple-system,sans-serif;
+  font:700 .78rem/1.2 system-ui,-apple-system,sans-serif;
   letter-spacing:.06em;text-transform:uppercase;color:var(--cs-text);
 }
 
 /* Quick-build chip matrix (3 columns on desktop, 2 on compact laptop) */
+.city-options-viewport {
+  position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+}
+.city-options-viewport::before,
+.city-options-viewport::after {
+  content:'';position:absolute;left:0;right:6px;height:26px;pointer-events:none;
+  opacity:0;transition:opacity .15s ease;z-index:2;
+}
+.city-options-viewport::before {
+  top:0;background:linear-gradient(180deg,rgba(17,27,38,0.96),rgba(17,27,38,0));
+}
+.city-options-viewport::after {
+  bottom:0;background:linear-gradient(0deg,rgba(17,27,38,0.98),rgba(17,27,38,0));
+}
+.city-options-viewport.has-overflow-top::before,
+.city-options-viewport.has-overflow-bottom::after {opacity:1}
+
+.city-options-scroll-cue {
+  position:absolute;left:50%;transform:translateX(-50%);z-index:3;
+  padding:2px 11px;border-radius:999px;font-size:.7rem;font-weight:700;line-height:1.35;
+  background:rgba(15,24,34,0.94);border:1px solid var(--cs-accent);color:var(--cs-text);
+  box-shadow:0 3px 10px rgba(0,0,0,0.55);cursor:pointer;white-space:nowrap;
+}
+.city-options-scroll-cue.is-up {top:4px}
+.city-options-scroll-cue.is-down {bottom:4px}
+.city-options-scroll-cue:hover,
+.city-options-scroll-cue:focus-visible {
+  background:#1f3246;border-color:#f0d48d;color:#fff4d6;outline:none;
+  box-shadow:0 0 0 2px rgba(216,181,107,0.35), 0 4px 12px rgba(0,0,0,0.65);
+}
+
 .civ3-city .city-menu-options {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
-  align-content:start;gap:4px;margin-top:0;
+  align-content:start;gap:6px;margin-top:0;padding-bottom:6px;
 }
 .civ3-city .city-menu-group-title {
-  grid-column:1 / -1;margin:3px 0 1px;padding:0 0 2px;
-  font-size:.67rem;letter-spacing:.05em;text-transform:uppercase;
+  grid-column:1 / -1;margin:4px 0 1px;padding:0 0 2px;
+  font-size:.69rem;letter-spacing:.05em;text-transform:uppercase;
   color:var(--cs-muted);border-bottom:1px solid var(--cs-border);
 }
-.civ3-city .city-quick-chip {
-  display:flex;align-items:center;gap:4px;min-width:0;padding:2px 4px;
-  background:var(--cs-surface-deep);border:1px solid var(--cs-border);border-radius:4px;
+button.city-quick-chip {
+  width:100%;display:flex;align-items:center;gap:7px;min-width:0;min-height:48px;
+  padding:5px 8px;text-align:left;font:inherit;color:var(--cs-text);
+  background:var(--cs-surface-deep);border:1px solid var(--cs-border);border-radius:5px;
+  cursor:pointer;transition:background .12s ease,border-color .12s ease,transform .08s ease;
 }
-.civ3-city .city-quick-chip:hover {border-color:var(--cs-border-strong);background:var(--cs-surface-hover)}
-.civ3-city .city-quick-chip.is-active {
+button.city-quick-chip > * {pointer-events:none}
+button.city-quick-chip:hover:not(:disabled) {
+  border-color:var(--cs-accent);background:var(--cs-surface-hover);
+}
+button.city-quick-chip:focus-visible {
+  outline:2px solid var(--cs-accent);outline-offset:1px;
+  border-color:var(--cs-accent);background:var(--cs-surface-hover);
+}
+button.city-quick-chip:active:not(:disabled) {
+  transform:translateY(1px);background:#233549;
+}
+button.city-quick-chip.is-active,
+button.city-quick-chip.is-active:disabled {
   border-color:var(--cs-accent);background:rgba(216, 181, 107, 0.14);
+  cursor:default;opacity:1;
 }
-.civ3-city .city-quick-chip.is-locked {opacity:.6;background:#0b121a}
-.civ3-city .city-build-thumb {
-  flex:0 0 26px;width:26px;height:26px;object-fit:contain;
-  border-radius:3px;background:#091018;
+button.city-quick-chip.is-locked,
+button.city-quick-chip.is-locked:disabled {
+  opacity:.72;background:#0b121a;border-color:rgba(165, 190, 215, 0.16);
+  cursor:not-allowed;transform:none;
 }
-.city-chip-btn {
-  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;
-  text-align:left;padding:2px 4px;gap:1px;border:0;background:transparent;color:var(--cs-text);
+.civ3-city .city-build-thumb,
+.civ3-city .city-build-emblem {
+  flex:0 0 34px;width:34px;height:34px;border-radius:4px;
+  background:#0b131c;border:1px solid var(--cs-border);
 }
-.city-chip-btn:hover {background:rgba(165, 190, 215, 0.08)}
+.civ3-city .city-build-thumb {object-fit:contain}
+.civ3-city .city-build-emblem {
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:1.12rem;line-height:1;color:var(--cs-text);
+}
+.city-chip-body {
+  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;
+}
 .city-chip-name {
-  font-size:.75rem;font-weight:700;line-height:1.15;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+  font-size:.82rem;font-weight:700;line-height:1.2;color:var(--cs-text);
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;
+  overflow:hidden;max-width:100%;
 }
 .city-chip-meta {
-  font-size:.68rem;line-height:1.1;color:var(--cs-muted);
+  font-size:.72rem;line-height:1.15;color:var(--cs-muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
 }
-.city-chip-queue-btn {
-  flex:0 0 auto;width:21px;height:22px;padding:0;font-size:.82rem;font-weight:700;
-  border-radius:3px;border:1px solid var(--cs-border-strong);
-  background:var(--cs-surface);color:var(--cs-accent);
+.city-chip-reason {
+  display:inline-block;margin-top:1px;font-size:.68rem;line-height:1.2;color:#b6c7da;
+  white-space:normal;max-width:100%;
 }
-.city-chip-queue-btn:hover {background:var(--cs-surface-hover);border-color:var(--cs-accent)}
-.civ3-city .city-menu-build-detail {padding:2px 4px}
-.civ3-city .city-menu-build-detail strong {font-size:.74rem;color:var(--cs-text)}
-.civ3-city .city-menu-build-status {font-size:.66rem;text-align:left;color:var(--cs-muted)}
+.city-chip-reason.is-active {color:#e7c87e;font-weight:600}
+.city-chip-action-badge {
+  flex:0 0 auto;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:4px;border:1px solid var(--cs-border-strong);
+  background:var(--cs-surface);color:var(--cs-accent);font-size:.84rem;font-weight:700;line-height:1;
+}
 
 /* Lower 4-column dashboard: Buildings, Luxury/Garrison, Balances, Production Dock */
 .civ3-city .city-dashboard {
-  flex:1 1 0;min-height:0;overflow:hidden;
+  flex:1 1 0;min-height:165px;overflow:hidden;
   display:grid;
   grid-template-columns:minmax(170px,0.95fr) minmax(170px,0.92fr) minmax(200px,1.03fr) minmax(260px,1.25fr);
-  gap:8px;padding:8px 12px 10px;
+  gap:8px;padding:7px 12px 9px;
 }
 .city-dash-col {
   display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
@@ -518,5 +573,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .disease-chronicle,.disease-variant-chip,.city-diorama,.city-scene-pin,
-  .city-scene-sector,.city-nav-btn,.city-citizen-badge {transition:none;animation:none}
+  .city-scene-sector,.city-nav-btn,.city-citizen-badge,
+  button.city-quick-chip,.city-options-viewport::before,.city-options-viewport::after {
+    transition:none;animation:none;transform:none;
+  }
 }

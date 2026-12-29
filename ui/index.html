@@ -63,8 +63,8 @@
           <span id="start-difficulty-hint" class="start-difficulty-hint"></span>
         </label>
       </div>
-      <label id="culture-start"><input type="checkbox" id="culture-victory"> Kultursieg ermöglichen</label>
-      <label id="disease-start"><input type="checkbox" id="disease-mode"> Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)</label>
+      <label id="culture-start"><input type="checkbox" id="culture-victory" checked> Kultursieg ermöglichen</label>
+      <label id="disease-start"><input type="checkbox" id="disease-mode" checked> Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)</label>
       <div class="start-actions">
         <button id="start-human" type="button">Neues Spiel</button>
         <button id="start-arena" type="button">KI-Arena</button>
@@ -90,7 +90,7 @@
     </button>
     <button id="council-button" class="masthead-council-button" type="button"
             aria-haspopup="dialog" aria-controls="science-menu" aria-expanded="false"
-            title="Beraterrat öffnen (F1–F7)">Beraterrat</button>
+            title="Berater öffnen (F1–F7)">Berater</button>
     <div class="row setup">
       <label>Karten-Seed <input type="number" id="seed" value="19"></label>
       <select id="realm" aria-label="Dein Reich">
@@ -116,6 +116,7 @@
       <div class="map-heading row">
         <h2>Weltkarte</h2>
         <strong id="status"></strong>
+          <button id="music-toggle" type="button" aria-pressed="true" title="Hintergrundmusik ein-/ausschalten">Musik: An</button>
           <button id="debug">Debug</button>
       </div>
       <div id="map" aria-label="Spielfeld"></div>
@@ -141,7 +142,7 @@
         <div id="stats"></div>
         <div id="court" hidden></div>
         <div class="row turn-actions">
-          <button id="go">Zug beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
+          <button id="go">Zug beenden</button><button id="end-turn" type="button" class="end-turn-btn">Runde beenden</button><button id="auto">Automatik</button><button id="undo">Befehl zurücknehmen</button>
           <label id="autoki-wrap" class="inline-toggle" title="KI-Züge im Menschenmodus automatisch ausführen">
             <input type="checkbox" id="autoki" checked> Auto-KI
           </label>
@@ -168,11 +169,14 @@
             <option value="sword">Honor and Sword · 4:01</option>
           </optgroup>
         </select>
-        <audio id="music" controls loop preload="none" aria-label="Hintergrundmusik"></audio>
+        <audio id="music" controls loop preload="metadata" aria-label="Hintergrundmusik"></audio>
+        <label class="inline-toggle music-enabled-toggle">
+          <input type="checkbox" id="music-enabled" checked> Musik automatisch abspielen
+        </label>
         <label class="inline-toggle music-mood">
           <input type="checkbox" id="music-auto" checked> Stimmung automatisch (Krieg / Diplomatie / Frieden)
         </label>
-        <p id="music-status" role="status" aria-live="polite">Wiedergabe startet erst nach Klick auf Play.</p>
+        <p id="music-status" role="status" aria-live="polite">Musik startet automatisch (abschaltbar).</p>
       </details>
       <section id="cities" aria-label="Städte"></section>
       <section id="choices" aria-label="Weitere Befehle"></section>
@@ -225,7 +229,11 @@
             <h3>Bauauftrag wählen</h3>
             <div id="catalog-filter" aria-label="Bauaufträge filtern" hidden></div>
           </div>
-          <div id="city-menu-options" class="city-menu-options city-dash-scroll"></div>
+          <div class="city-options-viewport" id="city-options-viewport">
+            <button id="city-options-scroll-up" type="button" class="city-options-scroll-cue is-up" aria-label="Weiter nach oben scrollen" hidden>↑ Nach oben</button>
+            <div id="city-menu-options" class="city-menu-options city-dash-scroll"></div>
+            <button id="city-options-scroll-down" type="button" class="city-options-scroll-cue is-down" aria-label="Weitere Bauaufträge unten anzeigen" hidden>Weitere Aufträge ↓</button>
+          </div>
         </section>
       </div>
       <div class="city-menu-columns city-dashboard" aria-label="Stadtübersicht und Produktionsdock">
@@ -318,9 +326,9 @@
   <dialog id="science-menu" class="science-menu council" aria-labelledby="council-title">
     <div class="science-shell">
       <header class="council-head">
-        <h2 id="council-title">Beraterrat</h2>
+        <h2 id="council-title">Berater</h2>
         <span id="council-realm"></span>
-        <button id="science-close" type="button" aria-label="Beraterrat schließen">×</button>
+        <button id="science-close" type="button" aria-label="Berater schließen">×</button>
       </header>
       <div id="council-tabs" role="tablist" aria-label="Berater"></div>
       <section id="council-panel" role="tabpanel" tabindex="0">

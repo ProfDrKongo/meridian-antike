@@ -3,7 +3,9 @@ import test from 'node:test'
 import {
   formatNetworkError,
   formatSaveLoadError,
+  isUnitQueueAction,
   parseApiErrorResponse,
+  reconcileDraftPlan,
 } from '../ui/api-errors.mjs'
 
 test('parseApiErrorResponse handles plain-text 500, JSON details, 404, and 503 cleanly', () => {
@@ -55,4 +57,43 @@ test('formatSaveLoadError clears rejected saves but keeps save on temporary netw
   assert.equal(saveResult.shouldClearSave, true)
   assert.match(saveResult.message, /HTTP 500/)
   assert.match(saveResult.message, /neue Partie starten/)
+})
+
+test('isUnitQueueAction and reconcileDraftPlan discard stale MOVE drafts on 409, foreign turn, and ROUND_CYCLE', () => {
+  const move = {type: 'MOVE', unit: 'A1', to: 17}
+  const produce = {type: 'PRODUCE', city: '37', item: 'Bote'}
+  assert.equal(isUnitQueueAction(move), true)
+  assert.equal(isUnitQueueAction(produce), false)
+  assert.equal(isUnitQueueAction({type: 'RESEARCH', tech: 'Archiv'}), false)
+
+  // Same own turn with no conflict -> preserved.
+  const kept = reconcileDraftPlan([move], {
+    prevTurnKey: 'g1:3:A', nextTurnKey: 'g1:3:A', isOwnLiveTurn: true, conflictStatus: 0,
+  })
+  assert.equal(kept.dropped, false)
+  assert.deepEqual(kept.plan, [move])
+
+  // ROUND_CYCLE -> stale MOVE dropped.
+  const cycle = reconcileDraftPlan([move], {
+    prevTurnKey: 'g1:3:A', nextTurnKey: 'g1:4:A', isOwnLiveTurn: true, conflictStatus: 0,
+  })
+  assert.equal(cycle.dropped, true)
+  assert.equal(cycle.reason, 'round_cycle')
+  assert.deepEqual(cycle.plan, [])
+
+  // Foreign turn -> stale MOVE dropped.
+  const foreign = reconcileDraftPlan([move], {
+    prevTurnKey: 'g1:3:A', nextTurnKey: 'g1:3:B', isOwnLiveTurn: false, conflictStatus: 0,
+  })
+  assert.equal(foreign.dropped, true)
+  assert.equal(foreign.reason, 'foreign_turn')
+  assert.deepEqual(foreign.plan, [])
+
+  // HTTP 409 conflict -> stale MOVE dropped immediately.
+  const conflict = reconcileDraftPlan([move], {
+    prevTurnKey: 'g1:3:A', nextTurnKey: 'g1:3:A', isOwnLiveTurn: true, conflictStatus: 409,
+  })
+  assert.equal(conflict.dropped, true)
+  assert.equal(conflict.reason, 'conflict_409')
+  assert.deepEqual(conflict.plan, [])
 })

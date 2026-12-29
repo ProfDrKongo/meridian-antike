@@ -6,6 +6,8 @@ import {
   adjacentCityId,
   buildCityViewModel,
   buildProductionProgressGrid,
+  canManageOwnCity,
+  computeScrollOverflowState,
   describeDeficitStatus,
   explainCityFoodAndGrowth,
   formatCityHeaderData,
@@ -363,4 +365,66 @@ test('formatCityHeaderData, buildProductionProgressGrid, and resolveQuickBuildPl
   assert.equal(switched.kind, 'switch')
   assert.deepEqual(switched.actions, [qOpt, {type: 'PRIORITY', city: '37', index: 1}])
   assert.deepEqual(switched.queueOnlyAction, qOpt)
+
+  // Non-culture mode & full culture queue fallback -> direct PRODUCE switch
+  const directSwitch = {type: 'PRODUCE', city: '37', item: 'Bote'}
+  const classicSwitched = resolveQuickBuildPlan({
+    cityId: '37', city: {build: 'Wache', queue: []}, item: 'Bote',
+    options: [directSwitch], planLength: 0, isCultureMode: false,
+  })
+  assert.equal(classicSwitched.kind, 'switch')
+  assert.deepEqual(classicSwitched.actions, [directSwitch])
+  assert.equal(classicSwitched.queueOnlyAction, null)
+
+  const fullQueueSwitched = resolveQuickBuildPlan({
+    cityId: '37', city: {build: 'Wache', queue: ['A', 'B', 'C', 'D']}, item: 'Bote',
+    options: [directSwitch], planLength: 0, isCultureMode: true,
+  })
+  assert.equal(fullQueueSwitched.kind, 'switch')
+  assert.deepEqual(fullQueueSwitched.actions, [directSwitch])
+
+  // canManageOwnCity ignores turn_owner/active and checks only ownership, live frame, mode, and winner
+  assert.deepEqual(
+    canManageOwnCity({mode: 'human', winner: null, n: 4, head: 4, player: 'A', city: {c: 'A'}}),
+    {allowed: true, reason: null}
+  )
+  assert.equal(
+    canManageOwnCity({mode: 'human', winner: null, n: 2, head: 4, player: 'A', city: {c: 'A'}}).reason,
+    'Verlauf (auf Live wechseln)'
+  )
+  assert.equal(
+    canManageOwnCity({mode: 'arena', winner: null, n: 4, head: 4, player: 'A', city: {c: 'A'}}).reason,
+    'KI-Arena (Beobachtung)'
+  )
+  assert.equal(
+    canManageOwnCity({mode: 'human', winner: 'A', n: 4, head: 4, player: 'A', city: {c: 'A'}}).reason,
+    'Partie beendet'
+  )
+  assert.equal(
+    canManageOwnCity({mode: 'human', winner: null, n: 4, head: 4, player: 'A', city: {c: 'B'}}).reason,
+    'Fremde Stadt'
+  )
+})
+
+test('computeScrollOverflowState tracks top/bottom overflow cues accurately', () => {
+  // No overflow -> both cues hidden.
+  assert.deepEqual(
+    computeScrollOverflowState({scrollTop: 0, clientHeight: 240, scrollHeight: 240}),
+    {hasOverflow: false, canScrollUp: false, canScrollDown: false, upLabel: '↑ Nach oben', downLabel: 'Weitere Aufträge ↓'}
+  )
+  // At top with overflow below.
+  assert.deepEqual(
+    computeScrollOverflowState({scrollTop: 0, clientHeight: 200, scrollHeight: 420, hiddenBelowCount: 6}),
+    {hasOverflow: true, canScrollUp: false, canScrollDown: true, upLabel: '↑ Nach oben', downLabel: '+6 weitere ↓'}
+  )
+  // Mid-scroll -> both cues visible.
+  assert.deepEqual(
+    computeScrollOverflowState({scrollTop: 90, clientHeight: 200, scrollHeight: 420, hiddenAboveCount: 3, hiddenBelowCount: 4}),
+    {hasOverflow: true, canScrollUp: true, canScrollDown: true, upLabel: '↑ +3 oben', downLabel: '+4 weitere ↓'}
+  )
+  // At bottom -> only up cue visible.
+  assert.deepEqual(
+    computeScrollOverflowState({scrollTop: 220, clientHeight: 200, scrollHeight: 420, hiddenAboveCount: 5}),
+    {hasOverflow: true, canScrollUp: true, canScrollDown: false, upLabel: '↑ +5 oben', downLabel: 'Weitere Aufträge ↓'}
+  )
 })

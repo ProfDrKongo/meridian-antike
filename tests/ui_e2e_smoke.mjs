@@ -302,6 +302,21 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     });
     const visibleWithoutScroll = visibleButtons.length;
     const scrollTopBefore = shell?.scrollTop || 0;
+    // Regression check: global #msg 409 unit-queue error must never leak into #city-menu while switching filter tabs.
+    const msgEl = document.getElementById('msg');
+    const savedMsgText = msgEl?.textContent || '';
+    const savedMsgErr = Boolean(msgEl?.classList.contains('is-error'));
+    if (msgEl) { msgEl.textContent = 'HTTP 409: MOVE unit A1 to 17 (ROUND_CYCLE)'; msgEl.classList.add('is-error'); }
+    let leaked409 = false;
+    for (const label of ['Einheiten', 'Gebäude', 'Verfügbar']) {
+      const fBtn = [...document.querySelectorAll('#catalog-filter button')].find(b => b.textContent.trim() === label);
+      if (fBtn) {
+        fBtn.click();
+        await wait(60);
+        if (/409|ROUND_CYCLE/.test(document.getElementById('city-pages')?.textContent || '')) leaked409 = true;
+      }
+    }
+    if (msgEl) { msgEl.textContent = savedMsgText; msgEl.classList.toggle('is-error', savedMsgErr); }
     let switchedLive = false;
     let switchInfo = null;
     if (visibleButtons.length > 0) {
@@ -311,8 +326,10 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
         const name = (b.querySelector('.city-chip-name')?.textContent || '').replace(/^[^A-Za-zÄÖÜäöüß]+/, '').trim();
         return name && !beforeText.includes(name);
       }) || visibleButtons[0];
-      const clickedName = (targetBtn.querySelector('.city-chip-name')?.textContent || '').replace(/^[^A-Za-zÄÖÜäöüß]+/, '').trim();
-      targetBtn.click();
+      const clickedName = (targetBtn.querySelector('.city-chip-name')?.textContent || '').replace(/^[^A-Za-zÄÖÜäöüß]+/, '').replace(/★/g, '').trim();
+      // Click inner child element (meta text) to prove full-surface card button delegation.
+      const childTarget = targetBtn.querySelector('.city-chip-meta') || targetBtn;
+      childTarget.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
       let afterText = beforeText;
       for (let i = 0; i < 20; i += 1) {
         await wait(120);
@@ -324,6 +341,28 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
       switchedLive = Boolean(clickedName && afterText.includes(clickedName) && hasTurns);
       switchInfo = {clickedName, beforeText, afterText, turnsText, hasTurns, scrollTopBefore};
     }
+    // Verify locked build cards are strictly disabled with aria-disabled="true"
+    const lockedCards = [...document.querySelectorAll('#city-menu-options button.city-quick-chip.is-locked')];
+    const lockedAllDisabled = lockedCards.every(b => b.disabled && b.getAttribute('aria-disabled') === 'true');
+    // Verify scroll overflow cues when "Alle" tab has overflow
+    const allTab = [...document.querySelectorAll('#catalog-filter button')].find(b => b.textContent.trim() === 'Alle');
+    if (allTab) { allTab.click(); await wait(120); }
+    const optList = document.getElementById('city-menu-options');
+    const cueDown = document.getElementById('city-options-scroll-down');
+    const cueUp = document.getElementById('city-options-scroll-up');
+    const hasListOverflow = Boolean(optList && optList.scrollHeight > optList.clientHeight + 2);
+    let cueCheck = {hasListOverflow, downVisible: Boolean(cueDown && !cueDown.hidden), scrolledDown: true, upVisibleAfterScroll: true};
+    if (hasListOverflow && cueDown && !cueDown.hidden) {
+      cueDown.click();
+      for (let i = 0; i < 15; i += 1) {
+        await wait(80);
+        if (optList.scrollTop > 2 && cueUp && !cueUp.hidden) break;
+      }
+      cueCheck.scrolledDown = optList.scrollTop > 0;
+      cueCheck.upVisibleAfterScroll = Boolean(cueUp && !cueUp.hidden);
+    }
+    const availTab = [...document.querySelectorAll('#catalog-filter button')].find(b => b.textContent.trim() === 'Verfügbar');
+    if (availTab) { availTab.click(); await wait(80); }
     const visited = [];
     const readTitle = () => document.getElementById('city-menu-title')?.textContent?.trim() || '';
     visited.push(readTitle());
@@ -336,13 +375,13 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
       if (prevBtn && !prevBtn.disabled) { prevBtn.click(); await wait(300); }
       const backTitle = readTitle();
       if (backTitle !== visited[1]) {
-        return {found: true, overflowX, buildButtons, visibleWithoutScroll, switchedLive, switchInfo, visited, prevMismatch: [backTitle, visited[1]], closedCleanly: false};
+        return {found: true, overflowX, buildButtons, visibleWithoutScroll, leaked409, lockedAllDisabled, cueCheck, switchedLive, switchInfo, visited, prevMismatch: [backTitle, visited[1]], closedCleanly: false};
       }
     }
     const closeBtn = document.getElementById('city-menu-close');
     if (closeBtn && !closeBtn.disabled) closeBtn.click();
     await wait(250);
-    return {found: true, overflowX, buildButtons, visibleWithoutScroll, switchedLive, switchInfo, visited, closedCleanly: !dlg?.open};
+    return {found: true, overflowX, buildButtons, visibleWithoutScroll, leaked409, lockedAllDisabled, cueCheck, switchedLive, switchInfo, visited, closedCleanly: !dlg?.open};
   })()`)
 
   // Keyboard navigation check for F1-F7, ArrowRight/Left, Home/End, i-detail focus return, and Escape
@@ -461,8 +500,11 @@ function collectFailures(report) {
     if (!vp.cityMenu.found || vp.cityMenu.overflowX || vp.cityMenu.buildButtons < 1 || !vp.cityMenu.closedCleanly) {
       failures.push(`${tag}: #city-menu Check fehlgeschlagen ${JSON.stringify(vp.cityMenu)}`)
     }
-    if (vp.cityMenu.visibleWithoutScroll < 1 || !vp.cityMenu.switchedLive) {
-      failures.push(`${tag}: #city-menu scrollfreie Bauauswahl/Ein-Klick-Wechsel fehlgeschlagen ${JSON.stringify({visibleWithoutScroll: vp.cityMenu.visibleWithoutScroll, switchedLive: vp.cityMenu.switchedLive, switchInfo: vp.cityMenu.switchInfo})}`)
+    if (vp.cityMenu.visibleWithoutScroll < 1 || !vp.cityMenu.switchedLive || vp.cityMenu.leaked409 ||
+        !vp.cityMenu.lockedAllDisabled ||
+        (vp.cityMenu.cueCheck?.hasListOverflow &&
+          (!vp.cityMenu.cueCheck.downVisible || !vp.cityMenu.cueCheck.scrolledDown || !vp.cityMenu.cueCheck.upVisibleAfterScroll))) {
+      failures.push(`${tag}: #city-menu Bauauswahl/Klickfläche/Scroll-Indikator fehlgeschlagen ${JSON.stringify({visibleWithoutScroll: vp.cityMenu.visibleWithoutScroll, leaked409: vp.cityMenu.leaked409, lockedAllDisabled: vp.cityMenu.lockedAllDisabled, cueCheck: vp.cityMenu.cueCheck, switchedLive: vp.cityMenu.switchedLive, switchInfo: vp.cityMenu.switchInfo})}`)
     }
     if (vp.expectMultiCity && new Set(vp.cityMenu.visited).size < 3) {
       failures.push(`${tag}: #city-next wechselte nicht durch 3 verschiedene Städte ${JSON.stringify(vp.cityMenu.visited)}`)
@@ -483,7 +525,7 @@ function collectFailures(report) {
     }
     const c = vp.council
     if (c.expandedOpen !== 'true' || c.expandedClosed !== 'false' || c.focusedAfterClose !== 'council-button') {
-      failures.push(`${tag}: Beraterrat Toggle/Fokus fehlerhaft ${JSON.stringify({open: c.expandedOpen, closed: c.expandedClosed, focus: c.focusedAfterClose})}`)
+      failures.push(`${tag}: Berater Toggle/Fokus fehlerhaft ${JSON.stringify({open: c.expandedOpen, closed: c.expandedClosed, focus: c.focusedAfterClose})}`)
     }
     if (c.tabCount !== EXPECTED_TABS.length || c.gridCols !== EXPECTED_TABS.length) {
       failures.push(`${tag}: erwartet ${EXPECTED_TABS.length} Tabs/Spalten, erhalten ${c.tabCount}/${c.gridCols}`)

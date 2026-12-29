@@ -104,27 +104,37 @@ function queueView(ctx, pipeline) {
   add(pipeline,'small','Schätzung bei aktueller Arbeit pro Runde. Abbrechen verwirft den Baufortschritt.','muted')
 }
 
-function catalog(dialog, add) {
+function catalog(dialog, add, onTabChange = null) {
   const host=byId('catalog-filter')
   host.replaceChildren()
   const filter=group=>{
     dialog.dataset.group=group
-    for(const row of byId('city-menu-options').children){
-      if(group==='Alle') row.hidden=false
-      else if(group==='Verfügbar') row.hidden=row.dataset.available!=='1'
-      else row.hidden=row.dataset.group!==group
+    const optList=byId('city-menu-options')
+    if(optList){
+      for(const row of optList.children){
+        if(group==='Alle') row.hidden=false
+        else if(group==='Verfügbar') row.hidden=row.dataset.available!=='1'
+        else row.hidden=row.dataset.group!==group
+      }
+      optList.scrollTop=0
     }
     for(const btn of host.children) btn.setAttribute('aria-pressed',String(btn.textContent===group))
   }
-  for(const group of ['Verfügbar','Einheiten','Gebäude','Weltwunder','Alle'])
-    add(host,'button',group).onclick=()=>filter(group)
+  for(const group of ['Verfügbar','Einheiten','Gebäude','Weltwunder','Alle']){
+    const btn=add(host,'button',group)
+    btn.type='button'
+    btn.onclick=()=>{
+      filter(group)
+      onTabChange?.()
+    }
+  }
   filter(dialog.dataset.group || 'Verfügbar')
 }
 
 export function showHighCity(ctx) {
   const {state,city,cityId,town,add,addBar,actionButton,options,planLength,undo,maxHp,
          portrait,color,resourceName,productionText,growthTurns,income,yields,foodReport,
-         isForeignTurn=false}=ctx
+         isForeignTurn=false,cityNotice='',onTabChange=null}=ctx
   const dialog=byId('city-menu'), shell=dialog.querySelector('.city-menu-shell')
   const data=state.v.culture, nav=byId('districts'), body=byId('city-pages')
   const legacy=dialog.querySelector('.city-menu-columns'), stats=byId('city-menu-yields')
@@ -142,6 +152,7 @@ export function showHighCity(ctx) {
   byId('city-menu-meta').prepend(town.stage+' · ')
   nav.replaceChildren()
   body.replaceChildren()
+  let activeNotice=String(cityNotice || '').trim()
   const switchPage=(page,scroll=true)=>{
     const resolvedPage=pages.includes(page)?page:'Übersicht'
     dialog.dataset.page=resolvedPage
@@ -149,24 +160,34 @@ export function showHighCity(ctx) {
     legacy.hidden=!isDash
     if(cockpit) cockpit.hidden=!isDash
     stats.hidden=false
-    body.hidden=isDash && !(planLength>0 || isForeignTurn || byId('msg').textContent)
+    body.hidden=isDash && !(planLength>0 || isForeignTurn || Boolean(activeNotice))
     for(const btn of nav.children) btn.setAttribute('aria-pressed',String(btn.dataset.page===resolvedPage))
     for(const section of body.querySelectorAll('[data-page]')) section.hidden=isDash || section.dataset.page!==resolvedPage
     if(scroll) shell.scrollTop=0
   }
+  const clearTransientNotice=()=>{
+    activeNotice=''
+    plan.querySelector('.high-alert')?.remove()
+    if(dialog.dataset.page==='Übersicht' && !(planLength>0 || isForeignTurn)) body.hidden=true
+    onTabChange?.()
+  }
   for(const page of pages){
     const tab=add(nav,'button',page)
+    tab.type='button'
     tab.dataset.page=page
-    tab.onclick=()=>switchPage(page)
+    tab.onclick=()=>{
+      clearTransientNotice()
+      switchPage(page)
+    }
   }
   const plan=add(body,'div',undefined,'high-plan')
   if(isForeignTurn){
     add(plan,'small','Fremder Zug läuft · Verwaltungsänderungen wirken sofort')
-    if(byId('msg').textContent) add(plan,'small',byId('msg').textContent,'high-alert')
+    if(activeNotice) add(plan,'small',activeNotice,'high-alert')
   } else if(state.mode==='human' && !state.winner && state.active===state.player){
     add(plan,'small','Zugplan '+planLength+'/8 · Ausführung am Zugende')
     if(planLength) add(plan,'button','Letzten Befehl zurücknehmen').onclick=undo
-    if(byId('msg').textContent) add(plan,'small',byId('msg').textContent,'high-alert')
+    if(activeNotice) add(plan,'small',activeNotice,'high-alert')
   }
   const sections=pages.map(name=>{
     const section=add(body,'section',undefined,'high-page')
@@ -225,7 +246,7 @@ export function showHighCity(ctx) {
   }
   add(morale,'p',town.happiness<0 ? 'Versorgung, öffentliche Bauten oder ein Fest helfen gegen Unruhen.' : 'Halte die Versorgung und den Schutz der Bevölkerung aufrecht.')
   queueView(ctx,pipeline)
-  catalog(dialog,add)
+  catalog(dialog,add,clearTransientNotice)
   const citizens=block(population,'Spezialisten',true)
   signal(citizens,'Bevölkerung / Versorgungskapazität',city.pop+' / '+town.capacity)
   const roles=city.specialists||[]

@@ -1082,6 +1082,37 @@ export function buildProductionProgressGrid(work, cost, maxCells = 16) {
   return {filled: Math.max(0, filled), total, pct}
 }
 
+export function computeScrollOverflowState({
+  scrollTop = 0,
+  clientHeight = 0,
+  scrollHeight = 0,
+  hiddenBelowCount = 0,
+  hiddenAboveCount = 0,
+  threshold = 2,
+} = {}) {
+  const hasOverflow = scrollHeight > clientHeight + threshold
+  const canScrollUp = Boolean(hasOverflow && scrollTop > threshold)
+  const canScrollDown = Boolean(hasOverflow && (scrollTop + clientHeight) < (scrollHeight - threshold))
+  const upLabel = hiddenAboveCount > 0 ? '↑ +' + hiddenAboveCount + ' oben' : '↑ Nach oben'
+  const downLabel = hiddenBelowCount > 0 ? '+' + hiddenBelowCount + ' weitere ↓' : 'Weitere Aufträge ↓'
+  return {hasOverflow, canScrollUp, canScrollDown, upLabel, downLabel}
+}
+
+export function canManageOwnCity({
+  mode = 'human',
+  winner = null,
+  n = 0,
+  head = null,
+  player = null,
+  city = null,
+} = {}) {
+  if (winner) return {allowed: false, reason: 'Partie beendet'}
+  if (mode !== 'human') return {allowed: false, reason: 'KI-Arena (Beobachtung)'}
+  if (head != null && n !== head) return {allowed: false, reason: 'Verlauf (auf Live wechseln)'}
+  if (!city || city.c !== player) return {allowed: false, reason: 'Fremde Stadt'}
+  return {allowed: true, reason: null}
+}
+
 export function resolveQuickBuildPlan({
   cityId,
   city,
@@ -1110,18 +1141,23 @@ export function resolveQuickBuildPlan({
 
   if (isCultureMode) {
     const queueAction = options.find(a => a.type === 'QUEUE' && a.city === cityId && a.item === item)
-    if (!queueAction) return {kind: 'blocked', actions: [], queueOnlyAction: null}
-    if (planLength <= 6) {
-      const newIndex = 1 + (city.queue?.length || 0)
-      return {
-        kind: 'switch',
-        actions: [queueAction, {type: 'PRIORITY', city: cityId, index: newIndex}],
-        queueOnlyAction: queueAction,
+    if (queueAction) {
+      if (planLength <= 6) {
+        const newIndex = 1 + (city.queue?.length || 0)
+        return {
+          kind: 'switch',
+          actions: [queueAction, {type: 'PRIORITY', city: cityId, index: newIndex}],
+          queueOnlyAction: queueAction,
+        }
+      }
+      if (planLength <= 7) {
+        return {kind: 'queue', actions: [queueAction], queueOnlyAction: queueAction}
       }
     }
-    if (planLength <= 7) {
-      return {kind: 'queue', actions: [queueAction], queueOnlyAction: queueAction}
-    }
+  }
+  const directSwitch = options.find(a => a.type === 'PRODUCE' && a.city === cityId && a.item === item)
+  if (directSwitch) {
+    return {kind: 'switch', actions: [directSwitch], queueOnlyAction: null}
   }
   return {kind: 'blocked', actions: [], queueOnlyAction: null}
 }

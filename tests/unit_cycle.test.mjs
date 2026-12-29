@@ -5,6 +5,8 @@ import {
   advanceTurnUnitCycle,
   createUnitCycleState,
   describeUnitVisualState,
+  endTurnButtonState,
+  isUnitOpenForManualControl,
   openManualUnits,
   nextOpenUnit,
   unitTabDirection,
@@ -350,4 +352,79 @@ test('modal dialogs keep native Tab navigation in both directions', () => {
     assert.equal(unitTabDirection(event, true), 0)
     assert.equal(unitTabDirection({...event, ctrlKey: true}, false), 0)
   }
+})
+
+test('stuck worker without actionable orders never shows Am Zug and auto-advances past it', () => {
+  const cycle = createUnitCycleState()
+  const units = {
+    A1: {c: 'A', p: 36, k: 'Bauarbeiter', hp: 6, maxHp: 6, used: false, fortified: false, workshop: 'BUILD'},
+    A2: {c: 'A', p: 42, k: 'Wache', hp: 8, maxHp: 8, used: false, fortified: false},
+    A3: {c: 'A', p: 45, k: 'Bauarbeiter', hp: 6, maxHp: 6, used: false, fortified: false, work_turns: 2},
+  }
+  // A1 only has passive FORTIFY/DISBAND orders (no MOVE/BUILD/ATTACK/FOUND_CITY).
+  const options = [
+    {type: 'FORTIFY', unit: 'A1'},
+    {type: 'DISBAND', unit: 'A1'},
+    {type: 'MOVE', unit: 'A2', to: 43},
+    {type: 'MOVE', unit: 'A3', to: 46},
+  ]
+
+  assert.equal(isUnitOpenForManualControl({unitId: 'A1', unit: units.A1, player: 'A', options}), false)
+  assert.equal(isUnitOpenForManualControl({unitId: 'A3', unit: units.A3, player: 'A', options}), false)
+  assert.equal(isUnitOpenForManualControl({unitId: 'A2', unit: units.A2, player: 'A', options, planFull: true}), false)
+
+  // Turn start skips A1 and A3 and activates A2 directly.
+  const start = advanceTurnUnitCycle(cycle, {
+    game: 'g1', round: 1, active: 'A', player: 'A', atLiveTurn: true,
+    units, options, unitRoutes: {}, selected: null,
+  })
+  assert.equal(cycle.selectedUnitId, 'A2')
+  assert.equal(start.selected, 42)
+
+  // Even when manually selected, A1 shows Wartet (never Am Zug), and A3 shows In Arbeit.
+  const workerVis = describeUnitVisualState({
+    unitId: 'A1', piece: units.A1, viewer: 'A', activeUnitId: 'A1',
+    isOpenManual: false, options,
+  })
+  assert.equal(workerVis.isActivePulse, false)
+  assert.equal(workerVis.isWaiting, true)
+  assert.ok(workerVis.badges.some(b => b.kind === 'waiting' && b.text.includes('Wartet')))
+  assert.ok(!workerVis.badges.some(b => b.kind === 'active'))
+
+  const workingVis = describeUnitVisualState({
+    unitId: 'A3', piece: units.A3, viewer: 'A', activeUnitId: 'A3',
+    isOpenManual: false, options,
+  })
+  assert.equal(workingVis.isActivePulse, false)
+  assert.equal(workingVis.isWorking, true)
+  assert.ok(workingVis.badges.some(b => b.kind === 'working' && b.text.includes('In Arbeit')))
+
+  // Workshop retention must NOT lock onto A1 when it lacks actionable orders.
+  cycle.pendingAutoAdvanceFrom = 'A1'
+  const adv = advanceTurnUnitCycle(cycle, {
+    game: 'g1', round: 1, active: 'A', player: 'A', atLiveTurn: true,
+    units, options, unitRoutes: {}, selected: 36,
+  })
+  assert.equal(cycle.selectedUnitId, 'A2')
+  assert.equal(adv.selected, 42)
+})
+
+test('endTurnButtonState stays clickable despite open units during live human turn', () => {
+  const open = endTurnButtonState({mode: 'human', atLiveTurn: true, busy: false, auto: false, winner: null, openCount: 3})
+  assert.equal(open.hidden, false)
+  assert.equal(open.disabled, false)
+  assert.equal(open.label, 'Runde beenden')
+  assert.equal(open.hasOpenUnits, true)
+  assert.match(open.title, /3 offene Einheiten/)
+
+  const foreign = endTurnButtonState({mode: 'human', atLiveTurn: false, busy: false, auto: false, winner: null, openCount: 0})
+  assert.equal(foreign.hidden, false)
+  assert.equal(foreign.disabled, true)
+
+  const arena = endTurnButtonState({mode: 'arena', atLiveTurn: false, busy: false, auto: false, winner: null, openCount: 0})
+  assert.equal(arena.hidden, true)
+  assert.equal(arena.disabled, true)
+
+  const won = endTurnButtonState({mode: 'human', atLiveTurn: true, busy: false, auto: false, winner: 'A', openCount: 0})
+  assert.equal(won.disabled, true)
 })

@@ -88,3 +88,30 @@ export function formatSaveLoadError(error) {
     message: `Gespeicherter Spielstand konnte nicht geladen werden (${detail}). Bitte eine neue Partie starten.`,
   }
 }
+
+const UNIT_QUEUE_ACTION_TYPES = new Set([
+  'MOVE', 'MOVE_STACK', 'ATTACK', 'BUILD', 'FOUND_CITY', 'FORTIFY', 'UNFORTIFY', 'DISBAND',
+])
+
+export function isUnitQueueAction(action) {
+  return Boolean(action && UNIT_QUEUE_ACTION_TYPES.has(action.type))
+}
+
+export function reconcileDraftPlan(plan = [], {
+  prevTurnKey = null,
+  nextTurnKey = null,
+  isOwnLiveTurn = true,
+  conflictStatus = 0,
+} = {}) {
+  const list = Array.isArray(plan) ? plan : []
+  if (conflictStatus === 409) {
+    return {plan: [], dropped: list.length > 0, reason: 'conflict_409'}
+  }
+  if (!isOwnLiveTurn) {
+    return {plan: [], dropped: list.length > 0, reason: 'foreign_turn'}
+  }
+  if (prevTurnKey && nextTurnKey && prevTurnKey !== nextTurnKey) {
+    return {plan: [], dropped: list.length > 0, reason: 'round_cycle'}
+  }
+  return {plan: list, dropped: false, reason: null}
+}

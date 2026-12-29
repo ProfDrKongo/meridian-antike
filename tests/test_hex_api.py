@@ -236,6 +236,91 @@ class HexAPI(unittest.TestCase):
                 # Deterministic replay audit must verify every frame including admin_actions.
                 self.assertEqual(verify("manage_foreign"), f_after_b["n"])
 
+    def test_own_turn_preview_after_manage_avoids_409(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                w = new_hex(19)
+                w["player"] = "A"
+                city_id, city = next((k, v) for k, v in w["cities"].items() if v["c"] == "A")
+                city["build"] = "Wache"
+                city["work"] = 2
+                app.save("manage_preview", 0, "human", w, {})
+                initial = client.get("/frame?game=manage_preview").json()
+                move = next(a for a in initial["v"]["options"] if a["type"] == "MOVE")
+                prod = next(
+                    a for a in initial["v"]["adminOptions"]
+                    if a["type"] == "PRODUCE" and a["city"] == city_id and a["item"] == "Bote"
+                )
+                managed = client.post("/api/manage", json={"game": "manage_preview", "actions": [prod]})
+                self.assertEqual(managed.status_code, 200)
+                preview_resp = client.post("/step?game=manage_preview&n=0&preview=true", json=[move])
+                self.assertEqual(preview_resp.status_code, 200)
+                preview_data = preview_resp.json()
+                self.assertEqual(preview_data["v"]["cities"][city_id]["build"], "Bote")
+                self.assertEqual(verify("manage_preview"), 1)
+
+    def test_set_production_during_foreign_turn_culture_and_classic(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                for label, culture_flag in (("classic", False), ("culture", True)):
+                    with self.subTest(mode=label):
+                        w = new_hex(19, culture=culture_flag)
+                        w["player"] = "A"
+                        city_id, city = next((k, v) for k, v in w["cities"].items() if v["c"] == "A")
+                        city["build"] = "Wache"
+                        city["work"] = 2
+                        game_id = f"foreign_prod_{label}"
+                        app.save(game_id, 0, "human", w, {})
+                        f_b = client.post(f"/step?game={game_id}&n=0", json=[]).json()
+                        self.assertEqual(f_b["active"], "B")
+                        admin_opts = f_b["v"]["adminOptions"]
+                        unit_opt = next(
+                            a for a in admin_opts
+                            if a["type"] == "PRODUCE" and a["city"] == city_id and a["item"] == "Bote"
+                        )
+                        # Locked-tech unit must still be rejected with 422.
+                        locked = client.post(
+                            "/api/manage",
+                            json={"game": game_id, "actions": [{"type": "PRODUCE", "city": city_id, "item": "Katapult"}]},
+                        )
+                        self.assertEqual(locked.status_code, 422)
+                        # Legal unit switch during B's turn succeeds and survives B's step.
+                        managed = client.post(
+                            "/api/manage",
+                            json={"game": game_id, "actions": [unit_opt]},
+                        )
+                        self.assertEqual(managed.status_code, 200)
+                        self.assertEqual(managed.json()["v"]["cities"][city_id]["build"], "Bote")
+                        self.assertEqual(managed.json()["v"]["cities"][city_id]["work"], 0)
+                        after_b = client.post(f"/step?game={game_id}&n={f_b['n']}", json=[])
+                        self.assertEqual(after_b.status_code, 200)
+                        self.assertEqual(after_b.json()["v"]["cities"][city_id]["build"], "Bote")
+                        self.assertEqual(verify(game_id), after_b.json()["n"])
+
+    def test_manual_end_turn_succeeds_with_open_units(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                w = new_hex(19)
+                w["player"] = "A"
+                app.save("manual_end_open", 0, "human", w, {})
+                initial = client.get("/frame?game=manual_end_open").json()
+                open_units = [u for u in initial["v"]["units"].values() if u["c"] == "A" and not u["used"]]
+                self.assertGreaterEqual(len(open_units), 2)
+                # Manual END_TURN with empty action list must succeed even with unused units.
+                ended = client.post("/step?game=manual_end_open&n=0", json=[])
+                self.assertEqual(ended.status_code, 200)
+                data = ended.json()
+                self.assertEqual(data["active"], "B")
+                self.assertEqual(verify("manual_end_open"), data["n"])
+
+    def test_start_menu_defaults_and_music_controls(self):
+        with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+            html = client.get("/").text
+        self.assertRegex(html, r'<input[^>]*id="culture-victory"[^>]*checked')
+        self.assertRegex(html, r'<input[^>]*id="disease-mode"[^>]*checked')
+        self.assertRegex(html, r'<input[^>]*id="music-enabled"[^>]*checked')
+        self.assertIn('id="music-toggle"', html)
+
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark
         for c, unit_round, signal_round in (("A",10,34), ("B",10,40), ("C",11,33)):

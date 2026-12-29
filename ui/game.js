@@ -1,5 +1,11 @@
 import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council7'
-import {formatNetworkError, formatSaveLoadError, parseApiErrorResponse} from './api-errors.mjs?v=err1'
+import {
+  formatNetworkError,
+  formatSaveLoadError,
+  isUnitQueueAction,
+  parseApiErrorResponse,
+  reconcileDraftPlan,
+} from './api-errors.mjs?v=err2'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -17,13 +23,14 @@ import {
   advanceTurnUnitCycle,
   createUnitCycleState,
   describeUnitVisualState,
+  endTurnButtonState,
   isUnitOpenForManualControl,
   nextOpenUnit,
   unitTabDirection,
   openManualUnits,
   primaryTurnButtonState,
   skipSelectedUnit,
-} from './unit-cycle.mjs?v=tab1'
+} from './unit-cycle.mjs?v=tab2'
 import {
   createRound1Gate,
   markRound1MenuOpened,
@@ -34,6 +41,8 @@ import {
   adjacentCityId,
   buildCityViewModel,
   buildProductionProgressGrid,
+  canManageOwnCity,
+  computeScrollOverflowState,
   describeDeficitStatus,
   explainCityFoodAndGrowth,
   formatCityHeaderData,
@@ -44,7 +53,7 @@ import {
   renderCityDioramaSvg,
   requiresFirstCityProduction,
   resolveQuickBuildPlan,
-} from './city-view.mjs?v=civ3'
+} from './city-view.mjs?v=civ5'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -116,9 +125,10 @@ const improvements = {
 }
 const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
 let planStartUnits = {}
-let state, head = 0, plan = [], busy = false, manageBusy = false, auto = false, autoBlocked = false, selected = null
+let state, head = 0, plan = [], planTurnKey = null, lastObservedTurnKey = null
+let busy = false, manageBusy = false, resyncBusy = false, auto = false, autoBlocked = false, selected = null
 let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
-let cityMenuTrackingGame = null, openProduction = []
+let cityMenuTrackingGame = null, openProduction = [], cityMenuNotice = ''
 let pendingCityMenus = [], cityMenuScheduled = false, cityMenuId = null
 let cityMenuWasQueued = false, cityMenuClosingId = null
 let diplomacyTrackingGame = null, seenDiplomacyEvents = new Set()
@@ -153,7 +163,20 @@ const atLiveTurn = () => human() && head === state.n && !state.winner
 const options = () => atLiveTurn() ? state.v.options || [] : []
 const adminOptions = () => {
   if (!canManageOwnRealm()) return []
-  return atLiveTurn() ? options() : (Array.isArray(state.v.adminOptions) ? state.v.adminOptions : [])
+  const serverAdmin = Array.isArray(state.v.adminOptions) ? state.v.adminOptions : []
+  if (!atLiveTurn()) return serverAdmin
+  const base = options()
+  if (!serverAdmin.length) return base
+  const seen = new Set(base.map(a => JSON.stringify(a)))
+  const merged = [...base]
+  for (const a of serverAdmin) {
+    const key = JSON.stringify(a)
+    if (!seen.has(key)) {
+      seen.add(key)
+      merged.push(a)
+    }
+  }
+  return merged
 }
 const leaderNamesFallback = {A: 'Echnaton', B: 'Xerxes', C: 'Sunzi', D: 'Salomon'}
 const profileName = realm => realm === 'X' ? 'Barbaren' : state.profiles[realm]?.name || realm
@@ -183,6 +206,7 @@ function isFreeManualUnit(unitId, unit = state?.v?.units?.[unitId]) {
     skippedUnits: unitCycle.skippedUnits,
     actedUnits: unitCycle.actedUnits,
     unitRoutes,
+    planFull: plan.length >= 8,
   })
 }
 
@@ -195,6 +219,7 @@ function freeManualUnits() {
     skippedUnits: unitCycle.skippedUnits,
     actedUnits: unitCycle.actedUnits,
     unitRoutes,
+    planFull: plan.length >= 8,
   })
 }
 
@@ -235,6 +260,22 @@ function handlePrimaryTurnAction() {
   step()
 }
 
+function handleEndTurnNow() {
+  if (!state || busy || auto || !atLiveTurn()) return
+  const cityReq = firstCityProductionRequired()
+  if (cityReq.required) {
+    openCityMenu(cityReq.cityId, true)
+    write('msg', cityReq.reason)
+    window.sfx?.play('deny')
+    return
+  }
+  const openCount = freeManualUnits().length
+  if (openCount > 0) {
+    write('msg', openCount + (openCount === 1 ? ' offene Einheit' : ' offene Einheiten') + ' übersprungen – Runde wird beendet …')
+  }
+  step({manualEndTurn: true})
+}
+
 function skipUnit(unitId) {
   if (!unitId || !state?.v?.units?.[unitId]) return
   unitCycle.skippedUnits.add(unitId)
@@ -254,6 +295,7 @@ function skipSelectedUnitBySpace() {
     options: options(),
     unitRoutes,
     selected,
+    planFull: plan.length >= 8,
   })
   if (!outcome) return false
   skipUnit(outcome.skipped)
@@ -369,7 +411,7 @@ function renderRound1Hint() {
     button.onclick = () => openCityMenu(status.cityId, true)
   }
   if (status.missing.includes('tech')) {
-    const button = add(row, 'button', 'Forschung im Beraterrat öffnen (F6)')
+    const button = add(row, 'button', 'Forschung unter Berater öffnen (F6)')
     button.type = 'button'
     button.onclick = openScienceMenu
   }
@@ -389,6 +431,7 @@ function syncAutoUnitSelection() {
     options: options(),
     unitRoutes,
     selected,
+    planFull: plan.length >= 8,
   })
   selected = outcome.selected
   if (outcome.focus) pendingSoftFocus = true
@@ -588,8 +631,53 @@ function routeHasEnemyContact(unitId) {
   )
 }
 
+const currentTurnKey = (s = state) => s ? [s.game, s.round, s.active].join(':') : null
+
+function syncDraftPlanWithState(conflictStatus = 0) {
+  const nextKey = currentTurnKey()
+  const res = reconcileDraftPlan(plan, {
+    prevTurnKey: planTurnKey,
+    nextTurnKey: nextKey,
+    isOwnLiveTurn: atLiveTurn(),
+    conflictStatus,
+  })
+  if (res.dropped) {
+    plan = []
+    planTurnKey = null
+    planStartUnits = {}
+  }
+  if (nextKey !== lastObservedTurnKey) {
+    lastObservedTurnKey = nextKey
+    routeBatchBlocked = false
+  }
+  return res
+}
+
+async function resyncLatestFrame(notice = '') {
+  if (!state?.game || resyncBusy) return
+  resyncBusy = true
+  try {
+    const fresh = await api('frame?game=' + state.game)
+    state = fresh
+    head = fresh.n
+    plan = []
+    planTurnKey = null
+    planStartUnits = {}
+    routeBatchBlocked = true
+    if (notice) {
+      $('msg')?.classList.remove('is-error')
+      write('msg', notice)
+    }
+    render()
+  } catch {
+    // Keep existing UI state if resync itself cannot reach the server.
+  } finally {
+    resyncBusy = false
+  }
+}
+
 function scheduleUnitRoutes() {
-  if (routeDispatchQueued || routeBatchBlocked || busy || !human() || !atLiveTurn() || plan.length >= 8) return
+  if (routeDispatchQueued || routeBatchBlocked || busy || hasOpenModal() || !human() || !atLiveTurn() || plan.length >= 8) return
   routeDispatchQueued = true
   queueMicrotask(() => {
     routeDispatchQueued = false
@@ -598,7 +686,7 @@ function scheduleUnitRoutes() {
 }
 
 function dispatchUnitRoutes() {
-  if (firstResearchRequired()) return
+  if (firstResearchRequired() || hasOpenModal()) return
   if (routeBatchBlocked || busy || !human() || !atLiveTurn() || plan.length >= 8) return
   const actions = []
   const reservedTargets = new Set(plan.filter(action => action.type === 'MOVE').map(action => action.to))
@@ -680,29 +768,89 @@ function addBar(parent, value, max, kind = '') {
   return bar
 }
 
+let musicEnabled = localStorage.getItem('antike.music.enabled') !== '0'
+let musicPendingGesture = false
+let musicProgrammatic = false
+
+function syncMusicControls() {
+  const box = $('music-enabled')
+  if (box) box.checked = musicEnabled
+  const toggle = $('music-toggle')
+  if (toggle) {
+    toggle.setAttribute('aria-pressed', musicEnabled ? 'true' : 'false')
+    toggle.textContent = musicEnabled ? 'Musik: An' : 'Musik: Aus'
+    toggle.classList.toggle('is-muted', !musicEnabled)
+  }
+}
+
+function attemptMusicPlay(player) {
+  if (!player || !musicEnabled) return
+  let playPromise
+  try {
+    playPromise = player.play()
+  } catch {
+    playPromise = null
+  }
+  if (playPromise && typeof playPromise.then === 'function') {
+    playPromise.then(() => {
+      musicPendingGesture = false
+      write('music-status', 'Musik läuft.')
+    }).catch(() => {
+      if (!musicEnabled) return
+      musicPendingGesture = true
+      write('music-status', 'Musik startet automatisch beim ersten Klick (abschaltbar).')
+    })
+  }
+}
+
+function setMusicEnabled(enabled) {
+  const player = $('music')
+  musicEnabled = Boolean(enabled)
+  localStorage.setItem('antike.music.enabled', musicEnabled ? '1' : '0')
+  syncMusicControls()
+  if (!player) return
+  if (musicEnabled) {
+    if (!player.src) {
+      chooseMusic($('music-track')?.value || 'echoes', true)
+    } else {
+      attemptMusicPlay(player)
+    }
+  } else {
+    musicPendingGesture = false
+    musicProgrammatic = true
+    player.pause()
+    queueMicrotask(() => { musicProgrammatic = false })
+    write('music-status', 'Musik ausgeschaltet.')
+  }
+}
+
 function chooseMusic(trackId, resume = false) {
   const filename = musicTracks[trackId]
   if (!filename) return
   const player = $('music')
+  musicProgrammatic = true
   player.src = '/music/' + encodeURIComponent(filename)
   player.load()
+  queueMicrotask(() => { musicProgrammatic = false })
   $('music-track').value = trackId
   localStorage.setItem('antike.music.track', trackId)
-  if (resume) {
-    player.play().catch(() => write('music-status', 'Wiedergabe nicht möglich. Bitte erneut Play drücken.'))
+  if (resume && musicEnabled) {
+    attemptMusicPlay(player)
+  } else if (!musicEnabled) {
+    write('music-status', 'Musik ausgeschaltet.')
   } else {
-    write('music-status', 'Ausgewählt. Wiedergabe startet erst nach Klick auf Play.')
+    write('music-status', 'Ausgewählt.')
   }
 }
 
 function syncMoodMusic() {
   const player = $('music')
-  if (!player || player.paused || !$('music-auto')?.checked || !state) return
+  if (!player || !musicEnabled || (player.paused && !musicPendingGesture) || !$('music-auto')?.checked || !state) return
   const me = viewer()
   const atWar = (state.v.wars || []).some(pair => pair.includes(me))
   const hasOffer = (state.v.offers || []).some(([from, to]) => from === me || to === me)
   const desired = atWar ? 'war' : hasOffer ? 'diplomacy' : (me === 'C' ? 'china' : 'peace')
-  if ($('music-track').value !== desired) chooseMusic(desired, true)
+  if ($('music-track').value !== desired) chooseMusic(desired, !player.paused)
 }
 
 function setupMusic() {
@@ -715,12 +863,23 @@ function setupMusic() {
     const volume = Number(savedVolume)
     if (Number.isFinite(volume) && volume >= 0 && volume <= 1) player.volume = volume
   }
+  syncMusicControls()
+  if ($('music-enabled')) {
+    $('music-enabled').addEventListener('change', () => {
+      setMusicEnabled($('music-enabled').checked)
+    })
+  }
+  if ($('music-toggle')) {
+    $('music-toggle').addEventListener('click', () => {
+      setMusicEnabled(!musicEnabled)
+    })
+  }
   selector.addEventListener('change', () => {
     if ($('music-auto')) {
       $('music-auto').checked = false
       localStorage.setItem('antike.music.auto', '0')
     }
-    chooseMusic(selector.value, !player.paused)
+    chooseMusic(selector.value, musicEnabled && (!player.paused || musicPendingGesture))
   })
   if ($('music-auto')) {
     const savedAuto = localStorage.getItem('antike.music.auto')
@@ -733,10 +892,34 @@ function setupMusic() {
   player.addEventListener('volumechange', () => {
     localStorage.setItem('antike.music.volume', String(player.volume))
   })
-  player.addEventListener('play', () => write('music-status', 'Musik läuft.'))
-  player.addEventListener('pause', () => write('music-status', 'Musik pausiert.'))
+  player.addEventListener('play', () => {
+    if (!musicEnabled) {
+      musicEnabled = true
+      localStorage.setItem('antike.music.enabled', '1')
+      syncMusicControls()
+    }
+    musicPendingGesture = false
+    write('music-status', 'Musik läuft.')
+  })
+  player.addEventListener('pause', () => {
+    if (!musicProgrammatic && !player.ended && player.readyState >= 2) {
+      musicEnabled = false
+      musicPendingGesture = false
+      localStorage.setItem('antike.music.enabled', '0')
+      syncMusicControls()
+      write('music-status', 'Musik pausiert.')
+    }
+  })
   player.addEventListener('error', () => write('music-status', 'Die ausgewählte Audiodatei konnte nicht geladen werden.'))
-  chooseMusic(trackId)
+  const resumeOnGesture = event => {
+    if (!musicEnabled || !musicPendingGesture || !player.paused) return
+    if (event.target?.closest?.('#music-toggle, #music-enabled, .music-enabled-toggle')) return
+    attemptMusicPlay(player)
+  }
+  document.addEventListener('pointerdown', resumeOnGesture, {capture: true})
+  document.addEventListener('keydown', resumeOnGesture, {capture: true})
+  document.addEventListener('click', resumeOnGesture, {capture: true})
+  chooseMusic(trackId, musicEnabled)
 }
 
 async function api(url, body) {
@@ -780,6 +963,11 @@ async function run(fn, routeBatch = false) {
     auto = false
     autoBlocked = true
     if (routeBatch) routeBatchBlocked = true
+    if (error?.status === 409) {
+      syncDraftPlanWithState(409)
+      routeBatchBlocked = true
+      queueMicrotask(() => resyncLatestFrame('Zugstand war veraltet (HTTP 409) und wurde automatisch synchronisiert.'))
+    }
     window.sfx?.play('deny')
     $('msg')?.classList.add('is-error')
     write('msg', error.message)
@@ -805,7 +993,7 @@ function controls() {
   if ($('difficulty')) $('difficulty').disabled = busy || auto
   for (const button of document.querySelectorAll('button[data-action]')) {
     const isAdminBtn = button.dataset.admin === '1'
-    if (isAdminBtn && allowManage && isForeignTurn()) {
+    if (isAdminBtn && allowManage) {
       button.disabled = manageBusy || button.dataset.conflict === 'true'
     } else {
       button.disabled = busy || plan.length >= 8 || button.dataset.conflict === 'true'
@@ -844,6 +1032,21 @@ function controls() {
         : goState.isTurnReady
           ? 'Alle Einheiten abgehandelt – Zug beenden (Enter)'
           : ''
+  if ($('end-turn')) {
+    const endBtn = endTurnButtonState({
+      mode: state.mode,
+      atLiveTurn: atLiveTurn(),
+      busy,
+      auto,
+      winner: state.winner,
+      openCount,
+    })
+    $('end-turn').hidden = endBtn.hidden
+    $('end-turn').disabled = endBtn.disabled
+    $('end-turn').textContent = endBtn.label
+    $('end-turn').title = endBtn.title
+    $('end-turn').classList.toggle('is-turn-ready', !endBtn.disabled && openCount === 0)
+  }
 }
 
 async function newGame(mode, mapSize = state?.map_size || 'medium') {
@@ -864,6 +1067,8 @@ async function newGame(mode, mapSize = state?.map_size || 'medium') {
   loadUnitRoutes(state.game, true)
   head = 0
   plan = []
+  planTurnKey = null
+  cityMenuNotice = ''
   selected = null
   window.sfx?.notifyTransition(prev, state)
 }
@@ -882,14 +1087,16 @@ function seek(n) {
   run(async () => {
     state = await api('frame?game=' + state.game + '&n=' + target)
     plan = []
+    planTurnKey = null
+    cityMenuNotice = ''
     selected = null
   })
 }
 
-function step() {
+function step({manualEndTurn = false} = {}) {
   // Runde 1 erfordert die erste Forschung und einen Besuch im Baumenü.
   if (round1GateBlocksTurnEnd()) return
-  if (atLiveTurn() && openProduction.length) {
+  if (!manualEndTurn && atLiveTurn() && openProduction.length) {
     if (plan.length < 8) {
       openCityMenu(openProduction[0], true)
       return
@@ -908,6 +1115,8 @@ function step() {
     state = next
     head = state.n
     plan = []
+    planTurnKey = null
+    cityMenuNotice = ''
     selected = null
     if (state.winner) auto = false
     const feedback = extractMapFeedback(prev, state, committedPlan)
@@ -937,6 +1146,7 @@ function preview(actions, routeBatch = false) {
     state = await api('step?game=' + state.game + '&n=' + head + '&preview=true', actions)
     if (!plan.length) planStartUnits = preView.units
     plan = actions
+    planTurnKey = actions.length ? currentTurnKey() : null
     if (added) {
       const feedback = extractMapFeedback(prev, state, [added])
       if (feedback.length) {
@@ -948,22 +1158,64 @@ function preview(actions, routeBatch = false) {
   }, routeBatch)
 }
 
-async function dispatchAdminActions(actions) {
+async function dispatchAdminActions(actions, {fromCityMenu = false} = {}) {
   if (!state || !actions?.length || manageBusy || !canManageOwnRealm()) return
   manageBusy = true
+  if (fromCityMenu) cityMenuNotice = ''
   controls()
-  $('msg')?.classList.remove('is-error')
+  if (!fromCityMenu) $('msg')?.classList.remove('is-error')
+  const hadDraft = [...plan]
+  const msgHadError = Boolean($('msg')?.classList.contains('is-error'))
+  // When decoupling during own live turn with an uncommitted PRODUCE in draft plan,
+  // convert [QUEUE, PRIORITY] into direct PRODUCE so /api/manage never sees a stale QUEUE.
+  const payloadActions = (
+    actions.length === 2 &&
+    actions[0]?.type === 'QUEUE' &&
+    actions[1]?.type === 'PRIORITY' &&
+    actions[0].city === actions[1].city &&
+    hadDraft.some(a => a.type === 'PRODUCE' && a.city === actions[0].city)
+  ) ? [{type: 'PRODUCE', city: actions[0].city, item: actions[0].item}] : actions
+  const managedCities = new Set(
+    payloadActions
+      .filter(a => a.city && ['PRODUCE', 'QUEUE', 'PRIORITY', 'CANCEL'].includes(a.type))
+      .map(a => a.city)
+  )
+  const managedResearch = payloadActions.some(a => a.type === 'RESEARCH' || a.type === 'RESEARCH_TARGET')
+  const remainingDraft = hadDraft.filter(a => {
+    if (a.city && managedCities.has(a.city) && ['PRODUCE', 'QUEUE', 'PRIORITY', 'CANCEL'].includes(a.type)) return false
+    if (managedResearch && (a.type === 'RESEARCH' || a.type === 'RESEARCH_TARGET')) return false
+    return true
+  })
   try {
-    const next = await api('api/manage', {game: state.game, actions})
+    const next = await api('api/manage', {game: state.game, actions: payloadActions})
     if (next.n >= head) {
       state = next
       head = state.n
     }
-    write('msg', '')
+    if (hadDraft.length) {
+      plan = []
+      planTurnKey = null
+      planStartUnits = {}
+    }
+    if (fromCityMenu) {
+      cityMenuNotice = ''
+    } else {
+      $('msg')?.classList.remove('is-error')
+      write('msg', '')
+    }
+    if (remainingDraft.length && atLiveTurn() && !msgHadError && !busy) {
+      queueMicrotask(() => {
+        if (atLiveTurn() && !busy && !plan.length) preview(remainingDraft)
+      })
+    }
   } catch (error) {
     window.sfx?.play('deny')
-    $('msg')?.classList.add('is-error')
-    write('msg', error.message)
+    if (fromCityMenu) {
+      cityMenuNotice = error.message
+    } else {
+      $('msg')?.classList.add('is-error')
+      write('msg', error.message)
+    }
   } finally {
     manageBusy = false
     if (state) render()
@@ -971,12 +1223,35 @@ async function dispatchAdminActions(actions) {
   }
 }
 
-function executeCivicActions(actions) {
+function executeCivicActions(actions, {fromCityMenu = false} = {}) {
   if (!actions?.length) return
+  if (isForeignTurn() || busy) {
+    dispatchAdminActions(actions, {fromCityMenu})
+    return
+  }
   if (atLiveTurn()) {
+    const isQueuePromotePair = (
+      actions.length === 2 &&
+      actions[0]?.type === 'QUEUE' &&
+      actions[1]?.type === 'PRIORITY' &&
+      actions[0].city === actions[1].city
+    )
+    const liveKeys = new Set(options().map(a => JSON.stringify(a)))
+    const missingFromTurnOptions = isQueuePromotePair
+      ? !liveKeys.has(JSON.stringify(actions[0]))
+      : actions.some(a => !liveKeys.has(JSON.stringify(a)))
+    const decouple = fromCityMenu && (
+      missingFromTurnOptions ||
+      plan.some(isUnitQueueAction) ||
+      plan.length + actions.length > 8 ||
+      Boolean($('msg')?.classList.contains('is-error'))
+    )
+    if (decouple) {
+      dispatchAdminActions(actions, {fromCityMenu: true})
+      return
+    }
+    if (fromCityMenu) cityMenuNotice = ''
     preview([...plan, ...actions])
-  } else if (isForeignTurn()) {
-    dispatchAdminActions(actions)
   }
 }
 
@@ -1231,6 +1506,67 @@ function selectCityInMenu(id) {
   if (cityMenuWasQueued) focusBuildPicker()
 }
 
+function updateBuildOptionsScrollCues() {
+  const viewport = $('city-options-viewport')
+  const list = $('city-menu-options')
+  const upBtn = $('city-options-scroll-up')
+  const downBtn = $('city-options-scroll-down')
+  if (!viewport || !list || !upBtn || !downBtn) return
+  let hiddenBelowCount = 0
+  let hiddenAboveCount = 0
+  if (list.clientHeight > 0) {
+    const listRect = list.getBoundingClientRect()
+    for (const chip of list.querySelectorAll('.city-quick-chip')) {
+      if (chip.hidden) continue
+      const r = chip.getBoundingClientRect()
+      if (r.height === 0 && r.width === 0) continue
+      if (r.bottom > listRect.bottom + 2) hiddenBelowCount += 1
+      else if (r.top < listRect.top - 2) hiddenAboveCount += 1
+    }
+  }
+  const ov = computeScrollOverflowState({
+    scrollTop: list.scrollTop,
+    clientHeight: list.clientHeight,
+    scrollHeight: list.scrollHeight,
+    hiddenBelowCount,
+    hiddenAboveCount,
+  })
+  upBtn.hidden = !ov.canScrollUp
+  upBtn.textContent = ov.upLabel
+  downBtn.hidden = !ov.canScrollDown
+  downBtn.textContent = ov.downLabel
+  viewport.classList.toggle('has-overflow-top', ov.canScrollUp)
+  viewport.classList.toggle('has-overflow-bottom', ov.canScrollDown)
+}
+
+function scrollBuildOptionsBy(direction) {
+  const list = $('city-menu-options')
+  if (!list) return
+  const stepPx = Math.max(96, Math.round(list.clientHeight * 0.72)) * (direction < 0 ? -1 : 1)
+  const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  if (typeof list.scrollBy === 'function') {
+    list.scrollBy({top: stepPx, behavior: reduced ? 'auto' : 'smooth'})
+  } else {
+    list.scrollTop += stepPx
+  }
+  updateBuildOptionsScrollCues()
+  setTimeout(updateBuildOptionsScrollCues, reduced ? 20 : 220)
+}
+
+if ($('city-menu-options')) {
+  $('city-menu-options').addEventListener('scroll', updateBuildOptionsScrollCues, {passive: true})
+  $('city-menu-options').addEventListener('scrollend', updateBuildOptionsScrollCues, {passive: true})
+}
+if ($('city-options-scroll-up')) {
+  $('city-options-scroll-up').addEventListener('click', () => scrollBuildOptionsBy(-1))
+}
+if ($('city-options-scroll-down')) {
+  $('city-options-scroll-down').addEventListener('click', () => scrollBuildOptionsBy(1))
+}
+window.addEventListener('resize', () => {
+  if ($('city-menu')?.open) updateBuildOptionsScrollCues()
+}, {passive: true})
+
 function focusBuildPicker() {
   $('city-menu-options').querySelector('button.city-chip-btn:not(:disabled)')?.focus()
 }
@@ -1288,8 +1624,17 @@ function renderCityProductionOptions(cityId, city) {
   ]
 
   const allOpts = adminOptions()
-  const allowManage = canManageOwnRealm()
-  const effectivePlanLen = isForeignTurn() ? 0 : plan.length
+  const manageGate = canManageOwnCity({
+    mode: state.mode,
+    winner: state.winner,
+    n: state.n,
+    head,
+    player: state.player,
+    city,
+  })
+  const allowManage = manageGate.allowed
+  const foreignTurn = isForeignTurn()
+  const effectivePlanLen = foreignTurn ? 0 : plan.length
   for (const [groupTitle, entries] of groups) {
     if (!entries.length) continue
     const groupHeading = add(list, 'h4', groupTitle, 'city-menu-group-title')
@@ -1303,7 +1648,7 @@ function renderCityProductionOptions(cityId, city) {
         ' (+' + workPerTurn + ' Arbeit/Runde)'
       const forecast = state.v.projectForecast?.[cityId]?.[entry.item]
       const forecastText = forecast?.some(Boolean)
-        ? ' · Ertrag: ' + forecast.map((value, i) => value ? (value > 0 ? '+' : '') + value + ' ' + ['N', 'A', 'G', 'W'][i] : '').filter(Boolean).join(' ')
+        ? ' · ' + forecast.map((value, i) => value ? (value > 0 ? '+' : '') + value + ['N', 'A', 'G', 'W'][i] : '').filter(Boolean).join(' ')
         : ''
       const reasons = []
       if ((entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude') && city.buildings?.includes(entry.item)) {
@@ -1315,33 +1660,43 @@ function renderCityProductionOptions(cityId, city) {
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
-      if (!allowManage) reasons.push('Nicht verfügbar')
-      if (effectivePlanLen >= 8) reasons.push('Zugplan voll')
+      if (!allowManage && manageGate.reason) {
+        reasons.push(manageGate.reason)
+      }
 
-      const resolved = resolveQuickBuildPlan({
+      let resolved = resolveQuickBuildPlan({
         cityId, city, item: entry.item, options: allOpts,
         planLength: effectivePlanLen, isCultureMode,
       })
-      if (resolved.kind === 'active') reasons.push('Aktiv')
-      else if (resolved.kind === 'blocked' && !reasons.length) {
-        if (city.build && !isCultureMode) reasons.push('Aktiv: ' + city.build)
-        else reasons.push('Derzeit nicht verfügbar')
+      // Fallback: never falsely block an unlocked own-city item just because adminOptions
+      // was omitted from a snapshot; /api/manage validates authoritatively on the server.
+      if (allowManage && resolved.kind === 'blocked' && !reasons.length) {
+        resolved = {
+          kind: city.build ? 'switch' : 'produce',
+          actions: [{type: 'PRODUCE', city: cityId, item: entry.item}],
+          queueOnlyAction: null,
+        }
       }
+      if (resolved.kind === 'active') reasons.push('Aktiv')
 
       const isAvailable = resolved.actions.length > 0 || resolved.kind === 'active'
       if (isAvailable) groupHasAvailable = true
+      const isClickable = resolved.actions.length > 0
+      const specialBadge = (entry.kind === 'Sondereinheit' || entry.kind === 'Sondergebäude') ? ' ★' : ''
 
-      const row = add(list, 'article', undefined,
-        'city-menu-build city-quick-chip' +
+      const card = add(list, 'button', undefined,
+        'city-menu-build city-quick-chip city-chip-btn' +
           (resolved.kind === 'active' ? ' is-active' : '') +
           (!isAvailable ? ' is-locked' : '')
       )
-      row.dataset.group = groupTitle
-      row.dataset.available = isAvailable ? '1' : '0'
-      row.title = [
+      card.type = 'button'
+      card.dataset.group = groupTitle
+      card.dataset.available = isAvailable ? '1' : '0'
+      card.title = [
         entry.item + ' (' + entry.kind + ') · ' + costText + ' · kein Gold beim Bau',
         entry.effect,
-        forecastText ? forecastText.slice(3) : '',
+        forecastText ? 'Ertrag: ' + forecastText.slice(3) : '',
+        reasons.length ? 'Status: ' + reasons.join(' · ') : '',
         workBreakdownTitle(factors),
       ].filter(Boolean).join('\n')
 
@@ -1349,11 +1704,11 @@ function renderCityProductionOptions(cityId, city) {
         ? (window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c))
         : null
       if (thumbSrc) {
-        const thumb = add(row, 'img', undefined, 'city-build-thumb')
+        const thumb = add(card, 'img', undefined, 'city-build-thumb')
         thumb.src = thumbSrc
         thumb.alt = ''
-        thumb.width = 28
-        thumb.height = 28
+        thumb.width = 34
+        thumb.height = 34
         thumb.loading = 'lazy'
         thumb.decoding = 'async'
         const fallback = window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.fallback
@@ -1363,60 +1718,66 @@ function renderCityProductionOptions(cityId, city) {
             else thumb.onerror = null
           }
         }
+      } else {
+        const emblem = add(card, 'span', entry.icon, 'city-build-emblem')
+        emblem.setAttribute('aria-hidden', 'true')
       }
 
       const executeChoice = (mode = 'primary') => {
-        const foreign = isForeignTurn()
-        if ((foreign ? manageBusy : busy) || !canManageOwnRealm()) {
-          write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
+        if (manageBusy || !allowManage) {
+          cityMenuNotice = manageGate.reason || 'Bauauftrag ist momentan nicht verfügbar.'
           renderCityMenu(cityId)
           return
         }
-        const liveResolved = resolveQuickBuildPlan({
+        const foreignNow = isForeignTurn()
+        let liveResolved = resolveQuickBuildPlan({
           cityId, city, item: entry.item, options: adminOptions(),
-          planLength: foreign ? 0 : plan.length, isCultureMode,
+          planLength: foreignNow ? 0 : plan.length, isCultureMode,
         })
+        if (liveResolved.kind === 'blocked' && !reasons.length) {
+          liveResolved = {
+            kind: city.build ? 'switch' : 'produce',
+            actions: [{type: 'PRODUCE', city: cityId, item: entry.item}],
+            queueOnlyAction: null,
+          }
+        }
         const nextActions = mode === 'queue' && liveResolved.queueOnlyAction
           ? [liveResolved.queueOnlyAction]
           : liveResolved.actions
         if (!nextActions.length) {
-          write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
+          cityMenuNotice = reasons[0] || 'Der Bauauftrag ist nicht mehr verfügbar.'
           renderCityMenu(cityId)
           return
         }
-        executeCivicActions(nextActions)
+        executeCivicActions(nextActions, {fromCityMenu: true})
       }
 
-      if (resolved.actions.length > 0) {
-        const pick = add(row, 'button', undefined, 'city-chip-btn')
-        pick.type = 'button'
-        pick.dataset.action = ''
-        pick.dataset.admin = '1'
-        pick.setAttribute('aria-label',
+      const body = add(card, 'span', undefined, 'city-chip-body')
+      const top = add(body, 'span', entry.item + specialBadge, 'city-chip-name')
+      top.dataset.kind = entry.kind
+      if (isClickable) {
+        card.dataset.action = ''
+        card.dataset.admin = '1'
+        card.setAttribute('aria-label',
           (resolved.kind === 'switch' ? 'Sofort wechseln zu ' : resolved.kind === 'promote' ? 'Vorziehen: ' : 'Bauen: ') +
           entry.item + ' (' + roundsShort + ', ' + workCost + ' Arbeit)')
-        const top = add(pick, 'span', entry.icon + ' ' + entry.item, 'city-chip-name')
-        top.dataset.kind = entry.kind
-        add(pick, 'span', roundsShort + ' · ' + workCost + 'A' + forecastText, 'city-chip-meta')
-        pick.onclick = () => executeChoice('primary')
-
-        if (resolved.queueOnlyAction && resolved.kind === 'switch') {
-          const qBtn = add(row, 'button', '+', 'city-chip-queue-btn')
-          qBtn.type = 'button'
-          qBtn.dataset.admin = '1'
-          qBtn.title = entry.item + ' hinten in die Warteschlange einreihen'
-          qBtn.setAttribute('aria-label', entry.item + ' einreihen')
-          qBtn.onclick = e => { e.stopPropagation(); executeChoice('queue') }
-        }
+        add(body, 'span', roundsShort + ' · ' + workCost + ' Arbeit' + forecastText, 'city-chip-meta')
+        const badge = add(card, 'span', resolved.kind === 'switch' ? '↻' : '+', 'city-chip-action-badge')
+        badge.setAttribute('aria-hidden', 'true')
+        card.onclick = () => executeChoice('primary')
       } else {
-        const detail = add(row, 'div', undefined, 'city-menu-build-detail')
-        add(detail, 'strong', entry.icon + ' ' + entry.item)
-        add(detail, 'span', (resolved.kind === 'active' ? 'Aktiv · ' : '') +
-          (reasons[0] || roundsShort + ' · ' + workCost + 'A'), 'city-menu-build-status')
+        card.disabled = true
+        card.setAttribute('aria-disabled', 'true')
+        add(body, 'span', roundsShort + ' · ' + workCost + ' Arbeit', 'city-chip-meta')
+        const reasonText = resolved.kind === 'active'
+          ? '✓ Aktiv'
+          : (reasons[0] ? (reasons[0].startsWith('Bereits') || reasons[0].startsWith('Errichtet') ? '✓ ' : '🔒 ') + reasons[0] : 'Gesperrt')
+        add(body, 'span', reasonText, 'city-chip-reason' + (resolved.kind === 'active' ? ' is-active' : ''))
       }
     }
     groupHeading.dataset.available = groupHasAvailable ? '1' : '0'
   }
+  requestAnimationFrame(updateBuildOptionsScrollCues)
 }
 
 function renderCityDiorama(cityId, city, town) {
@@ -1540,7 +1901,7 @@ function renderCityDiorama(cityId, city, town) {
       btn.onclick = () => {
         const foreign = isForeignTurn()
         if ((foreign ? manageBusy : busy) || !canManageOwnRealm() || (!foreign && plan.length >= 8)) return
-        executeCivicActions([clickAction])
+        executeCivicActions([clickAction], {fromCityMenu: true})
       }
     } else {
       const badge = add(citizensBar, 'span', labelText, 'city-citizen-badge is-' + citizen.mood)
@@ -1860,6 +2221,7 @@ function renderCityMenu(cityId) {
   }
   showHighCity({state, cityId, city, town, options: adminOptions(), add, addBar, actionButton,
     planLength: isForeignTurn() ? 0 : plan.length, isForeignTurn: isForeignTurn(),
+    cityNotice: cityMenuNotice, onTabChange: () => { cityMenuNotice = ''; updateBuildOptionsScrollCues() },
     resourceName, yields, productionText, maxHp, income, growthTurns,
     foodReport, portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
   return true
@@ -1875,6 +2237,7 @@ function openCityMenu(cityId, fromQueue = false) {
     pendingCityMenus = pendingCityMenus.filter(id => id !== cityId)
   }
   cityMenuId = cityId
+  cityMenuNotice = ''
   dialog.dataset.page = 'Übersicht'
   dialog.dataset.group = 'Verfügbar'
   dialog.querySelector('.city-menu-shell').scrollTop = 0
@@ -1885,6 +2248,7 @@ function openCityMenu(cityId, fromQueue = false) {
   controls()
   if (!renderCityMenu(cityId)) return false
   dialog.showModal()
+  updateBuildOptionsScrollCues()
   $('city-menu-close').focus()
   if (cityMenuWasQueued) focusBuildPicker()
   const gateStatus = round1GateState()
@@ -2186,6 +2550,8 @@ function showMap(focus = false) {
       skippedUnits: unitCycle.skippedUnits,
       stackIds: unitStack,
       maxStack: MAX_STACK_MOVE,
+      options: validOpts,
+      planFull: plan.length >= 8,
     }) : null
     const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
     const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP'
@@ -3809,6 +4175,7 @@ function renderScienceMenu() {
 
 
 function render(center = false) {
+  syncDraftPlanWithState()
   observeCityProduction()
   loadDiplomacySession(state.game)
   reconcileUnitRoutes()
@@ -3936,6 +4303,7 @@ $('city-menu').addEventListener('close', () => {
     cityMenuId = null
     cityMenuWasQueued = false
   }
+  scheduleUnitRoutes()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   if (firstResearchRequired() && !firstCityProductionRequired().required) openScienceMenu()
@@ -4025,6 +4393,7 @@ $('menu').onclick = () => window.MeridianScreens.showStart({
   canContinue: !!state,
 })
 $('go').onclick = handlePrimaryTurnAction
+if ($('end-turn')) $('end-turn').onclick = handleEndTurnNow
 document.addEventListener('keydown', event => {
   if (event.key !== 'Tab' || !state || $('game-shell').hidden || !atLiveTurn() || busy || auto) return
   const direction = unitTabDirection(event, hasOpenModal())

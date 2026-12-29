@@ -468,9 +468,10 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
             admin_interleaved = (
                 idx > n
                 and mode == "human"
-                and not actions
-                and not preview
-                and c != w.get("player", "A")
+                and (
+                    (not actions and not preview and c != w.get("player", "A"))
+                    or (preview and c == w.get("player", "A"))
+                )
                 and _only_admin_frames_between(game, n, idx)
             )
             if not admin_interleaved:

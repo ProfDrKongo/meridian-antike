@@ -213,6 +213,29 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
   box-shadow: 0 0 0 2px #f7dfa8d9, 0 0 18px #f4c868a6, inset 0 1px 0 #fff8df88;
   animation: go-pulse 1.8s ease-in-out infinite;
 }
+#end-turn.end-turn-btn:not(:disabled) {
+  background: linear-gradient(180deg, #1b3146, #132333);
+  border: 1px solid #d8b56b;
+  color: #efe6d2;
+  font-weight: 700;
+}
+#end-turn.end-turn-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #25415c, #1a2f44);
+  border-color: #f3d792;
+}
+#end-turn.end-turn-btn.is-turn-ready:not(:disabled) {
+  box-shadow: 0 0 0 1px #f3d792aa, 0 0 14px rgba(216, 181, 107, 0.45);
+}
+.unit-status-pill.is-working {
+  background: rgba(56, 74, 34, 0.85);
+  border-color: rgba(164, 204, 114, 0.6);
+  color: #e8f5d0;
+}
+.unit-status-pill.is-waiting {
+  background: rgba(34, 48, 64, 0.88);
+  border-color: rgba(165, 190, 215, 0.45);
+  color: #c7d6e6;
+}
 @keyframes go-pulse {
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.14); }

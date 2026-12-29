@@ -31,6 +31,12 @@ export function createUnitCycleState() {
   }
 }
 
+const ACTIONABLE_UNIT_TYPES = new Set(['MOVE', 'ATTACK', 'BUILD', 'FOUND_CITY'])
+
+export function hasActionableUnitOrder(unitId, options = []) {
+  return options.some(action => action && action.unit === unitId && ACTIONABLE_UNIT_TYPES.has(action.type))
+}
+
 export function isUnitOpenForManualControl({
   unitId,
   unit,
@@ -39,17 +45,20 @@ export function isUnitOpenForManualControl({
   skippedUnits = new Set(),
   actedUnits = new Set(),
   unitRoutes = {},
+  planFull = false,
 }) {
   if (!unit || unit.c !== player) return false
   if (unit.used) return false
   if (unit.fortified === true) return false
+  if (unit.busy === true || Boolean(unit.order) || Number(unit.work_turns) > 0 || unit.moves_left === 0) return false
   if (skippedUnits.has(unitId)) return false
+  if (planFull) return false
   // Anti-loop guard: once acted this turn, skip unless the unit has an active
   // complementary workshop action (e.g. Bauarbeiter / Han-Pionier near own city).
   if (actedUnits.has(unitId) && !unit.workshop) return false
   const route = unitRoutes[unitId]
   if (route && !route.paused) return false
-  return options.some(action => action.unit === unitId && action.type !== 'UNFORTIFY')
+  return hasActionableUnitOrder(unitId, options)
 }
 
 export function openManualUnits(ctx) {
@@ -92,6 +101,7 @@ export function skipSelectedUnit(cycle, {
   options = [],
   unitRoutes = {},
   selected = null,
+  planFull = false,
 } = {}) {
   if (selected === null || selected === undefined) return null
   const open = openManualUnits({
@@ -99,6 +109,7 @@ export function skipSelectedUnit(cycle, {
     skippedUnits: cycle.skippedUnits,
     actedUnits: cycle.actedUnits,
     unitRoutes,
+    planFull,
   })
   const entry = open.find(([id, unit]) => id === cycle.selectedUnitId && unit.p === selected)
     ?? open.find(([, unit]) => unit.p === selected)
@@ -111,6 +122,7 @@ export function skipSelectedUnit(cycle, {
     skippedUnits,
     actedUnits: cycle.actedUnits,
     unitRoutes,
+    planFull,
   })
   const next = nextOpenUnit(remaining, unitId)
   return {
@@ -133,6 +145,7 @@ export function advanceTurnUnitCycle(cycle, {
   options = [],
   unitRoutes = {},
   selected = null,
+  planFull = false,
 }) {
   // Keyed on (game, round, active) — NOT head — so mid-turn diplomacy frames
   // never wipe skippedUnits / actedUnits.
@@ -161,6 +174,7 @@ export function advanceTurnUnitCycle(cycle, {
     skippedUnits: cycle.skippedUnits,
     actedUnits: cycle.actedUnits,
     unitRoutes,
+    planFull,
   })
 
   // Case 1: Turn start or deferred selection after closing a modal.
@@ -183,10 +197,10 @@ export function advanceTurnUnitCycle(cycle, {
     cycle.pendingAutoAdvanceFrom = null
     const finishedUnit = units[finishedId]
     // Keep unit active if it still has a complementary workshop action (e.g. Bauarbeiter).
-    if (finishedUnit && finishedUnit.workshop && !finishedUnit.used &&
+    if (finishedUnit && finishedUnit.workshop && !finishedUnit.used && !planFull &&
         !cycle.skippedUnits.has(finishedId) &&
         !(unitRoutes[finishedId] && !unitRoutes[finishedId].paused) &&
-        options.some(action => action.unit === finishedId && action.type !== 'UNFORTIFY')) {
+        hasActionableUnitOrder(finishedId, options)) {
       cycle.selectedUnitId = finishedId
       return {selected: finishedUnit.p, focus: 'soft', changed: true}
     }
@@ -196,6 +210,7 @@ export function advanceTurnUnitCycle(cycle, {
       skippedUnits: cycle.skippedUnits,
       actedUnits: cycle.actedUnits,
       unitRoutes,
+      planFull,
     })
     const picked = nextOpenUnit(remaining, finishedId)
     if (picked) {
@@ -239,19 +254,37 @@ export function describeUnitVisualState({
   skippedUnits = new Set(),
   stackIds = [],
   maxStack = 5,
+  options = null,
+  planFull = false,
 } = {}) {
   const isOwn = Boolean(piece && piece.c === viewer)
   const isFocused = Boolean(isOwn && unitId && unitId === activeUnitId)
-  const isActivePulse = Boolean(isFocused && isOpenManual)
   const stackIndex = unitId ? stackIds.indexOf(unitId) : -1
   const inStack = stackIndex >= 0
   const isFortified = Boolean(piece?.fortified)
   const isSkipped = Boolean(isOwn && unitId && skippedUnits.has(unitId) && !piece?.used)
   const isExhausted = Boolean(piece?.used)
+  const isWorking = Boolean(isOwn && (piece?.busy === true || Boolean(piece?.order) || Number(piece?.work_turns) > 0))
+  const hasActionable = Array.isArray(options) ? hasActionableUnitOrder(unitId, options) : true
+  const isWaiting = Boolean(
+    isOwn && !isExhausted && !isSkipped && !isFortified && !isWorking &&
+    (!hasActionable || planFull || piece?.moves_left === 0)
+  )
+  const isActivePulse = Boolean(isFocused && isOpenManual && !isWorking && !isWaiting)
 
   const badges = []
   if (isActivePulse) {
     badges.push({kind: 'active', text: '▶ Am Zug', title: 'Aktive Einheit — bereit für Bewegung oder Aktion'})
+  } else if (isWorking) {
+    badges.push({kind: 'working', text: '⚒ In Arbeit', title: 'Einheit führt laufenden Auftrag aus'})
+  } else if (isWaiting) {
+    badges.push({
+      kind: 'waiting',
+      text: '⏳ Wartet',
+      title: planFull
+        ? 'Zugplan voll (8/8 Befehle) — Zug beenden oder Befehl zurücknehmen'
+        : 'Derzeit keine Bewegung oder Bauaktion auf diesem Feld verfügbar',
+    })
   } else if (isFocused && isOwn && !isExhausted && !isSkipped && !isFortified) {
     badges.push({kind: 'focused', text: '◆ Ausgewählt', title: 'Aktuell fokussierte Einheit auf diesem Feld'})
   }
@@ -287,6 +320,8 @@ export function describeUnitVisualState({
     isOwn,
     isFocused,
     isActivePulse,
+    isWorking,
+    isWaiting,
     inStack,
     stackCount: stackIds.length,
     maxStack,
@@ -295,6 +330,30 @@ export function describeUnitVisualState({
     isExhausted,
     isDoneForTurn: isSkipped || isExhausted,
     badges,
+  }
+}
+
+export function endTurnButtonState({
+  mode = 'human',
+  atLiveTurn = false,
+  busy = false,
+  auto = false,
+  winner = null,
+  openCount = 0,
+} = {}) {
+  const hidden = mode !== 'human'
+  const disabled = hidden || !atLiveTurn || busy || auto || Boolean(winner)
+  const title = !atLiveTurn
+    ? 'Nur im eigenen Live-Zug verfügbar'
+    : openCount > 0
+      ? `Runde sofort beenden (${openCount} offene ${openCount === 1 ? 'Einheit wird' : 'Einheiten werden'} übersprungen)`
+      : 'Runde beenden'
+  return {
+    hidden,
+    disabled,
+    label: 'Runde beenden',
+    title,
+    hasOpenUnits: openCount > 0,
   }
 }
 

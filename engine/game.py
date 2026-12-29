@@ -2018,7 +2018,9 @@ def apply(w,c,a):
             if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
                     and not is_city_tile(w, u["p"])
                     and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
-                            for t in owned(w, c, "cities").values())):
+                            for t in owned(w, c, "cities").values())
+                    and _can_build_on_tile(w, c, u["p"], borders(w))
+                    and bool(buildable(w, u["p"]))):
                 u["workshop"] = "BUILD"
                 u["used"] = False
     elif k=="PRODUCE":
@@ -2108,8 +2110,13 @@ def apply(w,c,a):
                     and not is_city_tile(w, u["p"])
                     and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
                             for t in owned(w, c, "cities").values())):
-                u["workshop"] = "BUILD" if k == "MOVE" else "MOVE"
-                u["used"] = False
+                if k == "MOVE":
+                    if _can_build_on_tile(w, c, u["p"], borders(w)) and buildable(w, u["p"]):
+                        u["workshop"] = "BUILD"
+                        u["used"] = False
+                elif _destinations(w, c, u, {other["p"] for other in w["units"].values() if other["c"] != c}):
+                    u["workshop"] = "MOVE"
+                    u["used"] = False
         elif k=="FOUND_CITY":
             pos = u["p"]
             improvements = w.get("improvements")
