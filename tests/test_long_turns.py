@@ -10,6 +10,19 @@ from rules.catalog import END, TECH
 
 
 class LongTurns(unittest.TestCase):
+    def test_mixed_profiles_repeat_and_restore_victory_rules(self):
+        from balance_matrix import simulate
+        from engine import game
+        job = ("small", 19, "BCDA", 1, True, 6)
+        original = game.costs
+        first = simulate(job)
+        self.assertEqual(first, simulate(job))
+        self.assertEqual(first["events"]["END_TURN"], 24)
+        self.assertIs(game.costs, original)
+        self.assertEqual(game.ROUND_LIMIT, 60)
+        self.assertTrue(game._signal_victory({"tech": ["Signal"]}))
+        self.assertNotEqual(first, simulate(("small", 7, *job[2:])))
+
     def test_research_priority_does_not_block_settler_production(self):
         w = new_hex(19)
         plan = dict(mode="EXPAND", target=None, expires_turn=5)

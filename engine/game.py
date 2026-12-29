@@ -1770,6 +1770,13 @@ def _complete_city_project(w, c, city_id, town):
         return True
     return False
 
+ROUND_LIMIT = 60
+
+
+def _signal_victory(faction):
+    return "Signal" in faction["tech"]
+
+
 def finish(w,c):
     _recover_if_solvent(w, c)
     f = w["civs"][c]
@@ -1888,7 +1895,7 @@ def finish(w,c):
         f["goal"] = None
         f["tech"].append(k)
         _advance_research_queue(f, c)
-    if "Signal" in f["tech"] or len(w["civs"])==1:
+    if _signal_victory(f) or len(w["civs"]) == 1:
         w["winner"] = c
         return
     if civic.enabled(w):
@@ -1898,7 +1905,7 @@ def finish(w,c):
     order = sorted(w["civs"])
     w["active"] = order[(order.index(c)+1)%len(order)]
     if w["active"]==order[0]:
-        if w["round"]>=60:
+        if w["round"] >= ROUND_LIMIT:
             w["winner"] = "Remis"
         else:
             barb_rate = _rule_value(w,"barb_rate")

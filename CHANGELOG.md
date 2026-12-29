@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Gemischte Strategien und Langläufe
+
+- Die neue Strategiematrix vergleicht Siedlerkosten bei rotierten Startplätzen und vier Profilen. Separate Belastungsläufe prüfen 240 Runden pro Kartengröße.
+- Speicherstände und Ereignisse mit nicht endlichen Zahlen werden abgewiesen. Ein Regressionstest prüft zwei parallele Ausbrüche, Defiziterholung und Vertragsablauf über vier Ladevorgänge.
+- Die Sprite-Pipeline unterstützt `--dry-run`. Build und Bild-Audit prüfen das Release-Manifest mit einem gemeinsamen Schema.
+
 ## Build und Rundenstabilität
 
 - Der Sprite-Build stellt nach fehlgeschlagenem Audit oder Node-Test die vorherigen Ausgaben und das Manifest wieder her.

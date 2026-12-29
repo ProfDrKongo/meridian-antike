@@ -32,7 +32,7 @@ def trial(args):
                 culture=True, disease=True)
     w = remap_realms_by_start_position(w, order)
     w["active"] = "A"  # Fixed turn order, rotate only the starting locations.
-    stats = {c: dict(first_order=None, first_city=None, deficit=0) for c in w["civs"]}
+    stats: dict[str, dict] = {c: dict(first_order=None, first_city=None, deficit=0) for c in w["civs"]}
     while not w["winner"]:
         c, turn = w["active"], w["round"]
         plan = dict(mode="EXPAND", target=None, expires_turn=turn + 1)
