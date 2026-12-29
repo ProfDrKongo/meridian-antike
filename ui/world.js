@@ -396,7 +396,31 @@ export function createWorld(host, fallback, forceCPU=false) {
         ctx.fillStyle='#95ffaf'
         ctx.fill()
         line('#14222b',1.3)
+      }else if(!city && data.skippedCells?.includes(p.p)){
+        ctx.beginPath()
+        ctx.arc(x-length/2-3,top,3.2,0,Math.PI*2)
+        ctx.fillStyle='#92abc0'
+        ctx.fill()
+        line('#14222b',1.2)
       }
+    }
+    if(data.stackBadge && cells[data.stackBadge.cell]){
+      const sc=cells[data.stackBadge.cell]
+      const [sx,sy]=point(sc.x,sc.z,.34)
+      const label='⊞ '+data.stackBadge.count+'/'+data.stackBadge.max
+      ctx.save()
+      ctx.font='bold 11px system-ui, sans-serif'
+      const bw=ctx.measureText(label).width+12
+      ctx.fillStyle='#0e241df2'
+      ctx.strokeStyle='#7ee8b2'
+      ctx.lineWidth=1.4
+      ctx.fillRect(sx-bw/2,sy-11,bw,18)
+      ctx.strokeRect(sx-bw/2,sy-11,bw,18)
+      ctx.fillStyle='#dfffe9'
+      ctx.textAlign='center'
+      ctx.textBaseline='middle'
+      ctx.fillText(label,sx,sy-2)
+      ctx.restore()
     }
     const hoverTarget = hover >= 0 ? data.targets.find(item => item.cell === hover && item.kind === 'attack' && item.preview) : null
     if (hoverTarget && cells[hover]) {

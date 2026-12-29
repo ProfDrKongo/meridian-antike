@@ -224,6 +224,31 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
 }
 .treasury-button.is-negative > small { color: #ff9e8b }
 .treasury-button.is-negative > strong { color: #ffb18d }
+.treasury-button > .treasury-lock {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #d96b5999;
+  background: #361813;
+  color: #ffc2af;
+  font-size: .72rem;
+  font-weight: 600;
+}
+.stack-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 5px 0 7px;
+  padding: 5px 9px;
+  border: 1px solid #67c995;
+  border-radius: 6px;
+  background: #12251d;
+  color: #d8fae6;
+  font-size: .8rem;
+}
 .stack-checkbox {
   display: inline-flex;
   align-items: center;
@@ -235,6 +260,11 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
   border-radius: 4px;
   background: #171e1f;
   cursor: pointer;
+}
+.stack-checkbox.is-checked {
+  border-color: #72d69f;
+  background: #142c21;
+  color: #d6fbe5;
 }
 .disband-btn {
   border-color: #a94c42;
@@ -661,6 +691,28 @@ dialog::backdrop { background: #090c0ae6 }
 .finance-kpi.is-neutral strong { color: #bfb7a4 }
 .finance-kpi.is-negative { border-color: #a8564a; background: #23140f9c }
 .finance-kpi.is-negative strong { color: #ffb18d }
+.finance-lock-banner {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 11px;
+  padding: 9px 11px;
+  border: 1px solid #c9624f;
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #2d1814, #1e1210);
+  color: #ffd5c7;
+  font-size: .81rem;
+}
+.finance-lock-banner strong { color: #ffe2a8; font-family: var(--serif); font-size: .92rem }
+.finance-lock-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px }
+.finance-lock-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #d47b6999;
+  background: #3d1d17;
+  color: #ffd3c4;
+  font-size: .73rem;
+}
 .finance-notice { min-height: 0; margin: 0; color: var(--muted); font-size: .82rem }
 .finance-notice:empty { display: none }
 .finance-notice.is-warning { margin: 6px 0 11px; padding: 7px 9px; border-left: 2px solid #d4785d; background: #3c211c; color: #ffc0a6 }

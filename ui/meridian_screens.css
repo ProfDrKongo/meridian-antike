@@ -313,12 +313,84 @@
 
 .unit-token.is-selected {
   border-color: #f0ca75;
-  box-shadow: 0 0 0 2px #f0ca7540, 0 3px 10px #080b09c9;
+  box-shadow: 0 0 0 2px #f0ca7547, 0 3px 10px #080b09c9;
+}
+
+.unit-token.is-in-stack {
+  border-color: #7ee2ab;
+  box-shadow: inset 0 0 0 1px #9df5c455, 0 0 10px #4ec48640;
 }
 
 .unit-token.is-fortified {
   border-color: #75b8ce;
   box-shadow: inset 0 0 0 1px #cdeaf366, 0 0 8px #4ca7c56b;
+}
+
+.unit-token.is-skipped {
+  border-color: #7a8894;
+  background: linear-gradient(180deg, #242625, #151716);
+}
+
+.unit-token.is-skipped .unit-sprite {
+  opacity: .78;
+  filter: saturate(.72) brightness(.92);
+}
+
+.unit-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.unit-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid #7c6b4b;
+  background: #1a1914;
+  color: #e9dec4;
+  font-size: .69rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .01em;
+}
+
+.unit-status-pill.is-active {
+  border-color: #f4d072;
+  background: #332810;
+  color: #ffeaab;
+}
+
+.unit-status-pill.is-focused {
+  border-color: #cfa95c;
+  background: #292213;
+  color: #f5dfb0;
+}
+
+.unit-status-pill.is-stack {
+  border-color: #72d69f;
+  background: #132b20;
+  color: #c8f9dc;
+}
+
+.unit-status-pill.is-fortified {
+  border-color: #77bed4;
+  background: #132833;
+  color: #d4f2fb;
+}
+
+.unit-status-pill.is-skipped {
+  border-color: #8ea3b5;
+  background: #1c242b;
+  color: #cfe0ee;
+}
+
+.unit-status-pill.is-done {
+  border-color: #656157;
+  background: #1c1b18;
+  color: #b7b0a0;
 }
 
 .fortified-mark {

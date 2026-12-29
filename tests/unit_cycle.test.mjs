@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   advanceTurnUnitCycle,
   createUnitCycleState,
+  describeUnitVisualState,
   openManualUnits,
   primaryTurnButtonState,
   skipSelectedUnit,
@@ -247,4 +248,68 @@ test('anti-loop guard prevents repeating an acted unit unless workshop action re
   assert.equal(cycle.selectedUnitId, 'A2')
   assert.equal(out.selected, 38)
   assert.equal(cycle.actedUnits.has('A1'), true)
+})
+
+test('describeUnitVisualState and shared-tile cycling distinguish active, stacked, fortified, and skipped units', () => {
+  const cycle = createUnitCycleState()
+  const units = {
+    A1: {c: 'A', p: 37, k: 'Wache', used: true, fortified: false},
+    A2: {c: 'A', p: 37, k: 'Schütze', used: false, fortified: false},
+    A3: {c: 'A', p: 37, k: 'Wache', used: false, fortified: true},
+    A4: {c: 'A', p: 37, k: 'Bote', used: false, fortified: false},
+  }
+  const opts = [
+    {type: 'MOVE', unit: 'A2', to: 38},
+    {type: 'UNFORTIFY', unit: 'A3'},
+    {type: 'MOVE', unit: 'A4', to: 38},
+  ]
+
+  // Turn start skips used A1 and fortified A3, activating A2 on shared tile 37
+  advanceTurnUnitCycle(cycle, {
+    game: 'g2', round: 2, active: 'A', player: 'A', atLiveTurn: true,
+    units, options: opts, unitRoutes: {}, selected: null,
+  })
+  assert.equal(cycle.selectedUnitId, 'A2')
+
+  // Subsequent re-render on shared tile 37 preserves A2 instead of snapping back to A1
+  advanceTurnUnitCycle(cycle, {
+    game: 'g2', round: 2, active: 'A', player: 'A', atLiveTurn: true,
+    units, options: opts, unitRoutes: {}, selected: 37,
+  })
+  assert.equal(cycle.selectedUnitId, 'A2')
+
+  cycle.skippedUnits.add('A4')
+  const stackIds = ['A2', 'A4']
+
+  const activeVis = describeUnitVisualState({
+    unitId: 'A2', piece: units.A2, viewer: 'A', activeUnitId: 'A2',
+    isOpenManual: true, skippedUnits: cycle.skippedUnits, stackIds, maxStack: 5,
+  })
+  assert.equal(activeVis.isActivePulse, true)
+  assert.equal(activeVis.inStack, true)
+  assert.ok(activeVis.badges.some(b => b.kind === 'active'))
+  assert.ok(activeVis.badges.some(b => b.kind === 'stack' && b.text.includes('2/5')))
+
+  const fortVis = describeUnitVisualState({
+    unitId: 'A3', piece: units.A3, viewer: 'A', activeUnitId: 'A2',
+    isOpenManual: false, skippedUnits: cycle.skippedUnits, stackIds, maxStack: 5,
+  })
+  assert.equal(fortVis.isFortified, true)
+  assert.equal(fortVis.isActivePulse, false)
+  assert.ok(fortVis.badges.some(b => b.kind === 'fortified'))
+
+  const skipVis = describeUnitVisualState({
+    unitId: 'A4', piece: units.A4, viewer: 'A', activeUnitId: 'A2',
+    isOpenManual: false, skippedUnits: cycle.skippedUnits, stackIds, maxStack: 5,
+  })
+  assert.equal(skipVis.isSkipped, true)
+  assert.equal(skipVis.isDoneForTurn, true)
+  assert.ok(skipVis.badges.some(b => b.kind === 'skipped'))
+
+  const doneVis = describeUnitVisualState({
+    unitId: 'A1', piece: units.A1, viewer: 'A', activeUnitId: 'A2',
+    isOpenManual: false, skippedUnits: cycle.skippedUnits, stackIds: [], maxStack: 5,
+  })
+  assert.equal(doneVis.isExhausted, true)
+  assert.ok(doneVis.badges.some(b => b.kind === 'done'))
 })

@@ -4,12 +4,13 @@ import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mj
 import {
   advanceTurnUnitCycle,
   createUnitCycleState,
+  describeUnitVisualState,
   isUnitOpenForManualControl,
   nextOpenUnit,
   openManualUnits,
   primaryTurnButtonState,
   skipSelectedUnit,
-} from './unit-cycle.mjs?v=cycle2'
+} from './unit-cycle.mjs?v=polish1'
 import {
   createRound1Gate,
   markRound1MenuOpened,
@@ -19,12 +20,15 @@ import {
 import {
   adjacentCityId,
   buildCityViewModel,
+  describeDeficitStatus,
+  explainCityFoodAndGrowth,
   formatSectorTooltip,
   formatYieldSymbols,
+  layoutCitySceneOverlays,
   ownCityIds,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
-} from './city-view.mjs?v=cityscene2'
+} from './city-view.mjs?v=polish1'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -39,9 +43,9 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=cityscene1'
+import {createWorld} from './world.js?v=polish1'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
-import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen2'
+import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
@@ -784,7 +788,13 @@ function controls() {
   write('go', goState.label)
   if ($('science-button')) $('science-button').hidden = state.mode !== 'human'
   const gate = round1GateState()
-  $('go').title = gate.blocked ? gate.message : ''
+  $('go').title = gate.blocked
+    ? gate.message
+    : goState.isUnitsPending
+      ? 'Springt zur nächsten offenen Einheit (' + openCount + ' offen · Enter)'
+      : goState.isTurnReady
+        ? 'Alle Einheiten abgehandelt – Zug beenden (Enter)'
+        : ''
 }
 
 async function newGame(mode) {
@@ -1321,52 +1331,47 @@ function renderCityDiorama(cityId, city, town) {
     const stage = add(visual, 'div', undefined, 'city-scene-stage')
     stage.append(sceneCanvas)
     const overlay = add(stage, 'div', undefined, 'city-scene-overlay')
+    const workProgress = city.build
+      ? (city.work || 0) + ' / ' + productionRequirement(city) + ' Arbeit'
+      : ''
+    const placed = layoutCitySceneOverlays({
+      buildingProjections: snap.buildingProjections || [],
+      ringProjections: snap.ringProjections || [],
+      ringTiles: model.ringTiles,
+      cityName: model.name,
+      pop: model.pop,
+      buildingEffects: state.buildingEffects || {},
+      wonderEffects: state.wonderEffects || {},
+      workProgress,
+      width: 960,
+      height: 340,
+    })
 
-    // Architectural & active construction callouts anchored directly on the 3D structures
-    const usedSpots = []
-    for (const b of snap.buildingProjections || []) {
-      if (!b.inView) continue
-      let u = Math.max(8, Math.min(92, b.u))
-      let v = Math.max(12, Math.min(86, b.v))
-      // Gentle nudge if two building pins share nearly the exact screen spot
-      for (const prev of usedSpots) {
-        if (Math.hypot(u - prev.u, v - prev.v) < 7) {
-          v = Math.min(88, v + 7.5)
-        }
-      }
-      usedSpots.push({u, v})
-      const pin = add(overlay, 'span',
-        (b.underConstruction ? '🏗 ' : b.icon + ' ') + b.name + (b.underConstruction ? ' · im Bau' : ''),
-        'city-scene-pin' +
-          (b.underConstruction ? ' is-construction' : '') +
-          (b.isWonder ? ' is-wonder' : '') +
-          (b.isCore ? ' is-core' : '')
-      )
-      pin.style.left = u.toFixed(1) + '%'
-      pin.style.top = v.toFixed(1) + '%'
-      pin.title = b.name + (b.underConstruction ? ' (aktive Baustelle)' : b.isCore ? ' · Bevölkerung ' + model.pop : ' (errichtetes Bauwerk)')
-    }
-
-    // Symbolic yield & terraforming medallions anchored over the 6 surrounding countryside sectors
-    const projByCell = new Map((snap.ringProjections || []).map(p => [p.cell, p]))
-    for (const tile of model.ringTiles.slice(1)) {
-      const proj = projByCell.get(tile.cell)
-      if (!proj) continue
-      const yieldGroups = formatYieldSymbols(tile.yields)
-      const tfIcons = tile.terraforms.map(tf => tf.icon).join('')
-      if (!yieldGroups.length && !tfIcons) continue
-      const pill = add(overlay, 'div', undefined,
-        'city-scene-sector' + (tile.terraforms.some(tf => tf.underConstruction) ? ' is-construction' : ''))
-      pill.style.left = Math.max(7, Math.min(93, proj.u)).toFixed(1) + '%'
-      pill.style.top = Math.max(14, Math.min(89, proj.v)).toFixed(1) + '%'
-      const tip = formatSectorTooltip(tile)
-      pill.title = tip
-      pill.setAttribute('aria-label', tip)
-      if (tfIcons) {
-        add(pill, 'span', tfIcons, 'city-sector-tf')
-      }
-      for (const g of yieldGroups) {
-        add(pill, 'span', g.pips, 'city-sector-yield')
+    for (const item of placed) {
+      if (item.kind === 'building') {
+        const pin = add(overlay, 'span', item.text,
+          'city-scene-pin' +
+            (item.compact ? ' is-compact' : '') +
+            (item.underConstruction ? ' is-construction' : '') +
+            (item.isWonder ? ' is-wonder' : '') +
+            (item.isCore ? ' is-core' : '')
+        )
+        pin.style.left = item.leftPct + '%'
+        pin.style.top = item.topPct + '%'
+        pin.title = item.tooltip
+        pin.setAttribute('aria-label', item.tooltip)
+        pin.tabIndex = 0
+        if (item.compact) pin.dataset.label = item.name
+      } else {
+        const pill = add(overlay, 'div', undefined,
+          'city-scene-sector' + (item.underConstruction ? ' is-construction' : ''))
+        pill.style.left = item.leftPct + '%'
+        pill.style.top = item.topPct + '%'
+        pill.title = item.tooltip
+        pill.setAttribute('aria-label', item.tooltip)
+        pill.tabIndex = 0
+        if (item.tfIcons) add(pill, 'span', item.tfIcons, 'city-sector-tf')
+        for (const g of item.yieldGroups) add(pill, 'span', g.pips, 'city-sector-yield')
       }
     }
   } else {
@@ -1432,13 +1437,46 @@ function renderCityMenu(cityId) {
     (town ? ' · Kultur ' + town.culture : '')
   renderCityDiorama(cityId, city, town)
 
+  const cityViewModel = buildCityViewModel({
+    cityId,
+    city,
+    town,
+    round: state.round,
+    grid: state.grid || {width: state.v.width || 9, height: state.v.width || 9, layout: 'square'},
+    tiles: state.v.tiles || [],
+    exploredTiles: state.v.exploredTiles || [],
+    tileYields: state.v.tileYields || {},
+    defaultYields: state.yields || {},
+    improvements: state.v.improvements || {},
+    roads: state.v.roads || {},
+    resources: state.v.resources || {},
+    plan,
+    planStartUnits,
+    units: state.v.units || {},
+    wonders: state.wonders || {},
+  })
+  const foodReport = explainCityFoodAndGrowth({
+    city,
+    town,
+    economyPolicy: econ?.economy_policy || 'BALANCED',
+    ringTiles: cityViewModel?.ringTiles || [],
+    wondersBuilt: state.v.wondersBuilt || {},
+  })
+  const deficitInfo = describeDeficitStatus(state.v.economySummary)
+
   const cityStats = $('city-menu-yields')
   cityStats.replaceChildren()
-  const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat')
-  add(foodStat, 'span', 'Nahrung', 'city-menu-stat-label')
+  const foodToneClass = foodReport?.tone === 'negative' ? ' is-negative' : foodReport?.tone === 'stalled' ? ' is-stalled' : ''
+  const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat' + foodToneClass)
+  if (foodReport?.tooltip) foodStat.title = foodReport.tooltip
+  add(foodStat, 'span', 'Nahrung & Wachstum', 'city-menu-stat-label')
   add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · ' + (growth >= 0 ? '+' : '') + growth + '/R')
-  add(foodStat, 'small', growthTurns === null ? 'Wachstum wartet auf Nahrung' :
+  add(foodStat, 'small', growthTurns === null ? (foodReport?.headline || 'Wachstum wartet auf Nahrung') :
     'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
+  if (foodReport?.summaryLine) {
+    const foodHint = add(foodStat, 'small', foodReport.summaryLine, 'city-food-factors' + foodToneClass)
+    foodHint.title = foodReport.tooltip
+  }
   const factors = workFactors(cityId)
   const breakdown = workBreakdownText(factors)
   for (const [label, value] of [['Arbeit', income[1]], ['Gold', income[2]], ['Wissen', income[3]]]) {
@@ -1494,6 +1532,8 @@ function renderCityMenu(cityId) {
         preview([...plan, current])
         dismissCityMenu()
       }
+    } else if (deficitInfo.goldLocked && remainingWork > 0) {
+      add(active, 'small', '🔒 Beschleunigen gesperrt (Schatzkammer im Minus · ' + deficitInfo.stageTitle + ')', 'high-alert')
     }
   } else {
     add(active, 'strong', 'Produktion frei')
@@ -1548,7 +1588,7 @@ function renderCityMenu(cityId) {
   }
   showHighCity({state, cityId, city, town, options:options(), add, addBar, actionButton,
     planLength:plan.length, resourceName, yields, productionText, maxHp, income, growthTurns,
-    portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
+    foodReport, portrait:leaderPortraits[city.c], color:colors[city.c], undo:undoLastAction})
   return true
 }
 
@@ -1634,14 +1674,22 @@ function showMap(focus = false) {
     ? options().filter(a => a.type !== 'END_TURN' && !(a.other && plan.some(item => item.other === a.other)))
     : []
   const readyCells = []
+  const skippedCells = []
   const focusCells = []
   const draggableCells = new Set()
   const draggableUnits = new Map()
+  for (const [uid, unit] of Object.entries(v.units || {})) {
+    if (unit.c === state.player && unitCycle.skippedUnits.has(uid) && !unit.used) {
+      skippedCells.push(unit.p)
+    }
+  }
   for (const action of validOpts) {
     const unit = action.unit && v.units?.[action.unit]
     if (unit) {
-      readyCells.push(unit.p)
-      if (!unit.fortified && action.type !== 'UNFORTIFY') focusCells.push(unit.p)
+      if (isFreeManualUnit(action.unit, unit)) {
+        readyCells.push(unit.p)
+        focusCells.push(unit.p)
+      }
     }
     if (action.unit && ['MOVE', 'ATTACK', 'FOUND_CITY'].includes(action.type) && v.units?.[action.unit]) {
       draggableCells.add(v.units[action.unit].p)
@@ -1743,7 +1791,10 @@ function showMap(focus = false) {
     culture: v.culture, resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
     wars: v.wars || [], tradeCooldowns: v.tradeCooldowns || {},
-    targets: atlasTargets, readyCells, focusCells, draggableCells: [...draggableCells],
+    targets: atlasTargets, readyCells, skippedCells, focusCells, draggableCells: [...draggableCells],
+    stackBadge: (selected !== null && unitStack.length >= 2)
+      ? {cell: selected, count: unitStack.length, max: MAX_STACK_MOVE}
+      : null,
     draggableUnits: [...draggableUnits.values()],
     routes: routeOverlays(),
     extendRoute: (unitId, path, destination) => extendUnitRoute(unitId, path, destination),
@@ -1804,19 +1855,62 @@ function showMap(focus = false) {
   if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
   if (tileYields) add(info, 'p', yields(tileYields))
   if (terrainNotes[label]) add(info, 'p', terrainNotes[label])
+  const ownUnitsOnSelected = selected !== null
+    ? Object.entries(v.units || {}).filter(([, u]) => u.p === selected && u.c === viewer())
+    : []
+  const focusedUnitIdOnTile = (unitCycle.selectedUnitId && ownUnitsOnSelected.some(([id]) => id === unitCycle.selectedUnitId))
+    ? unitCycle.selectedUnitId
+    : (ownUnitsOnSelected.find(([id, u]) => isFreeManualUnit(id, u))?.[0] || ownUnitsOnSelected[0]?.[0] || null)
+
+  if (canCommand && unitStack.length >= 2) {
+    const stackBar = add(info, 'div', undefined, 'stack-banner')
+    add(stackBar, 'span', `⊞ Bewegungsstapel aktiv: ${unitStack.length} / ${MAX_STACK_MOVE} Einheiten ziehen gemeinsam`)
+    const clearStack = add(stackBar, 'button', 'Stapel lösen')
+    clearStack.type = 'button'
+    clearStack.onclick = () => {
+      unitStack = []
+      showMap()
+      showOrders()
+      controls()
+    }
+  }
+
   for (const piece of pieces.filter(item => item.p === selected)) {
+    const pieceUnitId = piece.id?.startsWith('units:') ? piece.id.slice('units:'.length) : null
+    const visualState = pieceUnitId ? describeUnitVisualState({
+      unitId: pieceUnitId,
+      piece,
+      viewer: viewer(),
+      activeUnitId: focusedUnitIdOnTile,
+      isOpenManual: Boolean(pieceUnitId && isFreeManualUnit(pieceUnitId)),
+      skippedUnits: unitCycle.skippedUnits,
+      stackIds: unitStack,
+      maxStack: MAX_STACK_MOVE,
+    }) : null
     const description = piece.k === 'Stadt' ? cityName(piece) : piece.k + ' · ' + profileName(piece.c)
-    const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP' +
-      (piece.fortified ? ' · verschanzt' : '')
+    const unitDescription = description + ' · ' + piece.hp + '/' + (piece.maxHp || 8) + ' LP'
+    const ariaStatus = visualState?.badges.map(b => b.text).join(', ')
+    const fullAriaLabel = ariaStatus ? unitDescription + ' · ' + ariaStatus : unitDescription
     const sprite = window.MeridianScreens?.unitSprite(piece.k, piece.c)
     if (sprite) {
       const token = add(info, 'div', undefined, 'unit-token')
-      const pieceUnitId = piece.id?.startsWith('units:') ? piece.id.slice('units:'.length) : null
-      token.classList.toggle('is-selected', piece.c === viewer())
-      token.classList.toggle('is-active-pulse', Boolean(pieceUnitId && isFreeManualUnit(pieceUnitId)))
-      token.classList.toggle('is-used', Boolean(piece.used))
-      token.classList.toggle('is-fortified', Boolean(piece.fortified))
-      token.setAttribute('aria-label', unitDescription)
+      token.classList.toggle('is-selected', Boolean(visualState ? visualState.isFocused : piece.c === viewer()))
+      token.classList.toggle('is-active-pulse', Boolean(visualState?.isActivePulse))
+      token.classList.toggle('is-in-stack', Boolean(visualState?.inStack))
+      token.classList.toggle('is-skipped', Boolean(visualState?.isSkipped))
+      token.classList.toggle('is-used', Boolean(visualState?.isExhausted))
+      token.classList.toggle('is-fortified', Boolean(visualState?.isFortified))
+      token.setAttribute('aria-label', fullAriaLabel)
+      if (pieceUnitId && piece.c === viewer() && ownUnitsOnSelected.length > 1) {
+        token.style.cursor = 'pointer'
+        token.title = 'Klicken, um diese Einheit auf dem Feld zu fokussieren'
+        token.onclick = () => {
+          unitCycle.selectedUnitId = pieceUnitId
+          showMap()
+          showOrders()
+          controls()
+        }
+      }
       const image = add(token, 'img', undefined, 'unit-sprite')
       image.src = sprite
       image.alt = piece.k
@@ -1830,16 +1924,25 @@ function showMap(focus = false) {
       const hpTrack = add(labelWrap, 'span', undefined, 'unit-hp-track')
       const hpFill = add(hpTrack, 'span', undefined, 'unit-hp-fill' + (hpRatio <= 0.4 ? ' is-low' : ''))
       hpFill.style.width = Math.round(hpRatio * 100) + '%'
+      if (visualState?.badges.length) {
+        const pills = add(labelWrap, 'span', undefined, 'unit-status-pills')
+        for (const b of visualState.badges) {
+          const pill = add(pills, 'span', b.text, 'unit-status-pill is-' + b.kind)
+          pill.title = b.title
+        }
+      }
       if (piece.fortified) {
-        const marker = add(token, 'span', 'V', 'fortified-mark')
-        marker.title = 'Verschanzte Garnison'
+        const marker = add(token, 'span', '🛡', 'fortified-mark')
+        marker.title = 'Befestigte Stellung (−2 Stadt / −1 Feld)'
+        marker.setAttribute('aria-hidden', 'true')
       }
     } else {
-      add(info, 'p', unitDescription)
+      add(info, 'p', fullAriaLabel)
     }
     if (piece.id?.startsWith('units:')) {
       const unitId = piece.id.slice('units:'.length)
       const isOwnMovable = canCommand && piece.c === state.player && !piece.used
+      const isSkippedThisTurn = unitCycle.skippedUnits.has(unitId) && !piece.used
       const fortification = validOpts.find(action =>
         action.unit === unitId && ['FORTIFY', 'UNFORTIFY'].includes(action.type)
       )
@@ -1847,14 +1950,16 @@ function showMap(focus = false) {
         action.unit === unitId && action.type === 'DISBAND'
       )
       const canSkip = isFreeManualUnit(unitId)
-      if (isOwnMovable || fortification || canSkip || disbandAction) {
+      if (isOwnMovable || fortification || canSkip || isSkippedThisTurn || disbandAction) {
         const row = add(info, 'div', undefined, 'action-row unit-stack-row')
         if (isOwnMovable) {
-          const checkWrap = add(row, 'label', undefined, 'stack-checkbox')
+          const inCurrentStack = unitStack.includes(unitId)
+          const checkWrap = add(row, 'label', undefined, 'stack-checkbox' + (inCurrentStack ? ' is-checked' : ''))
           const cb = document.createElement('input')
           cb.type = 'checkbox'
-          cb.checked = unitStack.includes(unitId)
+          cb.checked = inCurrentStack
           cb.disabled = !cb.checked && unitStack.length >= MAX_STACK_MOVE
+          cb.setAttribute('aria-label', `${piece.k} ${unitId} in Bewegungsstapel aufnehmen (${unitStack.length}/${MAX_STACK_MOVE})`)
           cb.onchange = () => {
             const res = toggleStackUnit(unitStack, unitId, MAX_STACK_MOVE)
             unitStack = res.stack
@@ -1873,8 +1978,18 @@ function showMap(focus = false) {
         if (canSkip) {
           const skipBtn = add(row, 'button', 'Überspringen [Space]')
           skipBtn.type = 'button'
-          skipBtn.title = 'Leertaste überspringt die Einheit'
+          skipBtn.title = 'Leertaste markiert die Einheit für diese Runde als erledigt'
           skipBtn.onclick = () => skipUnit(unitId)
+        } else if (isSkippedThisTurn && canCommand) {
+          const wakeBtn = add(row, 'button', 'Wieder aktivieren')
+          wakeBtn.type = 'button'
+          wakeBtn.title = 'Überspringen aufheben und Einheit wieder in den Rundenzyklus aufnehmen'
+          wakeBtn.onclick = () => {
+            unitCycle.skippedUnits.delete(unitId)
+            unitCycle.actedUnits.delete(unitId)
+            unitCycle.selectedUnitId = unitId
+            render()
+          }
         }
         if (disbandAction) {
           const disbandBtn = add(row, 'button', 'Auflösen [X]', 'disband-btn')
@@ -2023,7 +2138,20 @@ function showCities() {
       note.classList.toggle('high-alert',['warning','crisis'].includes(cityDisease.phase))
     }
     const foodTarget = town?.threshold ?? 12 * city.pop
-    add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' + (city.income ? ' (+' + (town?.growth ?? city.income[0]) + '/R)' : ''), 'muted')
+    const growthVal = town?.growth ?? (city.income?.[0] ?? 0)
+    const cardFoodReport = explainCityFoodAndGrowth({
+      city,
+      town,
+      economyPolicy: economy()?.economy_policy || 'BALANCED',
+      wondersBuilt: state.v.wondersBuilt || {},
+    })
+    const foodLine = add(card, 'p', 'Wachstum · ' + city.food + ' / ' + foodTarget + ' Nahrung' +
+      (city.income ? ' (' + (growthVal >= 0 ? '+' : '') + growthVal + '/R)' : ''),
+      growthVal <= 0 ? 'high-alert' : 'muted')
+    if (cardFoodReport?.tooltip) foodLine.title = cardFoodReport.tooltip
+    if (growthVal <= 0 && cardFoodReport?.summaryLine) {
+      add(card, 'small', cardFoodReport.summaryLine, 'city-food-factors is-stalled')
+    }
     addBar(card, city.food, foodTarget, 'progress-food')
     add(card, 'p', productionText(city) + (city.income ? ' (+' + city.income[1] + '/R)' : ''))
     if (city.build) addBar(card, city.work, productionRequirement(city), 'progress-work')
@@ -2680,39 +2808,45 @@ function renderTreasury(summary, faction, advisor) {
   const button = $('treasury-button')
   const balance = $('treasury-balance')
   const delta = $('treasury-delta')
+  const lockBadge = $('treasury-lock')
   const tip = $('treasury-tip')
   if (!summary) {
     balance.textContent = (faction.gold ?? 0) + ' Gold'
     delta.textContent = ''
+    if (lockBadge) {
+      lockBadge.hidden = true
+      lockBadge.textContent = ''
+    }
     button.classList.remove('is-positive', 'is-neutral', 'is-negative', 'is-low')
     button.setAttribute('aria-label', 'Schatzkammer · Wirtschaftsberater öffnen')
     if (tip) tip.textContent = ''
     return
   }
   const net = summary.net_per_turn
-  const deficit = net < 0 || summary.treasury < 0
+  const deficitStatus = describeDeficitStatus(summary)
+  const deficit = net < 0 || summary.treasury < 0 || deficitStatus.inDeficit
   balance.textContent = summary.treasury + ' Gold'
   delta.textContent = signedGold(net) + '/R'
+  if (lockBadge) {
+    lockBadge.hidden = !deficitStatus.pillText
+    lockBadge.textContent = deficitStatus.pillText ? '🔒 ' + deficitStatus.pillText : ''
+  }
   button.classList.toggle('is-negative', deficit)
   button.classList.toggle('is-positive', !deficit && net > 0)
   button.classList.toggle('is-neutral', !deficit && net === 0)
-  button.classList.toggle('is-low', summary.treasury >= 0 && summary.treasury < 15)
+  button.classList.toggle('is-low', !deficitStatus.inDeficit && summary.treasury >= 0 && summary.treasury < 15)
   const rounds = advisor?.rounds_to_zero || 0
   const tooltip = [
     'Einnahmen: +' + summary.income.total + ' Gold/Runde',
     'Ausgaben: −' + summary.upkeep.total + ' Gold/Runde',
     'Netto: ' + signedGold(net) + ' Gold/Runde',
   ]
-  const deficitRounds = summary.deficit_rounds ?? summary.deficit_streak ?? 0
-  const bankruptcyLevel = summary.bankruptcy_level ?? 0
-  if (summary.treasury < 0 || bankruptcyLevel > 0) {
-    tooltip.push('Defizit-Runden: ' + deficitRounds + ' · Stufe ' + bankruptcyLevel)
-    if (summary.gold_locked) {
-      tooltip.push('Sperren aktiv: Kein Beschleunigen, keine Spionage, keine Gold-Geschenke')
-    }
-    if (summary.last_bankruptcy_action) {
-      tooltip.push('Letzte Maßnahme: ' + summary.last_bankruptcy_action)
-    }
+  if (deficitStatus.inDeficit) {
+    tooltip.push(deficitStatus.stageTitle + ' · ' + deficitStatus.deficitRounds +
+      (deficitStatus.deficitRounds === 1 ? ' Defizitrunde' : ' Defizitrunden'))
+    tooltip.push(deficitStatus.effectText)
+    if (deficitStatus.goldLocked) tooltip.push(deficitStatus.locksText)
+    if (deficitStatus.lastAction) tooltip.push('Letzte Maßnahme: ' + deficitStatus.lastAction)
   } else if (net < 0) {
     tooltip.push(rounds > 0
       ? 'Schatzkammer leer in ' + rounds + (rounds === 1 ? ' Runde' : ' Runden')
@@ -2721,7 +2855,9 @@ function renderTreasury(summary, faction, advisor) {
   tooltip.push('Klick oder Taste G: Wirtschaftsberater öffnen')
   if (tip) tip.textContent = tooltip.join('\n')
   button.setAttribute('aria-label', 'Schatzkammer ' + summary.treasury + ' Gold, Netto ' +
-    signedGold(net) + ' Gold pro Runde · Wirtschaftsberater öffnen')
+    signedGold(net) + ' Gold pro Runde' +
+    (deficitStatus.pillText ? ', ' + deficitStatus.pillText : '') +
+    ' · Wirtschaftsberater öffnen')
 }
 
 function renderFinance() {
@@ -2752,16 +2888,24 @@ function renderFinance() {
 
   const net = summary.net_per_turn
   const rounds = advisor?.rounds_to_zero || 0
+  const deficitStatus = describeDeficitStatus(summary)
   const kpis = $('finance-kpis')
   kpis.replaceChildren()
+  const bankLabel = deficitStatus.bankruptcyLevel > 0
+    ? `Stufe ${deficitStatus.bankruptcyLevel} · ${deficitStatus.deficitRounds} R.`
+    : deficitStatus.deficitRounds > 0
+      ? `${deficitStatus.deficitRounds} R. im Minus`
+      : 'Keine (0 R.)'
   const entries = [
     ['Schatzkammer', summary.treasury + ' Gold', summary.treasury < 0 ? 'is-negative' : ''],
     ['Einnahmen / Runde', '+' + summary.income.total + ' Gold', ''],
     ['Ausgaben / Runde', '−' + summary.upkeep.total + ' Gold', ''],
     ['Netto / Runde', signedGold(net) + ' Gold', net < 0 ? 'is-negative' : net > 0 ? 'is-positive' : 'is-neutral'],
-    ['Defizit-Serie', summary.deficit_streak + (summary.deficit_streak === 1 ? ' Runde' : ' Runden'), ''],
+    ['Defizit / Bankrott', bankLabel, deficitStatus.inDeficit ? 'is-negative' : 'is-positive'],
+    ['Gold-Ausgaben', deficitStatus.goldLocked ? '🔒 Gesperrt' : 'Frei verfügbar',
+      deficitStatus.goldLocked ? 'is-negative' : 'is-positive'],
   ]
-  if (net < 0) {
+  if (net < 0 && !deficitStatus.goldLocked) {
     entries.splice(4, 0, ['Bis 0 Gold', rounds > 0
       ? (rounds === 1 ? 'noch 1 Runde' : 'noch ' + rounds + ' Runden')
       : 'Schatzkammer leer', 'is-negative'])
@@ -2771,20 +2915,35 @@ function renderFinance() {
     add(card, 'span', label)
     add(card, 'strong', value)
   }
-  const warnings = []
-  if (summary.notice) warnings.push(summary.notice)
-  if (summary.treasury < 0) {
-    warnings.push('Die Schatzkammer ist im Minus (' + summary.treasury + ' Gold). Ausgaben senken oder Einnahmen steigern.')
-  } else if (summary.treasury === 0) {
-    warnings.push('Die Schatzkammer ist leer. Jede Ausgabe muss in dieser Runde gedeckt sein.')
-  } else if (net < 0) {
-    warnings.push((rounds > 0
-      ? 'Defizit: In ' + rounds + (rounds === 1 ? ' Runde' : ' Runden') + ' ist die Schatzkammer leer.'
-      : 'Defizit: Die Schatzkammer schrumpft jede Runde.') +
-      ' Ab 2 Runden Defizit und −5 Gold greift die Versorgungskaskade.')
+
+  const noticeEl = $('finance-notice')
+  noticeEl.replaceChildren()
+  noticeEl.className = 'finance-notice'
+  if (deficitStatus.inDeficit) {
+    const box = add(noticeEl, 'div', undefined, 'finance-lock-banner')
+    add(box, 'strong', '⚠ ' + deficitStatus.stageTitle +
+      ' (' + deficitStatus.deficitRounds + (deficitStatus.deficitRounds === 1 ? ' Defizitrunde' : ' Defizitrunden') + ')')
+    add(box, 'span', deficitStatus.effectText)
+    if (deficitStatus.lockItems.length) {
+      const chips = add(box, 'div', undefined, 'finance-lock-chips')
+      for (const lock of deficitStatus.lockItems) add(chips, 'span', '🔒 ' + lock, 'finance-lock-chip')
+    }
+    if (deficitStatus.lastAction) add(box, 'span', 'Letzte Maßnahme: ' + deficitStatus.lastAction)
+    if (deficitStatus.reliefHint) add(box, 'small', deficitStatus.reliefHint, 'muted')
+  } else {
+    const warnings = []
+    if (summary.notice) warnings.push(summary.notice)
+    if (summary.treasury === 0 && net < 0) {
+      warnings.push('Die Schatzkammer steht bei 0 Gold – im nächsten Rundenwechsel greift Bankrott-Stufe 1.')
+    } else if (net < 0) {
+      warnings.push((rounds > 0
+        ? 'Defizit-Vorwarnung: In ' + rounds + (rounds === 1 ? ' Runde' : ' Runden') + ' ist die Schatzkammer leer.'
+        : 'Defizit-Vorwarnung: Die Schatzkammer schrumpft jede Runde.') +
+        ' Sobald Gold unter 0 fällt, werden Beschleunigen & Spionage gesperrt.')
+    }
+    noticeEl.textContent = warnings.join(' ')
+    noticeEl.classList.toggle('is-warning', warnings.length > 0)
   }
-  $('finance-notice').textContent = warnings.join(' ')
-  $('finance-notice').classList.toggle('is-warning', warnings.length > 0)
 
   const breakdown = $('finance-breakdown')
   breakdown.replaceChildren()
@@ -2909,7 +3068,9 @@ function renderFinance() {
       rush.disabled = !action || busy || plan.length >= 8
       rush.title = action
         ? 'Restliche ' + row.work_remaining + ' Arbeit für ' + row.rush_cost + ' Gold sofort abschließen'
-        : 'Nicht genug Gold oder nicht dein aktiver Zug'
+        : deficitStatus.goldLocked
+          ? 'Gesperrt: Schatzkammer im Minus (' + deficitStatus.stageTitle + ')'
+          : 'Nicht genug Gold oder nicht dein aktiver Zug'
       rush.onclick = () => preview([...plan, action])
     }
   }

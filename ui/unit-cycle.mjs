@@ -193,14 +193,96 @@ export function advanceTurnUnitCycle(cycle, {
     return {selected: null, focus: false, changed: true}
   }
 
-  // Case 3: Subsequent re-renders must NOT overwrite the player's current selection.
+  // Case 3: Subsequent re-renders must NOT overwrite the player's current selection,
+  // and on shared multi-unit tiles must preserve the active unit ID (or prefer an open unit).
   if (selected !== null) {
-    const entry = Object.entries(units).find(([, u]) => u.p === selected && u.c === player)
-    cycle.selectedUnitId = entry ? entry[0] : null
+    const current = cycle.selectedUnitId && units[cycle.selectedUnitId]
+    if (current && current.p === selected && current.c === player) {
+      return {selected, focus: false, changed: false}
+    }
+    const openOnTile = open.find(([, u]) => u.p === selected)
+    if (openOnTile) {
+      cycle.selectedUnitId = openOnTile[0]
+    } else {
+      const entry = Object.entries(units).find(([, u]) => u.p === selected && u.c === player)
+      cycle.selectedUnitId = entry ? entry[0] : null
+    }
   } else {
     cycle.selectedUnitId = null
   }
   return {selected, focus: false, changed: false}
+}
+
+/**
+ * Pure visual-state resolver for unit tokens and map indicators:
+ * cleanly separates active-on-turn, stacked (x/5), fortified [F], skipped [Space], and exhausted units.
+ */
+export function describeUnitVisualState({
+  unitId = null,
+  piece,
+  viewer,
+  activeUnitId = null,
+  isOpenManual = false,
+  skippedUnits = new Set(),
+  stackIds = [],
+  maxStack = 5,
+} = {}) {
+  const isOwn = Boolean(piece && piece.c === viewer)
+  const isFocused = Boolean(isOwn && unitId && unitId === activeUnitId)
+  const isActivePulse = Boolean(isFocused && isOpenManual)
+  const stackIndex = unitId ? stackIds.indexOf(unitId) : -1
+  const inStack = stackIndex >= 0
+  const isFortified = Boolean(piece?.fortified)
+  const isSkipped = Boolean(isOwn && unitId && skippedUnits.has(unitId) && !piece?.used)
+  const isExhausted = Boolean(piece?.used)
+
+  const badges = []
+  if (isActivePulse) {
+    badges.push({kind: 'active', text: '▶ Am Zug', title: 'Aktive Einheit — bereit für Bewegung oder Aktion'})
+  } else if (isFocused && isOwn && !isExhausted && !isSkipped && !isFortified) {
+    badges.push({kind: 'focused', text: '◆ Ausgewählt', title: 'Aktuell fokussierte Einheit auf diesem Feld'})
+  }
+  if (inStack) {
+    badges.push({
+      kind: 'stack',
+      text: `⊞ Stapel ${stackIds.length}/${maxStack}`,
+      title: `Teil des Bewegungsstapels (${stackIndex + 1}. von ${stackIds.length}, max. ${maxStack})`,
+    })
+  }
+  if (isFortified) {
+    badges.push({
+      kind: 'fortified',
+      text: '🛡 Befestigt [F]',
+      title: 'Befestigte Stellung: −2 Schaden in eigener Stadt, −1 Schaden im Feld',
+    })
+  }
+  if (isSkipped) {
+    badges.push({
+      kind: 'skipped',
+      text: '⏭ Erledigt [Space]',
+      title: 'Für diese Runde per Leertaste übersprungen — blockiert nicht das Rundenende',
+    })
+  } else if (isExhausted) {
+    badges.push({
+      kind: 'done',
+      text: '✓ Zug beendet',
+      title: 'Bewegung / Aktion in dieser Runde bereits abgeschlossen',
+    })
+  }
+
+  return {
+    isOwn,
+    isFocused,
+    isActivePulse,
+    inStack,
+    stackCount: stackIds.length,
+    maxStack,
+    isFortified,
+    isSkipped,
+    isExhausted,
+    isDoneForTurn: isSkipped || isExhausted,
+    badges,
+  }
 }
 
 export function primaryTurnButtonState({human, atLiveTurn, busy, auto, openCount}) {

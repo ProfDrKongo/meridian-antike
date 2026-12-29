@@ -119,7 +119,7 @@ function catalog(dialog, add) {
 
 export function showHighCity(ctx) {
   const {state,city,cityId,town,add,addBar,actionButton,options,planLength,undo,maxHp,
-         portrait,color,resourceName,productionText,growthTurns,income,yields}=ctx
+         portrait,color,resourceName,productionText,growthTurns,income,yields,foodReport}=ctx
   const dialog=byId('city-menu'), shell=dialog.querySelector('.city-menu-shell')
   const data=state.v.culture, nav=byId('districts'), body=byId('city-pages')
   const legacy=dialog.querySelector('.city-menu-columns'), stats=byId('city-menu-yields')
@@ -205,7 +205,10 @@ export function showHighCity(ctx) {
     if(value) add(scores,'span',cause+' '+signed(value),value<0?'negative':'positive')
   }
   if(town.lostWork) add(morale,'p','Unruhen kosten diese Runde '+town.lostWork+' Arbeit.','high-alert')
-  if(city.pop>town.capacity) add(morale,'p','Die Stadt ist überlastet. Lagerhaus, Kornspeicher oder Aquädukt schaffen Platz.','high-alert')
+  if(city.pop>town.capacity) add(morale,'p','Die Stadt ist überlastet ('+city.pop+' / '+town.capacity+' Kapazität). Lagerhaus, Kornspeicher oder Aquädukt schaffen Platz.','high-alert')
+  if(foodReport && foodReport.netGrowth<=0 && foodReport.summaryLine) {
+    add(morale,'p',foodReport.headline+' · '+foodReport.summaryLine,'high-alert')
+  }
   add(morale,'p',town.happiness<0 ? 'Versorgung, öffentliche Bauten oder ein Fest helfen gegen Unruhen.' : 'Halte die Versorgung und den Schutz der Bevölkerung aufrecht.')
   queueView(ctx,pipeline)
   catalog(dialog,add)
@@ -256,11 +259,16 @@ export function showHighCity(ctx) {
     if(name===data.government) add(row,'b','Aktiv','high-effect')
   }
   const grain=block(health,'Ernährung und Wachstum')
-  signal(grain,'Nahrung',income[0]+'/R')
-  signal(grain,'Wachstum',signed(town.growth)+'/R')
+  signal(grain,'Nahrungsertrag','+'+income[0]+'/R')
+  signal(grain,'Netto-Wachstum',signed(town.growth)+'/R')
   signal(grain,'Vorrat',city.food+' / '+town.threshold)
   addBar(grain,city.food,town.threshold,'progress-food')
-  add(grain,'p',growthTurns===null?'Wachstum ruht':'Bevölkerungszuwachs in '+rounds(growthTurns))
+  add(grain,'p',growthTurns===null?(foodReport?.headline || 'Wachstum ruht'):'Bevölkerungszuwachs in '+rounds(growthTurns),
+    town.growth<=0?'high-alert':'')
+  if(foodReport){
+    if(foodReport.positives.length) add(grain,'small','Zufuhr: '+foodReport.positives.join(' · '),'high-effect')
+    if(foodReport.deductions.length) add(grain,'small','Abzüge / Drosselung: '+foodReport.deductions.join(' · '),'high-alert')
+  }
   const care=block(health,'Gesundheit · '+town.health)
   add(care,'p','Lokale Versorgung · '+(local?.resources.map(resourceName).join(' · ')||'Keine erschlossenen Güter'))
   add(care,'p','Brunnen und Abwasserkanal erhöhen die Hygiene; Speicherhof, Entwässerung und Weidepausen senken die Auslöser.','muted')

@@ -5,8 +5,11 @@ import {models} from '../ui/world-models.js'
 import {
   adjacentCityId,
   buildCityViewModel,
+  describeDeficitStatus,
+  explainCityFoodAndGrowth,
   formatSectorTooltip,
   formatYieldSymbols,
+  layoutCitySceneOverlays,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
 } from '../ui/city-view.mjs'
@@ -196,4 +199,116 @@ test('Alte Quadratkarten zeigen nur die vier direkten Nachbarn ohne erfundene Er
     defaultYields: {Aue: [3, 1, 0, 0]}})
   assert.deepEqual(view.ringTiles.map(t => t.cell), [10, 1, 9, 11, 19])
   assert.ok(view.ringTiles.every(t => !t.yields.some(Boolean)))
+})
+
+test('layoutCitySceneOverlays prevents overlapping and edge-clipped labels in crowded 3D cities', () => {
+  const model = buildCityViewModel({
+    cityId: '37',
+    city: {
+      c: 'A',
+      p: 37,
+      name: 'Memphis',
+      pop: 6,
+      buildings: [
+        'Palast', 'Versammlungshalle', 'Speicherhof', 'Brunnen', 'Zisterne',
+        'Badeanlage', 'Heilhaus', 'Aquädukt', 'Heiligtum', 'Kaserne', 'Bibliothek',
+      ],
+      wonders: ['Große Pyramiden'],
+      build: 'Stadtmauer',
+    },
+    grid: {width: 17, height: 13, layout: 'hex'},
+    tiles: [
+      [37, 'Aue', 'A'], [38, 'Fluss', 'A'], [36, 'Forst', 'A'],
+      [20, 'Hügel', 'A'], [21, 'Aue', 'A'], [54, 'Sumpf', 'A'], [55, 'Wüste', 'A'],
+    ],
+    tileYields: {
+      38: [3, 1, 1, 0], 36: [1, 3, 0, 0], 20: [0, 2, 3, 0],
+      21: [3, 1, 0, 0], 54: [1, 0, 0, 1], 55: [0, 1, 0, 0],
+    },
+    improvements: {'38': {kind: 'IRRIGATION', built_round: 2}},
+    roads: {'38': {civ: 'A', built_round: 3, pillaged: false}},
+  })
+  // Deliberately cluster raw projections near the center & extreme edges to stress-test de-overlapping & clamping
+  const buildingProjections = [
+    {id: 'core:Stadtkern', name: 'Stadtkern', icon: '🏛', u: 50, v: 52, inView: true, isCore: true},
+    ...model.buildingLayers.map((b, i) => ({
+      ...b,
+      u: i === 0 ? 1 : i === 1 ? 99 : 48 + (i % 3) * 2,
+      v: i === 0 ? 2 : i === 1 ? 98 : 50 + (i % 2) * 2,
+      inView: true,
+    })),
+  ]
+  const ringProjections = model.ringTiles.slice(1).map((t, i) => ({
+    cell: t.cell,
+    u: i % 2 === 0 ? 2 : 98,
+    v: 15 + i * 14,
+    inView: true,
+  }))
+
+  const placed = layoutCitySceneOverlays({
+    buildingProjections,
+    ringProjections,
+    ringTiles: model.ringTiles,
+    cityName: 'Memphis',
+    pop: 6,
+    buildingEffects: {Versammlungshalle: '+1 Stabilität'},
+    workProgress: '8 / 20 Arbeit',
+    width: 960,
+    height: 340,
+  })
+
+  assert.ok(placed.some(p => p.isCore && p.text.includes('Stadtkern')))
+  assert.ok(placed.some(p => p.underConstruction && p.text.includes('Stadtmauer') && p.tooltip.includes('8 / 20 Arbeit')))
+  assert.ok(placed.filter(p => p.kind === 'building' && !p.isCore && !p.underConstruction).every(p => p.compact))
+
+  for (let i = 0; i < placed.length; i++) {
+    const a = placed[i]
+    assert.ok(a.x - a.w / 2 >= 0 && a.x + a.w / 2 <= 960, `item ${a.id} clipped horizontally: ${a.x} ± ${a.w / 2}`)
+    assert.ok(a.y - a.h / 2 >= 0 && a.y + a.h / 2 <= 340, `item ${a.id} clipped vertically: ${a.y} ± ${a.h / 2}`)
+    for (let j = i + 1; j < placed.length; j++) {
+      const b = placed[j]
+      const overlapX = (a.w + b.w) / 2 - Math.abs(a.x - b.x)
+      const overlapY = (a.h + b.h) / 2 - Math.abs(a.y - b.y)
+      assert.ok(overlapX <= 0.01 || overlapY <= 0.01, `items ${a.id} and ${b.id} overlap (${overlapX.toFixed(1)}x${overlapY.toFixed(1)})`)
+    }
+  }
+})
+
+test('describeDeficitStatus and explainCityFoodAndGrowth expose locks, bankruptcy levels, and food deductions', () => {
+  const stage2 = describeDeficitStatus({
+    treasury: -7,
+    net_per_turn: -3,
+    deficit_rounds: 2,
+    bankruptcy_level: 2,
+    gold_locked: true,
+    last_bankruptcy_action: 'Stufe 2 (Runde 2): Forschung −50 %',
+  })
+  assert.equal(stage2.inDeficit, true)
+  assert.equal(stage2.goldLocked, true)
+  assert.equal(stage2.bankruptcyLevel, 2)
+  assert.match(stage2.pillText, /Bankrott St\. 2 \(2 R\.\) · Gold gesperrt/)
+  assert.ok(stage2.lockItems.some(x => x.includes('Rush-Buy')))
+  assert.ok(stage2.lockItems.some(x => x.includes('Spionage')))
+
+  const foodReport = explainCityFoodAndGrowth({
+    city: {
+      c: 'B',
+      pop: 5,
+      income: [2, 4, 3, 2],
+      buildings: ['Kornspeicher'],
+      specialists: ['Gelehrter'],
+      disease: {paused: true, loss: [1, 0, 0, 0]},
+    },
+    town: {growth: 0, capacity: 3, health: 1, stability: -2},
+    economyPolicy: 'MERCANTILISM',
+    ringTiles: [{terrain: 'Aue', yields: [3, 1, 0, 0]}],
+  })
+  assert.equal(foodReport.tone, 'stalled')
+  assert.ok(foodReport.deductions.some(d => d.includes('Spezialist')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Merkantilismus')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Weide ruht')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Seuchenkrise')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Bevölkerungsbedarf')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Überlastung (5/3 Kapazität)')))
+  assert.ok(foodReport.deductions.some(d => d.includes('Unruhen-Drossel')))
 })

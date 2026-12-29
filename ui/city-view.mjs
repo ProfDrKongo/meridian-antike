@@ -101,6 +101,340 @@ export function formatSectorTooltip(tile) {
   ].filter(Boolean).join(' — ')
 }
 
+/**
+ * Deterministic, read-only summary of deficit_rounds, bankruptcy_level (1-3),
+ * and active gold spending locks for the treasury bar & finance advisor.
+ */
+export function describeDeficitStatus(summary) {
+  if (!summary) {
+    return {
+      inDeficit: false,
+      goldLocked: false,
+      deficitRounds: 0,
+      bankruptcyLevel: 0,
+      stageTitle: 'Solide Staatskasse',
+      pillText: '',
+      locksText: '',
+      LockList: [],
+      effectText: 'Keine Einschränkungen aktiv.',
+      reliefHint: '',
+    }
+  }
+  const treasury = Number(summary.treasury) || 0
+  const net = Number(summary.net_per_turn) || 0
+  const deficitRounds = Math.max(0, Number(summary.deficit_rounds ?? summary.deficit_streak) || 0)
+  const bankruptcyLevel = Math.max(0, Number(summary.bankruptcy_level) || 0)
+  const goldLocked = Boolean(summary.gold_locked ?? (treasury < 0))
+  const inDeficit = goldLocked || bankruptcyLevel > 0 || deficitRounds > 0
+
+  const stageTitles = {
+    0: net < 0 ? 'Defizit-Vorwarnung' : 'Solide Staatskasse',
+    1: 'Bankrott-Stufe 1 · Forschungsbremse',
+    2: 'Bankrott-Stufe 2 · Notverwaltung',
+    3: 'Bankrott-Stufe 3 · Staatsbankrott',
+  }
+  const stageEffects = {
+    0: net < 0
+      ? 'Laufendes Minus zehrt an der Schatzkammer. Bei Gold < 0 greifen Ausgabensperren.'
+      : 'Keine Einschränkungen aktiv.',
+    1: 'Forschung −25 % pro Runde.',
+    2: 'Forschung −50 % pro Runde; optionaler Gebäude-Unterhalt ruht.',
+    3: 'Forschung −50 %; teuerste überzählige Militäreinheit (Übersee zuerst) wird pro Runde aufgelöst.',
+  }
+  const lockItems = goldLocked
+    ? ['Kein Beschleunigen (Rush-Buy)', 'Keine Spionage (8 Gold)', 'Keine Gold-Geschenke / Feste']
+    : []
+
+  let pillText = ''
+  if (bankruptcyLevel > 0) {
+    pillText = `Bankrott St. ${bankruptcyLevel} (${deficitRounds} R.)${goldLocked ? ' · Gold gesperrt' : ''}`
+  } else if (goldLocked) {
+    pillText = `Gold < 0${deficitRounds ? ` (${deficitRounds} R.)` : ''} · Ausgaben gesperrt`
+  }
+
+  return {
+    inDeficit,
+    goldLocked,
+    deficitRounds,
+    bankruptcyLevel,
+    stageTitle: stageTitles[bankruptcyLevel] || stageTitles[3],
+    pillText,
+    locksText: lockItems.length ? 'Sperren aktiv: ' + lockItems.join(' · ') : 'Gold-Ausgaben frei verfügbar',
+    lockItems,
+    effectText: stageEffects[bankruptcyLevel] || stageEffects[3],
+    lastAction: summary.last_bankruptcy_action || '',
+    reliefHint: (inDeficit || net < 0)
+      ? 'Kostenlose Entlastung: Überzählige Einheit mit [X] auflösen, Politik „Merkantilismus“ wählen oder Handelsabkommen schließen.'
+      : '',
+  }
+}
+
+/**
+ * Transparent German breakdown of a city's food yield and net growth rate,
+ * explicitly explaining zero, throttled, or negative growth without touching engine math.
+ */
+export function explainCityFoodAndGrowth({
+  city,
+  town = null,
+  economyPolicy = 'BALANCED',
+  ringTiles = [],
+  wondersBuilt = {},
+} = {}) {
+  if (!city) return null
+  const pop = Math.max(1, Number(city.pop) || 1)
+  const grossFood = Number(city.income?.[0] ?? 0)
+  const netGrowth = Number(town ? (town.growth ?? grossFood) : grossFood)
+  const buildings = Array.isArray(city.buildings) ? city.buildings : []
+  const specialists = Array.isArray(city.specialists) ? city.specialists.length : 0
+  const positives = []
+  const deductions = []
+
+  const tileFood = (ringTiles || []).reduce((sum, t) => sum + Math.max(0, Number(t.yields?.[0]) || 0), 0)
+  if (tileFood > 0) positives.push(`+${tileFood} Umland & Ausbau`)
+  const hasFlood = (ringTiles || []).some(t => t.terrain === 'Aue' || t.terrain === 'Fluss')
+  if (city.c === 'A' && hasFlood) positives.push('+2 Ägypten-Flussaue')
+  if (buildings.includes('Kornspeicher')) positives.push('+2 Kornspeicher')
+  if (buildings.includes('Aquädukt')) positives.push('+3 Aquädukt')
+  if (wondersBuilt?.['Große Pyramiden']?.civ === city.c || city.wonders?.includes('Große Pyramiden')) {
+    positives.push('+2 Große Pyramiden')
+  }
+  if (wondersBuilt?.['Hängende Gärten']?.civ === city.c || city.wonders?.includes('Hängende Gärten')) {
+    positives.push('+2 Hängende Gärten')
+  }
+
+  if (specialists > 0) {
+    deductions.push(`−${specialists} Spezialist${specialists > 1 ? 'en' : ''} (keine Feldarbeit)`)
+  }
+  if (economyPolicy === 'MERCANTILISM') {
+    deductions.push('−1 Steuerpolitik (Merkantilismus)')
+  }
+  if (city.disease?.paused) {
+    deductions.push('Weide ruht (−1 Nahrung je Weide)')
+  }
+  const diseaseFoodCut = Number(city.disease?.loss?.[0]) || 0
+  if (diseaseFoodCut > 0) {
+    deductions.push(`−${diseaseFoodCut} Seuchenkrise`)
+  }
+  if (buildings.includes('Entwässerung') && (ringTiles || []).some(t => t.terrain === 'Sumpf')) {
+    deductions.push('−1 Sumpf-Entwässerung')
+  }
+
+  if (town) {
+    const popConsumption = Math.max(0, pop - 2)
+    if (popConsumption > 0) {
+      deductions.push(`−${popConsumption} Bevölkerungsbedarf (Größe ${pop})`)
+    }
+    const capacity = Number(town.capacity ?? pop)
+    const stress = Math.max(0, pop - capacity)
+    if (stress > 0) {
+      deductions.push(`−${stress} Überlastung (${pop}/${capacity} Kapazität)`)
+    }
+    const healthBonus = Math.min(3, Math.max(0, Number(town.health) || 0))
+    if (healthBonus > 0) {
+      positives.push(`+${healthBonus} Hygiene (Gesundheit ${town.health})`)
+    }
+    if ((Number(town.stability) || 0) < 0) {
+      deductions.push(`×0,5 Unruhen-Drossel (Stabilität ${town.stability})`)
+    }
+  }
+
+  const tone = netGrowth < 0 ? 'negative' : netGrowth === 0 ? 'stalled' : deductions.length ? 'throttled' : 'positive'
+  let headline = ''
+  if (netGrowth < 0) {
+    headline = `Nahrungsmangel (${netGrowth}/R): Verbrauch übersteigt die Zufuhr!`
+  } else if (netGrowth === 0) {
+    headline = deductions.length
+      ? 'Stagnation (0/R): Abzüge zehren den Nahrungsertrag auf.'
+      : 'Stagnation (0/R): Bewässerung, Bauernhof oder Kornspeicher benötigt.'
+  } else {
+    headline = `+${netGrowth}/R Netto-Wachstum`
+  }
+
+  const summaryLine = deductions.length
+    ? 'Abzüge: ' + deductions.join(' · ')
+    : (positives.length ? 'Quellen: ' + positives.join(' · ') : '')
+
+  const tooltip = [
+    headline,
+    `Stadtertrag Nahrung: +${grossFood}/R` + (town ? ` → Netto-Wachstum: ${netGrowth >= 0 ? '+' : ''}${netGrowth}/R` : ''),
+    positives.length ? 'Zufuhr: ' + positives.join(', ') : '',
+    deductions.length ? 'Drosselung/Abzug: ' + deductions.join(', ') : '',
+  ].filter(Boolean).join('\n')
+
+  return {
+    grossFood,
+    netGrowth,
+    tone,
+    headline,
+    positives,
+    deductions,
+    summaryLine,
+    tooltip,
+  }
+}
+
+/**
+ * Deterministic 2D collision-free & edge-clamped overlay layout for the 3D city scene.
+ * Guarantees that Stadtkern, construction badges, building emblems, and sector yield pills
+ * never clip at the 960x340 border and never overlap one another.
+ */
+export function layoutCitySceneOverlays({
+  buildingProjections = [],
+  ringProjections = [],
+  ringTiles = [],
+  cityName = 'Stadt',
+  pop = 1,
+  buildingEffects = {},
+  wonderEffects = {},
+  workProgress = '',
+  width = 960,
+  height = 340,
+} = {}) {
+  const padX = 12
+  const padY = 12
+  const gapX = 8
+  const gapY = 6
+  const cx = width * 0.5
+  const cy = height * 0.54
+
+  const builtNonCore = buildingProjections.filter(b => b.inView !== false && !b.isCore && !b.underConstruction)
+  const useCompactEmblems = builtNonCore.length >= 4
+  const items = []
+
+  for (const b of buildingProjections) {
+    if (b.inView === false) continue
+    const px = ((Number(b.u) || 50) / 100) * width
+    const py = ((Number(b.v) || 50) / 100) * height
+    const compact = Boolean(useCompactEmblems && !b.isCore && !b.underConstruction)
+    let text = ''
+    if (b.isCore) text = `${b.icon || '🏛'} Stadtkern · ${pop}`
+    else if (b.underConstruction) text = `🏗 ${b.name} · im Bau`
+    else if (compact) text = b.icon || '🏛'
+    else text = `${b.icon || '🏛'} ${b.name}`
+
+    const estW = compact ? 30 : Math.min(230, Math.max(66, Math.round(text.length * 7.2 + 18)))
+    const estH = compact ? 26 : 24
+    const effect = buildingEffects?.[b.name] || wonderEffects?.[b.name] || ''
+    const statusText = b.isCore
+      ? `${cityName} · Stadtkern (Bevölkerung ${pop})`
+      : b.underConstruction
+        ? `Aktive Baustelle: ${b.name}${workProgress ? ' · ' + workProgress : ''}`
+        : `${b.name} (${b.isWonder ? 'Weltwunder' : 'errichtetes Bauwerk'})`
+    const tooltip = [statusText, effect].filter(Boolean).join(' — ')
+
+    items.push({
+      kind: 'building',
+      id: b.id || b.name,
+      name: b.name,
+      icon: b.icon || '🏛',
+      text,
+      compact,
+      isCore: Boolean(b.isCore),
+      isWonder: Boolean(b.isWonder),
+      underConstruction: Boolean(b.underConstruction),
+      tooltip,
+      x: px,
+      y: py,
+      w: estW,
+      h: estH,
+      weight: b.isCore ? 4 : b.underConstruction ? 2.5 : 1,
+    })
+  }
+
+  const projByCell = new Map((ringProjections || []).map(p => [p.cell, p]))
+  const neighbors = (ringTiles || []).slice(1)
+  neighbors.forEach((tile, idx) => {
+    const proj = projByCell.get(tile.cell)
+    const yieldGroups = formatYieldSymbols(tile.yields)
+    const tfIcons = (tile.terraforms || []).map(tf => tf.icon).join('')
+    if (!yieldGroups.length && !tfIcons) return
+
+    const fallbackAngle = -Math.PI / 2 + (idx * Math.PI * 2) / Math.max(1, neighbors.length)
+    let px = proj ? (proj.u / 100) * width : cx + Math.cos(fallbackAngle) * 290
+    let py = proj ? (proj.v / 100) * height : cy + Math.sin(fallbackAngle) * 115
+
+    // Push countryside sector pills outward from the central acropolis so they stay on the surrounding terrain
+    let dx = px - cx
+    let dy = py - cy
+    const norm = Math.hypot(dx / 215, dy / 92)
+    if (norm < 1) {
+      const scaleOut = 1 / Math.max(0.18, norm)
+      px = cx + dx * scaleOut
+      py = cy + dy * scaleOut
+    }
+
+    const yieldCharCount = yieldGroups.reduce((sum, g) => sum + Math.min(4, g.amount), 0)
+    const tfCount = (tile.terraforms || []).length
+    const estW = Math.min(180, Math.max(48, 20 + tfCount * 16 + yieldCharCount * 14))
+    const estH = 24
+    const tooltip = formatSectorTooltip(tile)
+
+    items.push({
+      kind: 'sector',
+      id: 'sector:' + tile.cell,
+      cell: tile.cell,
+      terrain: tile.terrain,
+      tfIcons,
+      yieldGroups,
+      underConstruction: (tile.terraforms || []).some(tf => tf.underConstruction),
+      tooltip,
+      x: px,
+      y: py,
+      w: estW,
+      h: estH,
+      weight: 1.4,
+    })
+  })
+
+  const clampItem = it => {
+    const halfW = it.w / 2
+    const halfH = it.h / 2
+    it.x = Math.max(padX + halfW, Math.min(width - padX - halfW, it.x))
+    it.y = Math.max(padY + halfH, Math.min(height - padY - halfH, it.y))
+  }
+  items.forEach(clampItem)
+
+  for (let pass = 0; pass < 32; pass++) {
+    let moved = false
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i]
+        const b = items[j]
+        const reqX = (a.w + b.w) / 2 + gapX
+        const reqY = (a.h + b.h) / 2 + gapY
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        const overlapX = reqX - Math.abs(dx)
+        const overlapY = reqY - Math.abs(dy)
+        if (overlapX <= 0 || overlapY <= 0) continue
+
+        moved = true
+        const totalW = a.weight + b.weight
+        const shareA = b.weight / totalW
+        const shareB = a.weight / totalW
+        if (overlapX < overlapY) {
+          const dir = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx)
+          a.x -= dir * overlapX * shareA
+          b.x += dir * overlapX * shareB
+        } else {
+          const dir = dy === 0 ? (j % 2 === 0 ? 1 : -1) : Math.sign(dy)
+          a.y -= dir * overlapY * shareA
+          b.y += dir * overlapY * shareB
+        }
+        clampItem(a)
+        clampItem(b)
+      }
+    }
+    if (!moved) break
+  }
+
+  return items.map(it => ({
+    ...it,
+    leftPct: Number(((it.x / width) * 100).toFixed(2)),
+    topPct: Number(((it.y / height) * 100).toFixed(2)),
+  }))
+}
+
 export function ownCityIds(cities, player) {
   if (!cities || typeof cities !== 'object' || !player) return []
   return Object.keys(cities)
@@ -567,8 +901,10 @@ function architecturalBuildingSvg(layer, x, y, realm) {
     : ''
 
   const labelW = Math.min(132, Math.max(58, layer.name.length * 6.4 + 22))
-  const labelTag = `<rect x="${x - labelW / 2}" y="${y + 14}" width="${labelW}" height="15" rx="4" fill="#0d161be6" stroke="${under ? '#ffd978' : '#b89452aa'}" stroke-width="1"${under ? ' stroke-dasharray="3 2"' : ''}/>`
-    + `<text x="${x}" y="${y + 24.5}" text-anchor="middle" font-size="9.2" fill="${under ? '#ffe69e' : '#f4e6c6'}" font-family="Georgia,serif">${under ? '🏗 ' : ''}${layer.name}</text>`
+  const lx = Math.max(10 + labelW / 2, Math.min(950 - labelW / 2, x))
+  const ly = Math.min(318, y + 14)
+  const labelTag = `<rect x="${lx - labelW / 2}" y="${ly}" width="${labelW}" height="15" rx="4" fill="#0d161be6" stroke="${under ? '#ffd978' : '#b89452aa'}" stroke-width="1"${under ? ' stroke-dasharray="3 2"' : ''}/>`
+    + `<text x="${lx}" y="${ly + 10.5}" text-anchor="middle" font-size="9.2" fill="${under ? '#ffe69e' : '#f4e6c6'}" font-family="Georgia,serif">${under ? '🏗 ' : ''}${layer.name}</text>`
 
   return `<g class="cv-bldg${under ? ' is-construction' : ''}" data-building="${layer.name}"${dashAttr}>${title}${art}${scaffoldOverlay}${labelTag}</g>`
 }
@@ -647,11 +983,12 @@ export function renderCityDioramaSvg(model) {
   parts.push(`<text x="${centerX}" y="${centerY + 21.5}" text-anchor="middle" font-size="9.6" font-weight="bold" fill="#ffe9af" font-family="Georgia,serif">🏛 Stadtkern · ${model.pop}</text>`)
   parts.push(`</g>`)
 
-  // Dynamic built structures & active construction scaffolding placed on distinct terrace plots
+  // Dynamic built structures & active construction scaffolding placed on distinct non-overlapping terrace plots
   const BUILDING_SLOTS = [
-    [-128, -22], [128, -22], [-142, 24], [142, 24],
-    [-76, -42], [76, -42], [-84, 38], [84, 38],
-    [0, -56], [0, 48],
+    [-132, -20], [132, -20], [-152, 24], [152, 24],
+    [-82, -52], [82, -52], [-96, 48], [96, 48],
+    [0, -64], [-212, -8], [212, -8], [-222, 34],
+    [222, 34], [-178, -50], [178, -50], [0, 56],
   ]
   const nonWall = model.buildingLayers.filter(l => l.svgKind !== 'wall')
   nonWall.forEach((layer, idx) => {
