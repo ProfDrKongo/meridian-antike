@@ -71,6 +71,11 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
+import {
+  detectNewlyBuiltWonders,
+  getWonderShowcase,
+  wonderFallbackSvg,
+} from './wonder-showcase.mjs?v=wonder1'
 import {createWorld} from './world.js?v=maps3'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
@@ -129,7 +134,7 @@ const improvements = {
 const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
 let planStartUnits = {}
 let state, head = 0, plan = [], planTurnKey = null, lastObservedTurnKey = null
-let busy = false, manageBusy = false, resyncBusy = false, auto = false, autoBlocked = false, selected = null
+let busy = false, manageBusy = false, queuedAdminRequest = null, resyncBusy = false, auto = false, autoBlocked = false, selected = null
 let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
 let cityMenuTrackingGame = null, openProduction = [], cityMenuNotice = ''
 let pendingCityMenus = [], cityMenuScheduled = false, cityMenuId = null
@@ -138,6 +143,8 @@ let diplomacyTrackingGame = null, seenDiplomacyEvents = new Set()
 let diplomacyChats = new Map(), diplomacySuggestions = new Map()
 let activeDiplomacyCiv = null, activeDiplomacyEvent = null
 let closingDiplomacyEventId = null, diplomacyChatBusy = false, diplomacyEventScheduled = false
+let wonderTrackingGame = null, seenWondersBuilt = {}, pendingWonderPopups = [], prevOwnBuildByCity = {}
+let activeWonderPopup = null, wonderLocateCell = null, wonderPopupScheduled = false
 const unitCycle = createUnitCycleState()
 let pendingSoftFocus = false
 let pendingMapFeedback = [], feedbackSeq = 0, aiTurnDigest = []
@@ -189,7 +196,7 @@ const rulerLabel = realm => realm === 'X' ? 'Barbaren' : leaderName(realm) + ' �
 function hasOpenModal() {
   return Boolean(
     $('modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
-    $('finance-menu')?.open || $('science-menu')?.open ||
+    $('finance-menu')?.open || $('science-menu')?.open || $('wonder-modal')?.open ||
     ($('start-screen') && !$('start-screen').hidden)
   )
 }
@@ -1094,6 +1101,7 @@ async function newGame(mode, mapSize = state?.map_size || 'medium') {
   )
   localStorage.antike = state.game
   syncPersistedCityIds(state)
+  resetWonderTracking(state)
   if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty
   loadUnitRoutes(state.game, true)
   head = 0
@@ -1109,6 +1117,135 @@ function start(mode, mapSize) {
   run(async () => {
     await newGame(mode, mapSize)
     window.MeridianScreens.showGame()
+  })
+}
+
+function resetWonderTracking(frame) {
+  wonderTrackingGame = frame?.game || null
+  seenWondersBuilt = {...(frame?.v?.wondersBuilt || frame?.wondersBuilt || {})}
+  pendingWonderPopups = []
+  activeWonderPopup = null
+  prevOwnBuildByCity = {}
+  const owner = frame?.player ?? frame?.active
+  for (const [cid, city] of Object.entries(frame?.v?.cities || {})) {
+    if (city && city.c === owner && city.build) prevOwnBuildByCity[cid] = {name: city.name, build: city.build}
+  }
+}
+
+function observeWonderCompletions() {
+  if (!state || !state.v) return
+  if (wonderTrackingGame !== state.game) {
+    resetWonderTracking(state)
+    return
+  }
+  if (state.n !== head) return
+  const currentBuilt = state.v.wondersBuilt || state.wondersBuilt || {}
+  const newlyBuilt = detectNewlyBuiltWonders(seenWondersBuilt, currentBuilt)
+  if (newlyBuilt.length) {
+    for (const {name, info} of newlyBuilt) {
+      let canceledCityName = ''
+      if (info?.civ !== viewer()) {
+        const canceledEntry = Object.entries(prevOwnBuildByCity).find(([cid, prev]) => {
+          const liveCity = state.v.cities?.[cid]
+          return prev.build === name && liveCity && liveCity.build !== name
+        })
+        if (canceledEntry) canceledCityName = canceledEntry[1].name || ''
+      }
+      pendingWonderPopups.push({name, info, canceledCityName})
+    }
+    seenWondersBuilt = {...seenWondersBuilt, ...currentBuilt}
+  }
+  prevOwnBuildByCity = {}
+  for (const [cid, city] of Object.entries(state.v.cities || {})) {
+    if (city && city.c === viewer() && city.build) prevOwnBuildByCity[cid] = {name: city.name, build: city.build}
+  }
+}
+
+function showWonderPopup(entry) {
+  const modal = $('wonder-modal')
+  if (!modal || !entry) return false
+  const {name, info = {}, canceledCityName = ''} = entry
+  const isOwn = info.civ === viewer()
+  const cityId = info.city != null ? String(info.city) : ''
+  const liveCity = cityId ? state?.v?.cities?.[cityId] : null
+  const cityNameText = info.cityName || liveCity?.name || ''
+  const civLabel = info.civ ? rulerLabel(info.civ) : ''
+  const showcase = getWonderShowcase(name, {
+    wonderEffects: state?.wonderEffects || {},
+    wonders: state?.wonders || {},
+    info,
+    civLabel,
+    cityName: cityNameText,
+    isOwn,
+    canceledCityName,
+  })
+  activeWonderPopup = entry
+  wonderLocateCell = liveCity?.p ?? null
+  modal.classList.toggle('is-foreign', !showcase.isOwn)
+  write('wonder-modal-headline', showcase.headline)
+  write('wonder-modal-icon', showcase.icon)
+  write('wonder-modal-subtitle', showcase.subtitle)
+  write('wonder-modal-title', showcase.name)
+  write('wonder-modal-location', showcase.locationText || 'Weltwunder der Antike')
+  const img = $('wonder-modal-image')
+  if (img) {
+    img.src = showcase.image
+    img.alt = showcase.name
+    img.onerror = () => {
+      if (img.src !== showcase.fallback) img.src = showcase.fallback
+      else img.onerror = null
+    }
+  }
+  const portrait = $('wonder-modal-portrait')
+  const pSrc = info.civ ? leaderPortraits[info.civ] : null
+  if (portrait) {
+    if (pSrc) {
+      portrait.src = pSrc
+      portrait.alt = civLabel
+      portrait.hidden = false
+    } else {
+      portrait.hidden = true
+    }
+  }
+  write('wonder-modal-effect', showcase.effect)
+  write('wonder-modal-lore', showcase.lore)
+  const statsEl = $('wonder-modal-stats')
+  if (statsEl) {
+    statsEl.replaceChildren()
+    for (const s of showcase.stats) add(statsEl, 'span', s, 'wonder-stat-chip')
+  }
+  const detailsEl = $('wonder-modal-details')
+  if (detailsEl) {
+    detailsEl.replaceChildren()
+    for (const d of showcase.details) add(detailsEl, 'li', d)
+  }
+  const canceledEl = $('wonder-modal-canceled')
+  if (canceledEl) {
+    if (showcase.canceledCityName) {
+      canceledEl.hidden = false
+      canceledEl.textContent = 'Dein laufender Bau in ' + showcase.canceledCityName + ' wurde abgebrochen (Arbeit geht verloren, kein Gold-Verlust).'
+    } else {
+      canceledEl.hidden = true
+      canceledEl.textContent = ''
+    }
+  }
+  const locateBtn = $('wonder-modal-locate')
+  if (locateBtn) locateBtn.hidden = wonderLocateCell === null
+  modal.showModal()
+  $('wonder-modal-ok')?.focus()
+  return true
+}
+
+function scheduleNextWonderPopup() {
+  if (wonderPopupScheduled || !pendingWonderPopups.length || !state || !$('start-screen')?.hidden) return
+  wonderPopupScheduled = true
+  queueMicrotask(() => {
+    wonderPopupScheduled = false
+    if (!pendingWonderPopups.length || !state || !$('start-screen')?.hidden) return
+    if ($('wonder-modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
+        $('finance-menu')?.open || $('science-menu')?.open || $('modal')?.open) return
+    const next = pendingWonderPopups.shift()
+    showWonderPopup(next)
   })
 }
 
@@ -1192,7 +1329,12 @@ function preview(actions, routeBatch = false) {
 }
 
 async function dispatchAdminActions(actions, {fromCityMenu = false} = {}) {
-  if (!state || !actions?.length || manageBusy || !canManageOwnRealm()) return
+  if (!state || !actions?.length || !canManageOwnRealm()) return
+  if (manageBusy) {
+    // Queue rapid clicks (latest wins) so city build changes are never dropped.
+    queuedAdminRequest = {actions, fromCityMenu}
+    return
+  }
   manageBusy = true
   if (fromCityMenu) cityMenuNotice = ''
   controls()
@@ -1252,8 +1394,13 @@ async function dispatchAdminActions(actions, {fromCityMenu = false} = {}) {
     }
   } finally {
     manageBusy = false
+    const pendingAdmin = queuedAdminRequest
+    queuedAdminRequest = null
     if (state) render()
     else controls()
+    if (pendingAdmin && state && canManageOwnRealm()) {
+      queueMicrotask(() => dispatchAdminActions(pendingAdmin.actions, {fromCityMenu: pendingAdmin.fromCityMenu}))
+    }
   }
 }
 
@@ -1313,8 +1460,8 @@ function actionButton(parent, action, label) {
   if (isAdmin) button.dataset.admin = '1'
   button.dataset.conflict = String(!!action.other && plan.some(item => item.other === action.other))
   button.onclick = () => {
-    if (isAdmin && isForeignTurn()) {
-      dispatchAdminActions([action])
+    if (isAdmin && (isForeignTurn() || busy)) {
+      executeCivicActions([action], {fromCityMenu: Boolean($('city-menu')?.open)})
       return
     }
     if (action.unit) unitCycle.pendingAutoAdvanceFrom = action.unit
@@ -2220,6 +2367,8 @@ function renderCityMenu(cityId) {
         preview([...plan, current])
         dismissCityMenu()
       }
+    } else if (state.wonders?.[city.build] && remainingWork > 0) {
+      add(metaRow, 'small', 'Weltwunder: kein Gold-Kauf', 'muted')
     } else if (deficitInfo.goldLocked && remainingWork > 0) {
       add(metaRow, 'small', '🔒 Gold gesperrt', 'high-alert')
     }
@@ -2873,7 +3022,7 @@ function showCities() {
   section.replaceChildren()
   const cities = Object.entries(state.v.cities || {})
   if (!cities.length) return
-  const production = options().filter(action => action.type === 'PRODUCE')
+  const production = adminOptions().filter(action => action.type === 'PRODUCE')
   const {building} = state.special?.[viewer()] || {}
   add(section, 'h3', 'Städte')
   for (const [id, city] of cities) {
@@ -2928,7 +3077,7 @@ function showCities() {
     if (city.wonders?.length) {
       add(card, 'p', 'Weltwunder: ' + city.wonders.join(', '), 'muted')
     }
-    if (!atLiveTurn() || city.build) continue
+    if (!canManageOwnRealm() || city.c !== state.player || city.build) continue
     const actions = production.filter(action => action.city === id)
     if (actions.length) {
       const row = add(card, 'div', undefined, 'action-row')
@@ -4259,6 +4408,7 @@ function renderScienceMenu() {
 function render(center = false) {
   syncDraftPlanWithState()
   observeCityProduction()
+  observeWonderCompletions()
   loadDiplomacySession(state.game)
   reconcileUnitRoutes()
   syncAutoUnitSelection()
@@ -4321,8 +4471,37 @@ function render(center = false) {
   renderRound1Hint()
   controls()
   scheduleUnitRoutes()
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
+}
+
+if ($('wonder-modal')) {
+  const closeWonder = () => $('wonder-modal').close()
+  $('wonder-modal-close')?.addEventListener('click', closeWonder)
+  $('wonder-modal-ok')?.addEventListener('click', closeWonder)
+  $('wonder-modal').addEventListener('click', event => {
+    if (event.target === $('wonder-modal')) closeWonder()
+  })
+  $('wonder-modal-locate')?.addEventListener('click', () => {
+    const targetCell = wonderLocateCell
+    closeWonder()
+    if (targetCell !== null) {
+      selected = targetCell
+      showMap(true)
+      $('map')?.scrollIntoView({block: 'nearest'})
+      showOrders()
+      controls()
+    }
+  })
+  $('wonder-modal').addEventListener('close', () => {
+    activeWonderPopup = null
+    wonderLocateCell = null
+    scheduleNextWonderPopup()
+    scheduleNextCityMenu()
+    scheduleNextDiplomacyEvent()
+    flushPendingAutoSelection()
+  })
 }
 
 $('debug').onclick = () => $('modal').showModal()
@@ -4363,6 +4542,7 @@ $('diplomacy-modal').addEventListener('close', () => {
   }
   activeDiplomacyEvent = null
   activeDiplomacyCiv = null
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
@@ -4386,12 +4566,14 @@ $('city-menu').addEventListener('close', () => {
     cityMenuWasQueued = false
   }
   scheduleUnitRoutes()
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   if (firstResearchRequired() && !firstCityProductionRequired().required) openScienceMenu()
   flushPendingAutoSelection()
 })
 $('modal').addEventListener('close', () => {
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
@@ -4401,6 +4583,7 @@ $('finance-menu').addEventListener('cancel', event => {
   $('finance-menu').close()
 })
 $('finance-menu').addEventListener('close', () => {
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
@@ -4442,6 +4625,7 @@ $('science-menu').addEventListener('cancel', event => {
 })
 $('science-menu').addEventListener('close', () => {
   scheduleUnitRoutes()
+  scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
@@ -4688,6 +4872,7 @@ if (localStorage.antike) {
       loadedFromSave = true
       state = await api('frame?game=' + localStorage.antike)
       syncPersistedCityIds(state)
+      resetWonderTracking(state)
       head = state.n
       $('realm').value = state.player
       if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty

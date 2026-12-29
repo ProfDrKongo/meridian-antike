@@ -360,6 +360,70 @@ class HexAPI(unittest.TestCase):
                     self.assertEqual(resp.status_code, 422, f"expected 422 for {bad_item}")
                 self.assertEqual(verify("idemp_prod"), prom.json()["n"])
 
+    def test_manage_executes_immediately_during_inflight_ai_step_and_verifies(self):
+        import asyncio
+        import httpx
+
+        async def scenario():
+            with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "saves/game.db"):
+                w = new_hex(19, culture=True, disease=True)
+                w["player"] = "A"
+                city_id = next(k for k, v in w["cities"].items() if v["c"] == "A")
+                w["cities"][city_id]["build"] = "Wache"
+                w["cities"][city_id]["work"] = 2
+                app.save("inflight_manage", 0, "human", w, {})
+                # Advance past A's turn so B (AI) is active.
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app.app),
+                    base_url="http://testserver",
+                    headers={"X-Meridian": "1"},
+                ) as client:
+                    f_b = (await client.post("/step?game=inflight_manage&n=0", json=[])).json()
+                    self.assertEqual(f_b["active"], "B")
+                    real_decide = app.decide
+                    ai_started = asyncio.Event()
+                    ai_release = asyncio.Event()
+
+                    async def slow_decide(world, model_name=None):
+                        ai_started.set()
+                        await ai_release.wait()
+                        return await real_decide(world, model_name=model_name)
+
+                    with patch.object(app, "decide", side_effect=slow_decide):
+                        step_task = asyncio.create_task(
+                            client.post(f"/step?game=inflight_manage&n={f_b['n']}", json=[])
+                        )
+                        await asyncio.wait_for(ai_started.wait(), timeout=5.0)
+                        # While B's AI turn is STILL running, both /api/manage calls must complete immediately.
+                        r1 = await asyncio.wait_for(
+                            client.post(
+                                "/api/manage",
+                                json={"game": "inflight_manage", "actions": [{"type": "PRODUCE", "city": city_id, "item": "Kaserne"}]},
+                            ),
+                            timeout=2.0,
+                        )
+                        self.assertEqual(r1.status_code, 200, r1.text)
+                        self.assertEqual(r1.json()["v"]["cities"][city_id]["build"], "Kaserne")
+
+                        r2 = await asyncio.wait_for(
+                            client.post(
+                                "/api/manage",
+                                json={"game": "inflight_manage", "actions": [{"type": "PRODUCE", "city": city_id, "item": "Bote"}]},
+                            ),
+                            timeout=2.0,
+                        )
+                        self.assertEqual(r2.status_code, 200, r2.text)
+                        self.assertEqual(r2.json()["v"]["cities"][city_id]["build"], "Bote")
+                        self.assertFalse(step_task.done(), "AI step should still be awaiting release")
+
+                        ai_release.set()
+                        after_b = await asyncio.wait_for(step_task, timeout=30.0)
+                        self.assertEqual(after_b.status_code, 200, after_b.text)
+                        self.assertEqual(after_b.json()["v"]["cities"][city_id]["build"], "Bote")
+                        self.assertEqual(verify("inflight_manage"), after_b.json()["n"])
+
+        asyncio.run(scenario())
+
     def test_start_menu_defaults_and_music_controls(self):
         with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
             html = client.get("/").text

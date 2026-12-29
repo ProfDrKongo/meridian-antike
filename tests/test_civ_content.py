@@ -76,7 +76,7 @@ class CivContentTests(unittest.TestCase):
         world["civs"]["B"]["tech"].append("Maurer")
         world["civs"]["A"]["gold"] = 30
         world["civs"]["B"]["gold"] = 30
-        world["cities"][city_a_id].update(build=wonder, work=41)
+        world["cities"][city_a_id].update(build=wonder, work=WONDERS[wonder][0] - 1)
         world["cities"][city_b_id].update(build=wonder, work=15)
 
         gold_b_before = world["civs"]["B"]["gold"]

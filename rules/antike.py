@@ -81,14 +81,14 @@ UNIT_EFFECTS = {
 
 # work, gold, required tech (globally unique per game)
 WONDERS = {
-    "Große Pyramiden": [42, 10, "Maurer"],
-    "Große Bibliothek": [40, 10, "Archiv"],
-    "Hängende Gärten": [38, 10, "Maurer"],
-    "Apadana von Persepolis": [40, 12, "Gilde"],
-    "Terrakotta-Armee": [44, 12, "Bogen"],
-    "Große Mauer": [42, 10, "Maurer"],
-    "Großer Leuchtturm": [38, 10, "Optik"],
-    "Seidenstraßen-Tor": [40, 10, "Gilde"],
+    "Große Pyramiden": [105, 10, "Maurer"],
+    "Große Bibliothek": [95, 10, "Archiv"],
+    "Hängende Gärten": [90, 10, "Maurer"],
+    "Apadana von Persepolis": [95, 12, "Gilde"],
+    "Terrakotta-Armee": [110, 12, "Bogen"],
+    "Große Mauer": [100, 10, "Maurer"],
+    "Großer Leuchtturm": [85, 10, "Optik"],
+    "Seidenstraßen-Tor": [95, 12, "Gilde"],
 }
 
 WONDER_EFFECTS = {

@@ -25,11 +25,11 @@ PROJECTS = {
     "Hafenlager": (29, "Optik", 1, "Holz", dict(gold=3, food=2)),
 }
 MONUMENTS = {
-    "Tempel von Karnak": (60, "Maurer", "Stein", dict(culture=3, joy=1)),
-    "Königlicher Garten": (54, "Gilde", "Datteln", dict(food=2, health=2)),
-    "Kaiserliches Observatorium": (64, "Optik", "Kupfer", dict(science=3, culture=1)),
-    "Tempel von Jerusalem": (62, "Archiv", "Zedernholz", dict(stability=2, culture=4)),
-    "Monumentales Wasserwerk": (58, "Maurer", "Stein", dict(capacity=4, health=2, food=1)),
+    "Tempel von Karnak": (130, "Maurer", "Stein", dict(culture=3, joy=1)),
+    "Königlicher Garten": (115, "Gilde", "Datteln", dict(food=2, health=2)),
+    "Kaiserliches Observatorium": (140, "Optik", "Kupfer", dict(science=3, culture=1)),
+    "Tempel von Jerusalem": (135, "Archiv", "Zedernholz", dict(stability=2, culture=4)),
+    "Monumentales Wasserwerk": (120, "Maurer", "Stein", dict(capacity=4, health=2, food=1)),
 }
 LABELS = dict(food="Nahrung", work="Arbeit", gold="Gold", science="Wissen",
               capacity="Versorgung", joy="Zufriedenheit", defense="Stadt-LP",

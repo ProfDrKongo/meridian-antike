@@ -450,6 +450,58 @@
     "wache": {
       "file": "wache.webp",
       "footAnchorY": 0.957
+    },
+    "wonder-apadana": {
+      "file": "wonder-apadana.webp",
+      "path": "/assets/images/wonder-apadana.webp"
+    },
+    "wonder-bibliothek": {
+      "file": "wonder-bibliothek.webp",
+      "path": "/assets/images/wonder-bibliothek.webp"
+    },
+    "wonder-gaerten": {
+      "file": "wonder-gaerten.webp",
+      "path": "/assets/images/wonder-gaerten.webp"
+    },
+    "wonder-garten": {
+      "file": "wonder-garten.webp",
+      "path": "/assets/images/wonder-garten.webp"
+    },
+    "wonder-jerusalem": {
+      "file": "wonder-jerusalem.webp",
+      "path": "/assets/images/wonder-jerusalem.webp"
+    },
+    "wonder-karnak": {
+      "file": "wonder-karnak.webp",
+      "path": "/assets/images/wonder-karnak.webp"
+    },
+    "wonder-leuchtturm": {
+      "file": "wonder-leuchtturm.webp",
+      "path": "/assets/images/wonder-leuchtturm.webp"
+    },
+    "wonder-mauer": {
+      "file": "wonder-mauer.webp",
+      "path": "/assets/images/wonder-mauer.webp"
+    },
+    "wonder-observatorium": {
+      "file": "wonder-observatorium.webp",
+      "path": "/assets/images/wonder-observatorium.webp"
+    },
+    "wonder-pyramiden": {
+      "file": "wonder-pyramiden.webp",
+      "path": "/assets/images/wonder-pyramiden.webp"
+    },
+    "wonder-seidenstrasse": {
+      "file": "wonder-seidenstrasse.webp",
+      "path": "/assets/images/wonder-seidenstrasse.webp"
+    },
+    "wonder-terrakotta": {
+      "file": "wonder-terrakotta.webp",
+      "path": "/assets/images/wonder-terrakotta.webp"
+    },
+    "wonder-wasserwerk": {
+      "file": "wonder-wasserwerk.webp",
+      "path": "/assets/images/wonder-wasserwerk.webp"
     }
   }
 }

@@ -11,6 +11,7 @@ from typing import Any, TypedDict
 import sqlite3
 import uuid
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
@@ -21,10 +22,11 @@ from engine import contracts, culture, disease, resources
 from engine.game import (
     new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
-    apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp,
+    apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp, unit_max_hp, normalize_naval_units,
     economy_summary, economy_advisor, execute_civic_management,
     execute_diplomacy_interaction, legal_admin,
 )
+from engine.strategy import apply_plan
 from difficulty import DEFAULT_LEVEL, HARDEST_LEVEL, LEVELS
 from rules.catalog import END, YIELDS, base_terrain
 
@@ -66,6 +68,10 @@ def load(game,n=-1):
         faction.setdefault("economy_notice", "")
     for unit in world.get("units", {}).values():
         unit.setdefault("fortified", False)
+        unit["hp"] = min(unit_max_hp(unit), max(0, unit["hp"]))
+    for town in world.get("cities", {}).values():
+        town["hp"] = min(city_max_hp(world, town), max(0, town["hp"]))
+    normalize_naval_units(world)
     # JSON object keys are strings. Tile indices inside the engine are integers.
     world["improvements"] = {int(p): imp for p, imp in world.get("improvements", {}).items()}
     return row[0],row[1],world,json.loads(row[3])
@@ -194,13 +200,20 @@ def view(game,n,mode,w,event) -> Frame:
         extra = {**disease.BUILDINGS, **extra}
         effects = {**disease.EFFECTS, **effects}
     # UI-only advisor rows; kept out of the AI prompt snapshot.
-    if human and v and modern:
-        v["projectForecast"] = culture.forecasts(w, viewer, v["options"])
     if v:
+        # Keep the five-field enemy tuples and stored replay frames unchanged.
+        v["units"] = {key: dict(u, maxHp=unit_max_hp(u)) for key, u in v["units"].items()}
+        v["visibleMaxHp"] = {}
+        for ref, *_ in v.get("visibleEnemies", ()):
+            group, key = ref.split(":", 1)
+            piece = w[group][key]
+            v["visibleMaxHp"][ref] = city_max_hp(w, piece) if group == "cities" else unit_max_hp(piece)
         v["economyAdvisor"] = economy_advisor(w, viewer)
         if human:
             v["council"] = council_data(w, viewer, v)
             v["adminOptions"] = legal_admin(w, viewer) if not w.get("winner") and viewer in w.get("civs", {}) else []
+            if modern:
+                v["projectForecast"] = culture.forecasts(w, viewer, v["options"] or v["adminOptions"])
             if "supply" in v:
                 v["tradeBalance"] = contracts.trade_balance(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
@@ -214,7 +227,13 @@ def view(game,n,mode,w,event) -> Frame:
                 buildingEffects=BUILDING_EFFECTS | effects,unitEffects=UNIT_EFFECTS,
                 wonders=WONDERS | (culture.WONDERS if modern else {}),
                 wonderEffects=WONDER_EFFECTS | (culture.WONDER_EFFECTS if modern else {}),
-                wondersBuilt=v.get("wondersBuilt", {}),
+                wondersBuilt={
+                    wname: {
+                        **winfo,
+                        "cityName": w["cities"].get(str(winfo.get("city")), {}).get("name") or "",
+                    }
+                    for wname, winfo in (v.get("wondersBuilt") or {}).items()
+                },
                 victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS)
 
 @app.post("/new")
@@ -459,6 +478,11 @@ async def manage_endpoint(request:Request):
 
 @app.post("/step")
 async def step(game:str,n:int,actions:list[dict],preview:bool=False):
+    ai_world = None
+    ai_actor = None
+    ai_model = MODEL
+    base_idx = n
+    base_mode = "human"
     async with lock:
         idx,mode,w,_ = load(game)
         if w["winner"] or (mode=="human" and w.get("player","A") not in w["civs"]):
@@ -488,17 +512,74 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
             except ValueError as e:
                 raise HTTPException(422,str(e)) from e
             event = dict(source="Mensch",**plan)
+            event.update(actor=c,round=w["round"])
+            notice = result.get("civs", {}).get(c, {}).get("economy_notice")
+            if notice:
+                event["economyNotice"] = notice
+                event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
+            save(game,idx+1,mode,result,event)
+            return view(game,idx+1,mode,result,event)
+        if actions or preview:
+            raise HTTPException(400)
+        ai_world = deepcopy(w)
+        ai_actor = c
+        ai_model = w.get("civ_models", {}).get(c, MODEL)
+        base_idx = idx
+        base_mode = mode
+
+    # Run AI thinking outside the DB lock so /api/manage stays instant during AI turns.
+    result, event = await decide(ai_world, model_name=ai_model)
+
+    # Merge any civic management frames committed while the AI turn was running.
+    replan_world = None
+    async with lock:
+        latest_idx, latest_mode, latest_w, _ = load(game)
+        if latest_w["winner"] or latest_w["active"] != ai_actor:
+            raise HTTPException(409, "Partie beendet oder veralteter Zug")
+        if latest_idx == base_idx:
+            idx, mode, w = base_idx, base_mode, latest_w
+        elif latest_idx > base_idx and _only_admin_frames_between(game, base_idx, latest_idx):
+            try:
+                if "strategy" in event:
+                    result = apply_plan(latest_w, ai_actor, event["strategy"], event["actions"])
+                else:
+                    result = ActionValidator.run(latest_w, ai_actor, event["actions"])
+                idx, mode, w = latest_idx, latest_mode, latest_w
+            except ValueError:
+                replan_world = deepcopy(latest_w)
+                idx, mode, w = latest_idx, latest_mode, latest_w
         else:
-            if actions or preview:
-                raise HTTPException(400)
-            result,event = await decide(w, model_name=w.get("civ_models",{}).get(c,MODEL))
-        event.update(actor=c,round=w["round"])
-        notice = result.get("civs", {}).get(c, {}).get("economy_notice")
+            raise HTTPException(409, "Partie beendet oder veralteter Zug")
+        if replan_world is None:
+            event.update(actor=ai_actor, round=w["round"])
+            notice = result.get("civs", {}).get(ai_actor, {}).get("economy_notice")
+            if notice:
+                event["economyNotice"] = notice
+                event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
+            save(game, idx + 1, mode, result, event)
+            return view(game, idx + 1, mode, result, event)
+
+    # Rare fallback if interleaved civic changes invalidated the AI's drafted action.
+    result, event = await decide(replan_world, model_name=ai_model)
+    async with lock:
+        latest_idx, latest_mode, latest_w, _ = load(game)
+        if latest_w["winner"] or latest_w["active"] != ai_actor:
+            raise HTTPException(409, "Partie beendet oder veralteter Zug")
+        if latest_idx > idx and _only_admin_frames_between(game, idx, latest_idx):
+            if "strategy" in event:
+                result = apply_plan(latest_w, ai_actor, event["strategy"], event["actions"])
+            else:
+                result = ActionValidator.run(latest_w, ai_actor, event["actions"])
+            idx, mode, w = latest_idx, latest_mode, latest_w
+        elif latest_idx != idx:
+            raise HTTPException(409, "Partie beendet oder veralteter Zug")
+        event.update(actor=ai_actor, round=w["round"])
+        notice = result.get("civs", {}).get(ai_actor, {}).get("economy_notice")
         if notice:
             event["economyNotice"] = notice
             event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
-        save(game,idx+1,mode,result,event)
-        return view(game,idx+1,mode,result,event)
+        save(game, idx + 1, mode, result, event)
+        return view(game, idx + 1, mode, result, event)
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

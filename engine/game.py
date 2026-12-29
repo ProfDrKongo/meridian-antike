@@ -81,6 +81,10 @@ def unit_max_hp(unit):
 def has_wonder(w, c, name):
     return w.get("wonders_built", {}).get(name, {}).get("civ") == c
 
+
+def is_wonder_item(w, name):
+    return bool(name and (name in WONDERS or (civic.enabled(w) and name in civic.WONDERS)))
+
 def city_max_hp(w, town):
     limit = city_hp(town["c"])
     if "Stadtmauer" in town.get("buildings", ()):
@@ -1380,7 +1384,7 @@ def legal(w,c):
     for j,t in owned(w,c,"cities").items():
         if t["build"]:
             remaining = city_work_remaining(w, c, t)
-            if remaining and f["gold"] >= 0 and f["gold"] >= rush_gold(remaining):
+            if remaining and not is_wonder_item(w, t["build"]) and f["gold"] >= 0 and f["gold"] >= rush_gold(remaining):
                 opts.append(dict(type="RUSH_BUY", city=j))
             if not modern or len(t.get("queue", ())) >= 4:
                 continue
@@ -1795,7 +1799,7 @@ def economy_advisor(w, c):
             work_factors=work_breakdown(w, town),
             rounds_remaining=(remaining + work_per_turn - 1) // work_per_turn
             if project and remaining > 0 and work_per_turn > 0 else 0,
-            rush_cost=rush_gold(remaining) if project else 0,
+            rush_cost=0 if is_wonder_item(w, project) else (rush_gold(remaining) if project else 0),
         ))
     cities.sort(key=lambda item: (-item["upkeep"], -item["gold_income"], item["id"]))
     net = summary["net_per_turn"]

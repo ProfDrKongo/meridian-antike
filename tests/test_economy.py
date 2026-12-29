@@ -450,6 +450,34 @@ class EconomyTests(unittest.TestCase):
             app.save("economy", 1, "arena", result, dict(actor="A", actions=actions))
             self.assertEqual(verify("economy"), 1)
 
+    def test_wonders_rebalanced_no_rush_buy_and_view_exposes_city_name(self):
+        import app
+        from rules.antike import WONDERS
+        from rules.high_cultures import MONUMENTS
+        for name, (work, *_) in WONDERS.items():
+            self.assertGreaterEqual(work, 85, f"{name} too cheap: {work}")
+        for name, (work, *_) in MONUMENTS.items():
+            self.assertGreaterEqual(work, 115, f"{name} too cheap: {work}")
+
+        world = new_hex(19, culture=True, disease=True)
+        city_id = next(k for k, v in world["cities"].items() if v["c"] == "A")
+        world["civs"]["A"]["tech"].append("Maurer")
+        world["civs"]["A"]["gold"] = 500
+        # Normal building still allows RUSH_BUY.
+        world["cities"][city_id].update(build="Kaserne", work=1)
+        self.assertTrue(any(a["type"] == "RUSH_BUY" and a["city"] == city_id for a in legal(world, "A")))
+        # Classic wonder strictly blocks RUSH_BUY even with 500 gold.
+        world["cities"][city_id].update(build="Große Pyramiden", work=1)
+        self.assertFalse(any(a["type"] == "RUSH_BUY" and a["city"] == city_id for a in legal(world, "A")))
+        # Culture monument strictly blocks RUSH_BUY.
+        world["cities"][city_id].update(build="Tempel von Karnak", work=1)
+        self.assertFalse(any(a["type"] == "RUSH_BUY" and a["city"] == city_id for a in legal(world, "A")))
+        # app.view enriches wondersBuilt with cityName without mutating world.
+        world["wonders_built"]["Große Pyramiden"] = dict(civ="A", city=city_id, round=12)
+        frame = app.view("wonder_view", 0, "human", world, {})
+        self.assertEqual(frame["wondersBuilt"]["Große Pyramiden"]["cityName"], world["cities"][city_id]["name"])
+        self.assertNotIn("cityName", world["wonders_built"]["Große Pyramiden"])
+
 
 if __name__ == "__main__":
     unittest.main()

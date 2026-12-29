@@ -171,7 +171,7 @@ class Cities(unittest.TestCase):
             t.update(culture=25, buildings=[culture.REQUIRES[name]])
             w["civs"]["A"]["tech"] = ["Maurer","Gilde","Archiv","Optik"]
             self.assertIn(order("PRODUCE", item=name), legal(w, "A"))
-            t.update(build=name, work=63)
+            t.update(build=name, work=culture.WONDERS[name][0] - 1)
             w["cities"]["47"].update(build=name, work=23, queue=["Wache"], queueWork=[4])
             w["cities"]["190"].update(build="Bote", queue=[name], queueWork=[0])
             finish(w, "A")
