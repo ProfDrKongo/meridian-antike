@@ -882,6 +882,7 @@ dialog::backdrop { background: #090c0ae6 }
   color: inherit; text-align: left; line-height: 1.18;
 }
 button.tech-card-main:hover:not(:disabled) { background: #fff6da8c; border: 0 }
+.tech-card-main:focus-visible { outline: 2px solid #0e6f7a; outline-offset: -3px; background: #fff6da8c }
 .tech-art-wrap {
   display: block; width: 56px; height: 56px; aspect-ratio: 1 / 1; flex-shrink: 0;
   border-radius: 6px; overflow: hidden;
@@ -911,6 +912,7 @@ button.tech-card-main:hover:not(:disabled) { background: #fff6da8c; border: 0 }
   background: linear-gradient(180deg, #1a7a85, #0f4e56);
   border-color: #a8eef5; color: #fff8e6;
 }
+.tech-info-btn:focus-visible { outline: 2px solid #0e6f7a; outline-offset: 1px }
 .tech-card[data-status="Verfügbar"] { background: #fff7dd; color: #17453b; border: 2px solid #357060 }
 .tech-card[data-status="Erforscht"] { background: #d6e4d3; color: #1b3d33; border-color: #2c6656 }
 .tech-card[data-status="In Forschung"] { background: #ffdf8c; border: 2px solid #9e5220; color: #361c08; box-shadow: 0 0 0 2px #d9822b55, 0 3px 8px #432b1744 }

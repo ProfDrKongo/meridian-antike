@@ -245,7 +245,7 @@ export function createCouncil({getState, required = () => false, renderScience =
     const trigger = byId('council-button')
     if (trigger) trigger.setAttribute('aria-expanded', 'false')
     if (lastOpener && !document.querySelector('dialog[open]') &&
-        (document.activeElement === document.body || !document.activeElement)) {
+        (!document.activeElement || document.activeElement === document.body || dialog.contains(document.activeElement))) {
       lastOpener.focus?.({preventScroll: true})
     }
     lastOpener = null
@@ -253,6 +253,7 @@ export function createCouncil({getState, required = () => false, renderScience =
 
   function show(index = active, focus = true) {
     const state = getState()
+    if (!state) return
     if (!dialog.open) lastOpener = byId('council-button')
     const trigger = byId('council-button')
     if (trigger) trigger.setAttribute('aria-expanded', 'true')

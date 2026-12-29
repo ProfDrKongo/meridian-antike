@@ -143,6 +143,9 @@ test('advisor council sits in masthead with 7 webp tab artworks, science body, a
   assert.match(councilJs, /button\.title\s*=\s*name\s*\+\s*' \(F'/)
   assert.match(councilJs, /aria-disabled/)
   assert.match(councilJs, /aria-expanded/)
+  assert.match(councilJs, /if\s*\(!state\)\s*return/)
+  assert.match(councilJs, /dialog\.contains\(document\.activeElement\)/)
+  assert.ok(fs.existsSync(path.join(root, 'tests', 'ui_e2e_smoke.mjs')), 'missing tests/ui_e2e_smoke.mjs')
   const legacyMemphis = new RegExp('memphis\\.' + 'png', 'i')
   for (const cssName of ['high-cultures.css', 'imperium.css']) {
     const css = fs.readFileSync(path.join(root, 'ui', cssName), 'utf8')

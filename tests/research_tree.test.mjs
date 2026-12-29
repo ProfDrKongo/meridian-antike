@@ -150,4 +150,6 @@ test('Science menu and F6 council CSS preserve aspect ratio, queue path styling,
   assert.match(styleCss, /@media\s*\(max-height:\s*820px\)/)
   assert.match(councilCss, /@media\s*\(max-height:\s*820px\)/)
   assert.match(councilCss, /scrollbar-width:\s*thin/)
+  assert.match(styleCss, /\.tech-card-main:focus-visible\s*\{[^}]*outline:/)
+  assert.match(styleCss, /\.tech-info-btn:focus-visible\s*\{[^}]*outline:/)
 })
