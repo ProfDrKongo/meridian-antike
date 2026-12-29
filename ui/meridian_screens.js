@@ -1,24 +1,41 @@
 (() => {
+  const SHARED_UNIT_SPRITES = Object.freeze({
+    Schütze: '/assets/images/Schuetze.jpeg',
+    Reiter: '/assets/images/Reiter.jpeg',
+    Katapult: '/assets/images/Katapult.jpeg',
+    Streitwagen: '/assets/images/Aegypten-Streitwagen.jpeg',
+    'Nil-Bote': '/assets/images/Aegypten-Nil-Bote.jpeg',
+    Unsterbliche: '/assets/images/Perser-Unsterbliche.jpeg',
+    'Königsbote': '/assets/images/Perser-Koenigsbote.jpeg',
+    Armbrustschütze: '/assets/images/China-Armbrustschuetze.jpeg',
+    'Han-Pionier': '/assets/images/China-Han-Pionier.jpeg',
+    Schleuderer: '/assets/images/Israel-Schleuderer.jpeg',
+    Makkabäer: '/assets/images/Israel-Makkabaeer.jpeg',
+  })
   const UNIT_SPRITES = Object.freeze({
     A: Object.freeze({
+      ...SHARED_UNIT_SPRITES,
       Siedler: '/assets/images/siedler.png',
       Bauarbeiter: '/assets/images/bauarbeiter.png',
       Wache: '/assets/images/wache.png',
       Bote: '/assets/images/bote.png',
     }),
     B: Object.freeze({
+      ...SHARED_UNIT_SPRITES,
       Siedler: '/assets/images/Perser-Siedler.jpeg',
       Bauarbeiter: '/assets/images/Perser-Bauarbeiter.jpeg',
       Wache: '/assets/images/Perser-Wache.jpeg',
       Bote: '/assets/images/Perser-Bote.jpeg',
     }),
     C: Object.freeze({
+      ...SHARED_UNIT_SPRITES,
       Siedler: '/assets/images/China-Siedler.jpeg',
       Bauarbeiter: '/assets/images/China-Bauarbeiter.jpeg',
       Wache: '/assets/images/China-Wache.jpeg',
       Bote: '/assets/images/China-Bote.jpeg',
     }),
     D: Object.freeze({
+      ...SHARED_UNIT_SPRITES,
       Siedler: '/assets/images/Israel-Siedler.jpeg',
       Bauarbeiter: '/assets/images/Israel-Bauarbeiter.jpeg',
       Wache: '/assets/images/Israel-Wache.jpeg',
@@ -89,13 +106,31 @@
     }),
   })
 
+  function illustratedUnitSvg(kind, civ) {
+    const accent = CIV_COLORS[civ] || '#c8a878'
+    const icon = UNIT_ICONS[kind] || '⚔'
+    const safeTitle = String(kind || 'Einheit').replace(/[<>&"']/g, '')
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="${safeTitle}">` +
+      `<defs><radialGradient id="g" cx="50%" cy="42%" r="56%">` +
+      `<stop offset="0%" stop-color="#fffdf7"/><stop offset="72%" stop-color="#f3e3c2"/><stop offset="100%" stop-color="#d5b47e"/></radialGradient></defs>` +
+      `<circle cx="48" cy="48" r="43" fill="url(#g)" stroke="#9e783d" stroke-width="3"/>` +
+      `<circle cx="48" cy="48" r="36" fill="none" stroke="${accent}" stroke-width="2.4" opacity=".85"/>` +
+      `<path d="M48 16 L66 28 L62 56 Q48 72 48 76 Q48 72 34 56 L30 28 Z" fill="#2c2419" stroke="#c89f55" stroke-width="2.2"/>` +
+      `<text x="48" y="54" text-anchor="middle" font-size="28" fill="#ffe7b0">${icon}</text>` +
+      `</svg>`
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
+  }
+
   function resolveUnitAsset(kind, civ) {
-    const sprite = UNIT_SPRITES[civ]?.[kind] || null
+    if (!kind || kind === 'Stadt') {
+      return { sprite: null, icon: '🏛', color: CIV_COLORS[civ] || '#d8c6a3', mode: 'none' }
+    }
+    const raster = UNIT_SPRITES[civ]?.[kind] || SHARED_UNIT_SPRITES[kind] || null
     return {
-      sprite,
+      sprite: raster || illustratedUnitSvg(kind, civ),
       icon: UNIT_ICONS[kind] || '⚔',
       color: CIV_COLORS[civ] || '#d8c6a3',
-      mode: sprite ? 'sprite' : 'vector',
+      mode: raster ? 'sprite' : 'vector',
     }
   }
   const LOWEST_DIFFICULTY = 'serf'
@@ -190,7 +225,8 @@
       return LEADERS[civ] || null
     },
     unitSprite(kind, civ) {
-      return UNIT_SPRITES[civ]?.[kind] || null
+      if (!kind || kind === 'Stadt') return null
+      return UNIT_SPRITES[civ]?.[kind] || SHARED_UNIT_SPRITES[kind] || illustratedUnitSvg(kind, civ)
     },
     resolveUnitAsset,
     unitIcon(kind) {

@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as T from '../ui/vendor/three.module.js'
+import {models} from '../ui/world-models.js'
 import {
   adjacentCityId,
   buildCityViewModel,
+  formatSectorTooltip,
+  formatYieldSymbols,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
 } from '../ui/city-view.mjs'
@@ -120,11 +124,56 @@ test('City view model & SVG dynamically reflect buildings, wonders, irrigation, 
   assert.ok(allTf.some(tf => tf.kind === 'FARM' && tf.underConstruction))
 
   const svg = renderCityDioramaSvg(model)
+  assert.doesNotMatch(svg, /class="cv-tile"/, 'legacy 7-hex tile layout must be gone')
+  assert.match(svg, /viewBox="0 0 960 340"/)
+  assert.match(svg, /data-building="Stadtkern"/)
   assert.match(svg, /data-building="Aquädukt"/)
   assert.match(svg, /data-building="Große Pyramiden"/)
+  assert.match(svg, /class="cv-scaffold"/, 'active build must render visible construction scaffolding')
   assert.match(svg, /data-terraform="IRRIGATION"/)
   assert.match(svg, /data-terraform="ROAD"/)
 
   assert.equal(adjacentCityId(sampleCities, 'A', '37', 1), '55')
   assert.equal(adjacentCityId(sampleCities, 'A', '37', -1), '55')
+})
+
+test('Yield symbols and 3D civic buildings avoid mini numbers and render real 3D structures', () => {
+  const symbols = formatYieldSymbols([3, 1, 2, 0])
+  assert.deepEqual(symbols.map(s => s.pips), ['🌾🌾🌾', '⚒', '🪙🪙'])
+  const tip = formatSectorTooltip({
+    cell: 38,
+    terrain: 'Fluss',
+    resource: 'Weizen',
+    yields: [3, 1, 2, 0],
+    terraforms: [{label: 'Bewässerung'}, {label: 'Straße'}],
+  })
+  assert.match(tip, /3 Nahrung/)
+  assert.match(tip, /Bewässerung, Straße/)
+
+  const baseGroup = new T.Group()
+  models(T, baseGroup, {pieces: [{k: 'Stadt', p: 0, c: 'A', pop: 3, buildings: []}]}, [{x: 0, z: 0, kind: 'Aue'}], () => 0)
+  const baseCount = baseGroup.children.reduce((n, m) => n + m.count, 0)
+
+  const builtGroup = new T.Group()
+  models(
+    T,
+    builtGroup,
+    {
+      pieces: [{
+        k: 'Stadt',
+        p: 0,
+        c: 'A',
+        pop: 3,
+        build: 'Heilhaus',
+        work: 8,
+        buildCost: 20,
+        buildings: ['Versammlungshalle', 'Speicherhof', 'Brunnen', 'Heiligtum', 'Aquädukt', 'Kaserne', 'Bibliothek', 'Zisterne'],
+      }],
+    },
+    [{x: 0, z: 0, kind: 'Aue'}],
+    () => 0
+  )
+  const builtCount = builtGroup.children.reduce((n, m) => n + m.count, 0)
+  assert.ok(builtCount > baseCount + 40, `expected civic buildings to add 3D geometry (${builtCount} vs ${baseCount})`)
+  assert.ok(builtGroup.children.length <= 20, `expected <= 20 instanced batches, got ${builtGroup.children.length}`)
 })

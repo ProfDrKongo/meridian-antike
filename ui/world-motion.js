@@ -1,4 +1,4 @@
-﻿// Transitions use the visible snapshots only. No extra engine queries.
+// Transitions use the visible snapshots only. No extra engine queries.
 export function motion(T, group, before, after, cells, height) {
   const prior = new Map(before.pieces.map(p => [p.id, p]))
   const shifts = new Map()
@@ -18,7 +18,7 @@ export function motion(T, group, before, after, cells, height) {
     const source = prior.get('units:'+action.unit), target = prior.get(action.target)
     if (!source || !target || !visible.has(source.p) || !visible.has(target.p)) continue
     const a = cells[source.p], b = cells[target.p]
-    const ranged = Math.hypot(a.x-b.x,a.z-b.z)>1.8 || /Schütze|schütze/.test(source.k)
+    const ranged = Math.hypot(a.x-b.x,a.z-b.z)>1.8 || /Schütze|schütze|Schleuderer|Katapult/.test(source.k)
     const bolt = new T.Mesh(new T.ConeGeometry(.05,.46,6),new T.MeshBasicMaterial({color:0xffe6a1}))
     const sparks = new T.InstancedMesh(new T.IcosahedronGeometry(.056),new T.MeshBasicMaterial({color:0xffbb46}),14)
     sparks.frustumCulled = false

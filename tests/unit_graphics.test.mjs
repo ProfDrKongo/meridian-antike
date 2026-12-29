@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import vm from 'node:vm'
+import {fileURLToPath} from 'node:url'
+import * as T from '../ui/vendor/three.module.js'
+import {models} from '../ui/world-models.js'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ALL_UNITS = [
+  'Wache', 'Bote', 'Siedler', 'Bauarbeiter', 'Schütze', 'Reiter', 'Katapult',
+  'Streitwagen', 'Nil-Bote', 'Unsterbliche', 'Königsbote', 'Armbrustschütze',
+  'Han-Pionier', 'Schleuderer', 'Makkabäer',
+]
+
+function buildScene(pieces) {
+  const group = new T.Group()
+  const maxCell = Math.max(0, ...pieces.map(p => p.p || 0))
+  const cells = Array.from({length: maxCell + 1}, (_, i) => ({x: 2 * i, z: 0, kind: 'Aue'}))
+  models(T, group, {pieces, colors: {A: '#f4c76b', B: '#e97d63', C: '#6fd2cf', D: '#a79eff'}}, cells, () => 0)
+  const count = group.children.reduce((sum, m) => sum + m.count, 0)
+  return {group, count}
+}
+
+function geometrySignature(group) {
+  return JSON.stringify(
+    group.children.map(m => [m.geometry.type, m.count, m.instanceMatrix.array.slice(0, 16).map(v => Math.round(v * 1000))])
+  )
+}
+
+test('All 15 unit types build finite 3D miniatures across all 4 realms within batch budget', () => {
+  const pieces = []
+  let idx = 0
+  for (const c of ['A', 'B', 'C', 'D']) {
+    for (const k of ALL_UNITS) {
+      pieces.push({id: `units:${idx}`, k, c, p: idx, hp: 8, maxHp: 8, fortified: idx % 5 === 0, used: idx % 7 === 0})
+      idx++
+    }
+  }
+  const {group, count} = buildScene(pieces)
+  assert.ok(count > 1500, `expected rich miniature detail, got ${count} instances`)
+  assert.ok(group.children.length <= 20, `expected <= 20 batched meshes, got ${group.children.length}`)
+  for (const mesh of group.children) {
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite), 'non-finite matrix entry found')
+  }
+})
+
+test('Cultural helmets & shields give each realm distinct 3D guard geometry and bespoke special units differ', () => {
+  const guardSigs = ['A', 'B', 'C', 'D'].map(c =>
+    geometrySignature(buildScene([{id: 'units:1', k: 'Wache', c, p: 0, hp: 8, maxHp: 8}]).group)
+  )
+  assert.equal(new Set(guardSigs).size, 4, 'each realm Wache should have distinct cultural 3D geometry')
+
+  const specialSigs = [
+    ['A', 'Streitwagen'],
+    ['A', 'Nil-Bote'],
+    ['B', 'Unsterbliche'],
+    ['B', 'Königsbote'],
+    ['C', 'Armbrustschütze'],
+    ['C', 'Han-Pionier'],
+    ['D', 'Schleuderer'],
+    ['D', 'Makkabäer'],
+  ].map(([c, k]) => geometrySignature(buildScene([{id: 'units:1', k, c, p: 0, hp: 8, maxHp: 8}]).group))
+  assert.equal(new Set(specialSigs).size, 8, 'every special unit should have bespoke 3D miniature geometry')
+})
+
+test('3D tile stacks render up to 5 miniatures visibly in formation', () => {
+  let prev = 0
+  for (let size = 1; size <= 5; size++) {
+    const stack = Array.from({length: size}, (_, i) => ({
+      id: `units:${i}`, k: 'Wache', c: 'A', p: 0, hp: 8, maxHp: 8,
+    }))
+    const {count} = buildScene(stack)
+    assert.ok(count > prev, `stack size ${size} should render more instances than ${size - 1}`)
+    prev = count
+  }
+})
+
+test('MeridianScreens resolves every catalog unit to an existing painted image and provides SVG fallback', () => {
+  const jsSource = fs.readFileSync(path.join(root, 'ui', 'meridian_screens.js'), 'utf8')
+  const cssSource = fs.readFileSync(path.join(root, 'ui', 'meridian_screens.css'), 'utf8')
+
+  const unitSpriteRule = cssSource.split('.unit-sprite')[1].split('}')[0]
+  assert.ok(!unitSpriteRule.includes('mix-blend-mode: multiply'), '.unit-sprite must not darken portraits via multiply')
+
+  const sandbox = {
+    window: {requestAnimationFrame: () => {}},
+    document: {
+      getElementById: () => ({
+        value: 'A',
+        hidden: false,
+        inert: false,
+        disabled: false,
+        textContent: '',
+        addEventListener: () => {},
+        focus: () => {},
+      }),
+    },
+  }
+  vm.runInNewContext(jsSource, sandbox)
+  const screens = sandbox.window.MeridianScreens
+  assert.ok(screens, 'MeridianScreens global initialized')
+  assert.equal(screens.unitSprite('Stadt', 'A'), null, 'Stadt must not render as a unit token')
+
+  for (const civ of ['A', 'B', 'C', 'D']) {
+    for (const kind of ALL_UNITS) {
+      const asset = screens.resolveUnitAsset(kind, civ)
+      assert.equal(asset.mode, 'sprite', `expected painted sprite for ${civ}/${kind}`)
+      assert.ok(asset.sprite.startsWith('/assets/images/'), `unexpected path ${asset.sprite}`)
+      const diskFile = path.join(root, asset.sprite.slice(1))
+      assert.ok(fs.existsSync(diskFile), `missing sprite file on disk: ${diskFile}`)
+    }
+  }
+
+  const fallback = screens.resolveUnitAsset('Unbekannte Garde', 'A')
+  assert.equal(fallback.mode, 'vector')
+  assert.ok(fallback.sprite.startsWith('data:image/svg+xml;utf8,'))
+})

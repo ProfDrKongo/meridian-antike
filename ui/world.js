@@ -3,9 +3,9 @@ import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
-import {motion} from './world-motion.js'
+import {motion} from './world-motion.js?v=units3'
 import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=seuchen1'
+import {models} from './world-models.js?v=cityscene1'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
 
@@ -202,27 +202,44 @@ export function createWorld(host, fallback, forceCPU=false) {
     ctx.lineWidth=width
     ctx.stroke()
   }
-  function fortificationBadge(x,y,size){
-    const r=Math.max(6,size*.17)
+  function groundRing(c,radius,color,width,alpha=1,lift=.025){
+    ctx.save()
+    ctx.globalAlpha=alpha
+    ctx.beginPath()
+    for(let i=0;i<=28;i++){
+      const a=i/28*Math.PI*2
+      const [x,y]=point(c.x+Math.cos(a)*radius,c.z+Math.sin(a)*radius,lift)
+      if(i) ctx.lineTo(x,y)
+      else ctx.moveTo(x,y)
+    }
+    ctx.closePath()
+    ctx.strokeStyle='#08131c99'
+    ctx.lineWidth=width+2
+    ctx.stroke()
+    ctx.strokeStyle=color
+    ctx.lineWidth=width
+    ctx.stroke()
+    ctx.restore()
+  }
+  // Small shield with a battlement glyph: reads at a glance without a letter
+  // and stays beside the plinth so the unit silhouette remains clear.
+  function fortificationBadge(x,y,r){
     ctx.save()
     ctx.beginPath()
-    ctx.moveTo(x,y-r)
-    ctx.lineTo(x+r*.78,y-r*.52)
-    ctx.lineTo(x+r*.62,y+r*.28)
-    ctx.lineTo(x,y+r)
-    ctx.lineTo(x-r*.62,y+r*.28)
-    ctx.lineTo(x-r*.78,y-r*.52)
+    ctx.moveTo(x-r*.92,y-r*.78)
+    ctx.lineTo(x+r*.92,y-r*.78)
+    ctx.lineTo(x+r*.92,y+r*.12)
+    ctx.quadraticCurveTo(x+r*.86,y+r*.78,x,y+r*1.06)
+    ctx.quadraticCurveTo(x-r*.86,y+r*.78,x-r*.92,y+r*.12)
     ctx.closePath()
-    ctx.fillStyle='#174c66f2'
+    ctx.fillStyle='#123547f2'
     ctx.strokeStyle='#ffe09a'
     ctx.lineWidth=Math.max(1,r*.16)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle='#fff1c2'
-    ctx.font='bold '+Math.max(7,r*.9)+'px system-ui,sans-serif'
-    ctx.textAlign='center'
-    ctx.textBaseline='middle'
-    ctx.fillText('V',x,y+r*.04)
+    ctx.fillStyle='#ffedbe'
+    ctx.fillRect(x-r*.56,y-r*.06,r*1.12,r*.34)
+    for(const dx of [-.56,-.19,.21]) ctx.fillRect(x+r*dx,y-r*.42,r*.35,r*.38)
     ctx.restore()
   }
   function outline(cell,color,width,inset=1,owner){
@@ -329,13 +346,8 @@ export function createWorld(host, fallback, forceCPU=false) {
         outline(pulseCell, '#ffe98a', 2.4 + 2.4 * wave, 1.0 + 0.04 * wave)
         ctx.globalAlpha = 0.92
         outline(pulseCell, '#ffda67', 2.4)
-        const [px, py] = point(pulseCell.x, pulseCell.z, .12)
-        ctx.beginPath()
-        ctx.arc(px, py, Math.max(10, scale * (0.28 + 0.09 * wave)), 0, Math.PI * 2)
-        ctx.strokeStyle = '#ffe98a'
-        ctx.lineWidth = 2.2
-        ctx.globalAlpha = 0.22 + 0.45 * wave
-        ctx.stroke()
+        groundRing(pulseCell,.385+.025*wave,'#ffe98a',2.2+1.4*wave,.30+.55*wave,.03)
+        groundRing(pulseCell,.385,'#ffda67',2.2,.92,.03)
         ctx.restore()
       }else{
         outline(cells[data.selected],'#ffda67',3)
@@ -373,7 +385,11 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.fillRect(x-length/2-1,top-1,length+2,4)
       ctx.fillStyle=p.hp<p.maxHp*.4?'#ff855a':color
       ctx.fillRect(x-length/2,top,length*clamp(p.hp/p.maxHp,0,1),2)
-      if(p.fortified && !city) fortificationBadge(x+15,base-5,12)
+      if(p.fortified && !city){
+        const fx=c.x+(offset?.x||0), fz=c.z+(offset?.z||0)
+        const [ux,uy]=point(fx,fz,.02)
+        fortificationBadge(ux+.43*scale,uy+.12*scale,clamp(scale*.2,7,11))
+      }
       if(data.readyCells.includes(p.p)){
         ctx.beginPath()
         ctx.arc(x-length/2-3,top,3.5,0,Math.PI*2)
@@ -827,6 +843,108 @@ export function createWorld(host, fallback, forceCPU=false) {
     else return
     e.preventDefault()
   }
+  const snapCam = new T.PerspectiveCamera(22.5, 960 / 340, .1, 180)
+  const snapVec = new T.Vector3()
+  function snapshotCity(cityCell, outCanvas, opts = {}) {
+    const c = cells?.[cityCell]
+    if (!c || !ground || !outCanvas) return null
+    const outCtx = outCanvas.getContext('2d')
+    if (!outCtx) return null
+    const cssW = Math.max(320, Number(opts.width) || 960)
+    const cssH = Math.max(180, Number(opts.height) || 340)
+    const ratio = cpu ? 1 : Math.min(1.75, window.devicePixelRatio || 1)
+    outCanvas.width = Math.round(cssW * ratio)
+    outCanvas.height = Math.round(cssH * ratio)
+
+    const savedEffects = effects.visible
+    const savedFogColor = haze.color.getHex()
+    const savedFogNear = haze.near
+    const savedFogFar = haze.far
+
+    try {
+      effects.visible = false
+      const snapPitch = T.MathUtils.degToRad(34)
+      const snapYaw = -0.15
+      const snapDist = 6.95
+      const baseY = ground.height(c.x, c.z)
+      const aimY = baseY + 0.17
+      const aimZ = c.z + 0.07
+      snapCam.aspect = cssW / cssH
+      snapCam.fov = 22.5
+      snapCam.position.set(
+        c.x + snapDist * Math.sin(snapYaw) * Math.cos(snapPitch),
+        aimY + snapDist * Math.sin(snapPitch),
+        aimZ + snapDist * Math.cos(snapYaw) * Math.cos(snapPitch)
+      )
+      snapCam.lookAt(c.x, aimY, aimZ)
+      snapCam.updateProjectionMatrix()
+      snapCam.updateMatrixWorld()
+
+      haze.color.setHex(air.day)
+      haze.near = 10.5
+      haze.far = 28
+      sky(0.35, currentSeason || 'summer', 'clear', 'day', c.x, c.z, 3.6)
+      ground.animate?.(0.35)
+      flora?.(0.35, 3.6, snapCam, currentSeason || 'summer')
+      actors?.(0.35, null, 'day', false)
+
+      if (!cpu) renderer.setPixelRatio(ratio)
+      renderer.setSize(cssW, cssH, false)
+      renderer.render(scene, snapCam)
+
+      outCtx.clearRect(0, 0, outCanvas.width, outCanvas.height)
+      outCtx.drawImage(canvas, 0, 0, outCanvas.width, outCanvas.height)
+
+      const projectPoint = (wx, wz, lift = 0) => {
+        snapVec.set(wx, ground.height(wx, wz) + lift, wz).project(snapCam)
+        return {
+          u: (1 + snapVec.x) * 50,
+          v: (1 - snapVec.y) * 50,
+          inView: snapVec.z < 1 && Math.abs(snapVec.x) <= 1.02 && Math.abs(snapVec.y) <= 1.02,
+        }
+      }
+
+      const ringProjections = (opts.ringCells || []).map(cellIdx => {
+        const rc = cells[cellIdx]
+        if (!rc) return null
+        return {cell: cellIdx, ...projectPoint(rc.x, rc.z, 0.12)}
+      }).filter(Boolean)
+
+      const buildingProjections = (opts.buildingAnchors || []).map(anchor => ({
+        ...anchor,
+        ...projectPoint(c.x + (anchor.dx || 0), c.z + (anchor.dz || 0), anchor.lift ?? 0.36),
+      }))
+
+      return {
+        ok: true,
+        mode: cpu ? 'cpu-3d' : 'webgl-3d',
+        ringProjections,
+        buildingProjections,
+      }
+    } catch (err) {
+      console.warn('3D-Stadtansicht Fallback:', err)
+      return null
+    } finally {
+      effects.visible = savedEffects
+      haze.color.setHex(savedFogColor)
+      haze.near = savedFogNear
+      haze.far = savedFogFar
+      if (w && h) {
+        const mainRatio = Math.min(2, window.devicePixelRatio || 1)
+        if (!cpu) renderer.setPixelRatio(Math.min(1.5, mainRatio))
+        renderer.setSize(w, h, false)
+        const t = reduced.matches ? 0 : performance.now() / 1000
+        view()
+        const light = atmosphere(t)
+        flora?.(t, zoom, camera, currentSeason)
+        actors?.(t, shifts, light, spare())
+        renderer.render(scene, camera)
+        overlayMap(t)
+      }
+      dirty = true
+    }
+  }
+
   function dispose(){
     pause()
     document.removeEventListener('keydown',escapeFlight,true)
@@ -834,5 +952,5 @@ export function createWorld(host, fallback, forceCPU=false) {
     release(scene)
     renderer.dispose()
   }
-  return {draw,pause,dispose}
+  return {draw,pause,dispose,snapshotCity}
 }

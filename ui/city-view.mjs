@@ -3,32 +3,50 @@
  *
  * Read-only view model derived strictly from the player's snapshot:
  * - Never mutates game state or affects audit.verify().
- * - Deterministic building & terraforming layer resolution with safe fallbacks.
+ * - Provides 3D plot anchors for world.snapshotCity() and a full-bleed,
+ *   perspective 2.5D city & countryside panorama SVG fallback (zero flat hexes).
  */
 import {firstOwnCityId, compareCityIds} from './round1-gate.mjs'
 import {adjacentCells} from './unit-routes.mjs'
 
 export const BUILDING_VISUALS = Object.freeze({
-  Palast: {svgKind: 'palace', icon: '♛', category: 'civic', slot: 0},
-  Stadtmauer: {svgKind: 'wall', icon: '🏰', category: 'defense', slot: 1},
-  Kaserne: {svgKind: 'barracks', icon: '⚔', category: 'military', slot: 2},
-  Kornspeicher: {svgKind: 'granary', icon: '🌾', category: 'food', slot: 3},
-  Speicherhof: {svgKind: 'storehouse', icon: '🏛', category: 'health', slot: 4},
-  Brunnen: {svgKind: 'well', icon: '⛲', category: 'health', slot: 5},
-  Zisterne: {svgKind: 'cistern', icon: '💧', category: 'health', slot: 6},
-  Badeanlage: {svgKind: 'bathhouse', icon: '♨', category: 'health', slot: 7},
-  Heilhaus: {svgKind: 'clinic', icon: '⚕', category: 'health', slot: 8},
-  Aquädukt: {svgKind: 'aqueduct', icon: '🌉', category: 'water', slot: 9},
-  Abwasserkanal: {svgKind: 'sewer', icon: '〰', category: 'health', slot: 10},
-  Entwässerung: {svgKind: 'drainage', icon: '🌿', category: 'health', slot: 11},
-  Bibliothek: {svgKind: 'library', icon: '📚', category: 'science', slot: 12},
-  Markt: {svgKind: 'market', icon: '⚖', category: 'trade', slot: 13},
-  Nilometer: {svgKind: 'obelisk', icon: '𓆣', category: 'special', slot: 14},
-  Satrapenpalast: {svgKind: 'satrap', icon: '🏛', category: 'special', slot: 14},
-  Akademie: {svgKind: 'academy', icon: '🎓', category: 'special', slot: 14},
-  Lehrhaus: {svgKind: 'scrollhouse', icon: '📜', category: 'special', slot: 14},
-  Tempel: {svgKind: 'temple', icon: '🏛', category: 'culture', slot: 15},
-  Heiligtum: {svgKind: 'shrine', icon: '✧', category: 'culture', slot: 16},
+  Stadtkern: {svgKind: 'acropolis', icon: '🏛', category: 'core', slot: -1, dx: 0, dz: -0.05, lift: 0.56},
+  Palast: {svgKind: 'palace', icon: '♛', category: 'civic', slot: 0, dx: 0.44, dz: -0.32, lift: 0.44},
+  Rathaus: {svgKind: 'palace', icon: '⚖', category: 'civic', slot: 0, dx: 0.44, dz: -0.32, lift: 0.36},
+  Gerichtshaus: {svgKind: 'palace', icon: '⚖', category: 'civic', slot: 0, dx: 0.44, dz: -0.32, lift: 0.36},
+  Versammlungshalle: {svgKind: 'assembly', icon: '🏛', category: 'civic', slot: 1, dx: -0.43, dz: -0.14, lift: 0.34},
+  Stadtmauer: {svgKind: 'wall', icon: '🏰', category: 'defense', slot: 2, dx: 0.68, dz: 0.24, lift: 0.30},
+  Kaserne: {svgKind: 'barracks', icon: '⚔', category: 'military', slot: 3, dx: 0.50, dz: 0.11, lift: 0.38},
+  Arsenal: {svgKind: 'barracks', icon: '⚔', category: 'military', slot: 3, dx: 0.50, dz: 0.11, lift: 0.38},
+  Wachturm: {svgKind: 'barracks', icon: '♜', category: 'defense', slot: 3, dx: 0.55, dz: 0.08, lift: 0.44},
+  Kornspeicher: {svgKind: 'granary', icon: '🌾', category: 'food', slot: 4, dx: -0.45, dz: -0.38, lift: 0.40},
+  Speicherhof: {svgKind: 'storehouse', icon: '▥', category: 'health', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
+  Lagerhaus: {svgKind: 'storehouse', icon: '▥', category: 'trade', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
+  Hafenlager: {svgKind: 'storehouse', icon: '⚓', category: 'trade', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
+  Brunnen: {svgKind: 'well', icon: '⛲', category: 'health', slot: 6, dx: 0.116, dz: 0.535, lift: 0.26},
+  Zisterne: {svgKind: 'cistern', icon: '💧', category: 'health', slot: 7, dx: 0.30, dz: 0.48, lift: 0.26},
+  Badeanlage: {svgKind: 'bathhouse', icon: '♨', category: 'health', slot: 8, dx: 0.30, dz: 0.48, lift: 0.30},
+  Abwasserkanal: {svgKind: 'sewer', icon: '〰', category: 'health', slot: 9, dx: 0.30, dz: 0.48, lift: 0.22},
+  Heilhaus: {svgKind: 'clinic', icon: '⚕', category: 'health', slot: 10, dx: -0.33, dz: 0.45, lift: 0.30},
+  Aquädukt: {svgKind: 'aqueduct', icon: '🌉', category: 'water', slot: 11, dx: -0.57, dz: 0.08, lift: 0.36},
+  Entwässerung: {svgKind: 'drainage', icon: '🌿', category: 'health', slot: 12, dx: 0.05, dz: 0.67, lift: 0.16},
+  Bibliothek: {svgKind: 'library', icon: '📚', category: 'science', slot: 13, dx: -0.19, dz: -0.54, lift: 0.36},
+  Schreibschule: {svgKind: 'library', icon: '✒', category: 'science', slot: 13, dx: -0.19, dz: -0.54, lift: 0.34},
+  Archiv: {svgKind: 'library', icon: '📜', category: 'science', slot: 13, dx: -0.19, dz: -0.54, lift: 0.34},
+  Stadtarchiv: {svgKind: 'library', icon: '📜', category: 'science', slot: 13, dx: -0.19, dz: -0.54, lift: 0.34},
+  Markt: {svgKind: 'market', icon: '⚖', category: 'trade', slot: 14, dx: 0.43, dz: 0.34, lift: 0.28},
+  Karawanserei: {svgKind: 'market', icon: '🐪', category: 'trade', slot: 14, dx: 0.43, dz: 0.34, lift: 0.28},
+  Festplatz: {svgKind: 'plaza', icon: '☀', category: 'culture', slot: 15, dx: 0.0, dz: 0.50, lift: 0.20},
+  Werkstatt: {svgKind: 'workshop', icon: '⚒', category: 'work', slot: 16, dx: 0.49, dz: -0.11, lift: 0.30},
+  Töpferei: {svgKind: 'workshop', icon: '🏺', category: 'work', slot: 16, dx: 0.49, dz: -0.11, lift: 0.30},
+  Münzstätte: {svgKind: 'workshop', icon: '🪙', category: 'trade', slot: 16, dx: 0.49, dz: -0.11, lift: 0.30},
+  Theater: {svgKind: 'theater', icon: '🎭', category: 'culture', slot: 16, dx: 0.49, dz: -0.11, lift: 0.24},
+  Nilometer: {svgKind: 'obelisk', icon: '𓆣', category: 'special', slot: 17, dx: -0.49, dz: 0.26, lift: 0.46},
+  Satrapenpalast: {svgKind: 'satrap', icon: '🏛', category: 'special', slot: 17, dx: -0.49, dz: 0.26, lift: 0.36},
+  Akademie: {svgKind: 'academy', icon: '🎓', category: 'special', slot: 17, dx: -0.19, dz: -0.54, lift: 0.38},
+  Lehrhaus: {svgKind: 'scrollhouse', icon: '📜', category: 'special', slot: 17, dx: -0.19, dz: -0.54, lift: 0.36},
+  Tempel: {svgKind: 'temple', icon: '🏛', category: 'culture', slot: 18, dx: 0.19, dz: -0.538, lift: 0.42},
+  Heiligtum: {svgKind: 'shrine', icon: '✧', category: 'culture', slot: 19, dx: 0.19, dz: -0.538, lift: 0.38},
 })
 
 export const TERRAFORM_VISUALS = Object.freeze({
@@ -44,6 +62,44 @@ export const TERRAFORM_VISUALS = Object.freeze({
   TRADING_POST: {label: 'Handelsposten', svgKind: 'trading_post', icon: '🏪'},
   ROAD: {label: 'Straße', svgKind: 'road', icon: '▤'},
 })
+
+const YIELD_SPECS = Object.freeze([
+  {index: 0, label: 'Nahrung', icon: '🌾', color: '#a8df8e'},
+  {index: 1, label: 'Arbeit', icon: '⚒', color: '#f0b87a'},
+  {index: 2, label: 'Gold', icon: '🪙', color: '#ffe07d'},
+  {index: 3, label: 'Wissen', icon: '📜', color: '#9ad4f5'},
+])
+
+/**
+ * Formats tile yields purely as readable ancient symbols (never mini numeric triples like "2-0-0").
+ */
+export function formatYieldSymbols(yields = []) {
+  const groups = []
+  for (const spec of YIELD_SPECS) {
+    const amount = Math.max(0, Number(yields[spec.index]) || 0)
+    if (!amount) continue
+    groups.push({
+      ...spec,
+      amount,
+      pips: amount <= 3 ? spec.icon.repeat(amount) : spec.icon.repeat(3) + '⁺',
+    })
+  }
+  return groups
+}
+
+export function formatSectorTooltip(tile) {
+  if (!tile) return ''
+  const yieldParts = YIELD_SPECS
+    .map(s => (Number(tile.yields?.[s.index]) || 0) > 0 ? `${tile.yields[s.index]} ${s.label}` : '')
+    .filter(Boolean)
+  const tfParts = (tile.terraforms || []).map(tf => tf.label)
+  return [
+    `Umland (Feld ${tile.cell}) · ${tile.terrain}`,
+    tile.resource ? `Rohstoff: ${tile.resource}` : '',
+    tfParts.length ? `Ausbau: ${tfParts.join(', ')}` : '',
+    yieldParts.length ? `Ertrag: ${yieldParts.join(' · ')}` : 'Kein direkter Feldertrag',
+  ].filter(Boolean).join(' — ')
+}
 
 export function ownCityIds(cities, player) {
   if (!cities || typeof cities !== 'object' || !player) return []
@@ -188,33 +244,42 @@ export function buildCityViewModel({
 
   const buildingLayers = []
   const builtNames = [...(city.buildings || [])]
-  for (const name of builtNames) {
-    const spec = BUILDING_VISUALS[name] || {svgKind: 'fallback', icon: '🏛', category: 'civic', slot: 20}
+  builtNames.forEach((name, idx) => {
+    const spec = BUILDING_VISUALS[name]
+    const fallbackAngle = 0.4 + idx * 0.85
     buildingLayers.push({
       id: 'building:' + name,
       name,
-      svgKind: spec.svgKind,
-      icon: spec.icon,
-      category: spec.category,
-      slot: spec.slot,
+      svgKind: spec?.svgKind || 'fallback',
+      icon: spec?.icon || '🏛',
+      category: spec?.category || 'civic',
+      slot: spec?.slot ?? (20 + idx),
+      dx: spec?.dx ?? Number((0.46 * Math.cos(fallbackAngle)).toFixed(3)),
+      dz: spec?.dz ?? Number((0.46 * Math.sin(fallbackAngle)).toFixed(3)),
+      lift: spec?.lift ?? 0.32,
       isWonder: false,
       underConstruction: false,
-      fallback: !BUILDING_VISUALS[name],
+      fallback: !spec,
     })
-  }
-  for (const name of city.wonders || []) {
+  })
+  const wonderList = city.wonders || []
+  wonderList.forEach((name, idx) => {
+    const angle = Math.PI * (0.73 + (idx * 2) / Math.max(4, wonderList.length))
     buildingLayers.push({
       id: 'wonder:' + name,
       name,
       svgKind: 'wonder',
       icon: '✦',
       category: 'wonder',
-      slot: 30,
+      slot: 30 + idx,
+      dx: Number((0.572 * Math.cos(angle)).toFixed(3)),
+      dz: Number((0.572 * Math.sin(angle)).toFixed(3)),
+      lift: 0.56,
       isWonder: true,
       underConstruction: false,
       fallback: false,
     })
-  }
+  })
   if (city.build) {
     const isWonder = Boolean(wonders?.[city.build])
     const spec = BUILDING_VISUALS[city.build]
@@ -225,11 +290,18 @@ export function buildCityViewModel({
       icon: spec?.icon || (isWonder ? '✦' : '🏗'),
       category: 'project',
       slot: 40,
+      dx: -0.118,
+      dz: 0.585,
+      lift: 0.46,
       isWonder,
       underConstruction: true,
       fallback: !spec && !isWonder,
     })
   }
+
+  const garrison = Object.entries(units || {})
+    .filter(([, u]) => u && u.p === city.p && u.c === city.c)
+    .map(([id, u]) => ({id, kind: u.k || 'Wache', fortified: Boolean(u.fortified), hp: u.hp ?? 8}))
 
   const pop = Math.max(1, Number(city.pop) || 1)
   const specialists = Array.isArray(city.specialists) ? city.specialists : []
@@ -257,236 +329,338 @@ export function buildCityViewModel({
     pop,
     ringTiles,
     buildingLayers,
+    garrison,
     citizens,
     diseasePhase: city.disease?.phase || null,
   }
 }
 
-const TERRAIN_PALETTE = Object.freeze({
-  Aue: ['#88a056', '#5e733b'],
-  Fluss: ['#639fa0', '#3f7377'],
-  Hügel: ['#b2844c', '#7d572d'],
-  Gebirge: ['#8c8073', '#5c5247'],
-  Forst: ['#4f7553', '#304a34'],
-  Wüste: ['#d8b06c', '#a97d42'],
-  Salzpfanne: ['#dcd6be', '#b0a88e'],
-  Ruinen: ['#a48f71', '#6e5e49'],
-  Sumpf: ['#587462', '#394d42'],
-  Meer: ['#447891', '#274d61'],
+const SECTOR_PATCHES = Object.freeze([
+  // 0: NW upper-left hillside
+  {cx: 155, cy: 138, path: 'M0,96 L330,96 L285,188 L0,196 Z'},
+  // 1: NE upper-right valley/ridge
+  {cx: 805, cy: 138, path: 'M630,96 L960,96 L960,196 L675,188 Z'},
+  // 2: W mid-left plain
+  {cx: 145, cy: 222, path: 'M0,196 L285,188 L265,264 L0,274 Z'},
+  // 3: E mid-right plain
+  {cx: 815, cy: 222, path: 'M675,188 L960,196 L960,274 L695,264 Z'},
+  // 4: SW foreground left
+  {cx: 225, cy: 298, path: 'M0,274 L265,264 L470,278 L470,340 L0,340 Z'},
+  // 5: SE foreground right
+  {cx: 735, cy: 298, path: 'M695,264 L960,274 L960,340 L470,340 L470,278 Z'},
+])
+
+const TERRAIN_TONES = Object.freeze({
+  Aue: ['#88a54e', '#5d7634'],
+  Fluss: ['#639d76', '#3d7465'],
+  Hügel: ['#b8894c', '#7f592d'],
+  Gebirge: ['#8c8276', '#595046'],
+  Forst: ['#4b7348', '#2d492d'],
+  Wüste: ['#dfb46b', '#ab7d3e'],
+  Salzpfanne: ['#dfd8bf', '#afa78b'],
+  Ruinen: ['#a79272', '#6e5e47'],
+  Sumpf: ['#58755e', '#364b3d'],
+  Meer: ['#387694', '#1d4961'],
 })
 
-function hexPoints(cx, cy, rx, ry = rx * 0.72) {
-  const pts = []
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 30)
-    pts.push((cx + rx * Math.cos(angle)).toFixed(1) + ',' + (cy + ry * Math.sin(angle)).toFixed(1))
+function sectorLandscapeScenery(tile, cx, cy) {
+  const out = []
+  switch (tile.terrain) {
+    case 'Forst':
+      for (const [dx, dy, s] of [[-46, -6, 1], [-18, -14, 1.15], [16, -9, 1.05], [44, -2, 0.95], [2, 6, 0.9]]) {
+        const x = cx + dx, y = cy + dy
+        out.push(`<ellipse cx="${x}" cy="${y + 10}" rx="${9 * s}" ry="${3.8 * s}" fill="#142416" opacity="0.4"/>`)
+        out.push(`<rect x="${x - 1.6}" y="${y}" width="3.2" height="${10 * s}" fill="#5c3d22"/>`)
+        out.push(`<polygon points="${x},${y - 20 * s} ${x + 10 * s},${y + 2} ${x - 10 * s},${y + 2}" fill="#2c5c33"/>`)
+        out.push(`<polygon points="${x},${y - 26 * s} ${x + 7.5 * s},${y - 7 * s} ${x - 7.5 * s},${y - 7 * s}" fill="#3d7843"/>`)
+      }
+      break
+    case 'Gebirge':
+      out.push(`<polygon points="${cx - 58},${cy + 14} ${cx - 16},${cy - 34} ${cx + 24},${cy + 14}" fill="#766d63" stroke="#474039" stroke-width="1"/>`)
+      out.push(`<polygon points="${cx - 16},${cy - 34} ${cx + 4},${cy - 10} ${cx - 16},${cy + 14}" fill="#9d9489" opacity="0.55"/>`)
+      out.push(`<polygon points="${cx - 24},${cy - 24} ${cx - 16},${cy - 34} ${cx - 8},${cy - 24}" fill="#f5efe2"/>`)
+      out.push(`<polygon points="${cx - 4},${cy + 16} ${cx + 30},${cy - 26} ${cx + 62},${cy + 16}" fill="#635a51" stroke="#3f3831" stroke-width="1"/>`)
+      out.push(`<polygon points="${cx + 23},${cy - 17} ${cx + 30},${cy - 26} ${cx + 37},${cy - 17}" fill="#efe7d6"/>`)
+      break
+    case 'Hügel':
+      out.push(`<path d="M${cx - 60} ${cy + 12} Q${cx - 22} ${cy - 22} ${cx + 16} ${cy + 12} Z" fill="#a2733e" stroke="#634320" stroke-width="0.9"/>`)
+      out.push(`<path d="M${cx - 14} ${cy + 16} Q${cx + 24} ${cy - 18} ${cx + 62} ${cy + 16} Z" fill="#be8c51" stroke="#704e27" stroke-width="0.9"/>`)
+      break
+    case 'Fluss':
+      out.push(`<path d="M${cx - 72} ${cy - 10} C${cx - 25} ${cy + 18}, ${cx + 22} ${cy - 16}, ${cx + 72} ${cy + 12}" fill="none" stroke="#2c6f85" stroke-width="15" stroke-linecap="round"/>`)
+      out.push(`<path d="M${cx - 72} ${cy - 10} C${cx - 25} ${cy + 18}, ${cx + 22} ${cy - 16}, ${cx + 72} ${cy + 12}" fill="none" stroke="#85dce8" stroke-width="5" stroke-linecap="round" opacity="0.8"/>`)
+      break
+    case 'Meer':
+      out.push(`<path d="M${cx - 56} ${cy - 6} q14 -6 28 0 t28 0 t28 0 M${cx - 44} ${cy + 8} q14 -5 28 0 t28 0" fill="none" stroke="#bce6f5" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>`)
+      break
+    case 'Sumpf':
+      out.push(`<ellipse cx="${cx - 18}" cy="${cy + 4}" rx="26" ry="8" fill="#274b47" opacity="0.78"/>`)
+      out.push(`<ellipse cx="${cx + 24}" cy="${cy - 4}" rx="18" ry="6" fill="#325c56" opacity="0.72"/>`)
+      out.push(`<path d="M${cx - 32} ${cy + 4} l-2 -13 M${cx - 26} ${cy + 5} l2 -14 M${cx + 18} ${cy - 3} l-1 -12 M${cx + 24} ${cy - 3} l2 -11" stroke="#98b87b" stroke-width="1.6" stroke-linecap="round"/>`)
+      break
+    case 'Wüste':
+      out.push(`<path d="M${cx - 64} ${cy + 4} Q${cx - 18} ${cy - 14} ${cx + 24} ${cy + 4} T${cx + 68} ${cy + 2}" fill="none" stroke="#f4d89e" stroke-width="2.2" opacity="0.8"/>`)
+      out.push(`<rect x="${cx + 28}" y="${cy - 14}" width="2.6" height="15" fill="#784f27"/><circle cx="${cx + 29}" cy="${cy - 16}" r="6" fill="#5e8729"/>`)
+      break
+    default:
+      out.push(`<path d="M${cx - 48} ${cy + 2} q14 -5 28 0 M${cx + 10} ${cy - 6} q14 -5 28 0" fill="none" stroke="#bdd67c" stroke-width="1.5" opacity="0.6"/>`)
   }
-  return pts.join(' ')
+  return out.join('')
 }
 
-function terrainDetailMarkup(terrain, cx, cy) {
-  switch (terrain) {
-    case 'Forst':
-      return `<g class="cv-detail" opacity="0.92">`
-        + `<ellipse cx="${cx - 12}" cy="${cy - 4}" rx="7" ry="4" fill="#182a1b" opacity="0.45"/>`
-        + `<polygon points="${cx - 12},${cy - 22} ${cx - 4},${cy - 5} ${cx - 20},${cy - 5}" fill="#2b5a34"/>`
-        + `<polygon points="${cx + 8},${cy - 25} ${cx + 16},${cy - 7} ${cx},${cy - 7}" fill="#234c2b"/>`
-        + `<polygon points="${cx - 2},${cy - 18} ${cx + 6},${cy - 1} ${cx - 10},${cy - 1}" fill="#356e3f"/>`
-        + `<polygon points="${cx + 15},${cy - 14} ${cx + 22},${cy + 1} ${cx + 8},${cy + 1}" fill="#2e6036"/>`
+function sectorTerraformMarkup(tf, cx, cy, centerX, centerY) {
+  const dash = tf.underConstruction ? ' stroke-dasharray="4 2.5" opacity="0.9"' : ''
+  const title = `<title>${tf.label}</title>`
+  const scaffold = tf.underConstruction
+    ? `<rect x="${cx - 30}" y="${cy - 16}" width="60" height="28" rx="4" fill="none" stroke="#ffd875" stroke-width="1.6" stroke-dasharray="5 3"/>`
+    : ''
+  switch (tf.svgKind) {
+    case 'irrigation':
+      return `<g class="cv-tf cv-irrigation" data-terraform="${tf.kind}"${dash}>${title}`
+        + `<polygon points="${cx - 42},${cy + 2} ${cx + 12},${cy - 12} ${cx + 46},${cy + 4} ${cx - 8},${cy + 18}" fill="#6fa63a" opacity="0.85"/>`
+        + `<line x1="${cx - 36}" y1="${cy + 2}" x2="${cx + 12}" y2="${cy - 10}" stroke="#59d5e8" stroke-width="3.6" stroke-linecap="round"/>`
+        + `<line x1="${cx - 22}" y1="${cy + 9}" x2="${cx + 26}" y2="${cy - 3}" stroke="#59d5e8" stroke-width="3.4" stroke-linecap="round"/>`
+        + `<line x1="${cx - 8}" y1="${cy + 16}" x2="${cx + 40}" y2="${cy + 4}" stroke="#8ce7f5" stroke-width="2.6" stroke-linecap="round"/>`
+        + scaffold + `</g>`
+    case 'road': {
+      const mx = (cx + centerX) / 2, my = (cy + centerY) / 2 + 8
+      return `<g class="cv-tf cv-road" data-terraform="ROAD"${dash}>${title}`
+        + `<path d="M${cx} ${cy + 4} Q${mx} ${my} ${centerX} ${centerY + 14}" fill="none" stroke="#53422c" stroke-width="7.5" stroke-linecap="round"/>`
+        + `<path d="M${cx} ${cy + 4} Q${mx} ${my} ${centerX} ${centerY + 14}" fill="none" stroke="#e6d0a2" stroke-width="4.2" stroke-linecap="round"/>`
         + `</g>`
-    case 'Gebirge':
-      return `<g class="cv-detail">`
-        + `<polygon points="${cx - 18},${cy + 4} ${cx - 4},${cy - 20} ${cx + 10},${cy + 4}" fill="#6e655b" stroke="#423a32" stroke-width="0.8"/>`
-        + `<polygon points="${cx - 4},${cy - 20} ${cx + 3},${cy - 8} ${cx - 4},${cy + 4}" fill="#9c9388" opacity="0.6"/>`
-        + `<polygon points="${cx - 2},${cy + 6} ${cx + 11},${cy - 15} ${cx + 24},${cy + 6}" fill="#5c534a" stroke="#3b342d" stroke-width="0.8"/>`
-        + `<polygon points="${cx - 7},${cy - 14} ${cx - 4},${cy - 20} ${cx - 1},${cy - 14}" fill="#efe7d6" opacity="0.85"/>`
-        + `</g>`
-    case 'Hügel':
-      return `<g class="cv-detail">`
-        + `<path d="M${cx - 22} ${cy + 5} Q${cx - 8} ${cy - 14} ${cx + 6} ${cy + 5} Z" fill="#9a6c3a" stroke="#5b3e1f" stroke-width="0.7"/>`
-        + `<path d="M${cx - 4} ${cy + 8} Q${cx + 10} ${cy - 10} ${cx + 24} ${cy + 8} Z" fill="#b7864e" stroke="#6b4a26" stroke-width="0.7"/>`
-        + `</g>`
-    case 'Wüste':
-      return `<g class="cv-detail">`
-        + `<path d="M${cx - 24} ${cy - 4} Q${cx - 6} ${cy - 13} ${cx + 12} ${cy - 4} Q${cx + 20} ${cy} ${cx + 24} ${cy - 4}" fill="none" stroke="#f0d399" stroke-width="1.6" opacity="0.75"/>`
-        + `<path d="M${cx - 18} ${cy + 6} Q${cx} ${cy - 2} ${cx + 18} ${cy + 6}" fill="none" stroke="#9e7135" stroke-width="1.2" opacity="0.55"/>`
-        + `<ellipse cx="${cx + 10}" cy="${cy - 9}" rx="4.5" ry="2.5" fill="#4696a1" opacity="0.8"/>`
-        + `</g>`
-    case 'Sumpf':
-      return `<g class="cv-detail">`
-        + `<ellipse cx="${cx - 7}" cy="${cy + 1}" rx="12" ry="5" fill="#2c4e4a" opacity="0.8"/>`
-        + `<ellipse cx="${cx + 10}" cy="${cy - 7}" rx="8" ry="3.5" fill="#3a665f" opacity="0.75"/>`
-        + `<path d="M${cx - 14} ${cy + 1} l-2 -10 M${cx - 10} ${cy + 2} l1 -11 M${cx + 8} ${cy - 6} l2 -9 M${cx + 12} ${cy - 5} l-1 -8" stroke="#93b37a" stroke-width="1.4" stroke-linecap="round"/>`
-        + `</g>`
-    case 'Meer':
-      return `<g class="cv-detail" fill="none" stroke="#b7e2f2" stroke-width="1.3" stroke-linecap="round" opacity="0.7">`
-        + `<path d="M${cx - 20} ${cy - 6} q6 -4 12 0 t12 0 t12 0"/>`
-        + `<path d="M${cx - 16} ${cy + 4} q6 -4 12 0 t12 0"/>`
-        + `</g>`
-    case 'Fluss':
-      return `<g class="cv-detail">`
-        + `<path d="M${cx - 26} ${cy - 10} Q${cx - 6} ${cy + 12} ${cx + 4} ${cy - 4} T${cx + 28} ${cy + 6}" fill="none" stroke="#397a8c" stroke-width="9" stroke-linecap="round"/>`
-        + `<path d="M${cx - 26} ${cy - 10} Q${cx - 6} ${cy + 12} ${cx + 4} ${cy - 4} T${cx + 28} ${cy + 6}" fill="none" stroke="#8adce8" stroke-width="3" stroke-linecap="round" opacity="0.8"/>`
-        + `</g>`
-    case 'Ruinen':
-      return `<g class="cv-detail">`
-        + `<rect x="${cx - 12}" y="${cy - 10}" width="4" height="14" fill="#d9caa8" stroke="#5b4e3c" stroke-width="0.6"/>`
-        + `<rect x="${cx - 2}" y="${cy - 14}" width="4" height="18" fill="#cfc09c" stroke="#5b4e3c" stroke-width="0.6"/>`
-        + `<rect x="${cx + 8}" y="${cy - 6}" width="5" height="10" fill="#bfb08d" stroke="#5b4e3c" stroke-width="0.6"/>`
-        + `</g>`
-    case 'Salzpfanne':
-      return `<g class="cv-detail" opacity="0.8">`
-        + `<path d="M${cx - 16} ${cy - 5} h10 l5 6 h-12 z M${cx + 2} ${cy - 9} h11 l4 7 h-10 z" fill="#f3f0e4" stroke="#b7ae94" stroke-width="0.7"/>`
+    }
+    case 'farm':
+      return `<g class="cv-tf cv-farm" data-terraform="${tf.kind}"${dash}>${title}`
+        + `<polygon points="${cx - 38},${cy + 4} ${cx + 8},${cy - 10} ${cx + 40},${cy + 4} ${cx - 6},${cy + 17}" fill="#d6a537" stroke="#7d5824" stroke-width="0.9"/>`
+        + `<line x1="${cx - 24}" y1="${cy + 8}" x2="${cx + 18}" y2="${cy - 5}" stroke="#8fb339" stroke-width="2.4"/>`
+        + `<rect x="${cx - 32}" y="${cy - 11}" width="13" height="9" fill="#d9c39a" stroke="#4d371d" stroke-width="0.8"/>`
+        + `<polygon points="${cx - 34},${cy - 11} ${cx - 25.5},${cy - 17} ${cx - 17},${cy - 11}" fill="#a84e2b"/>`
+        + scaffold + `</g>`
+    case 'pasture':
+      return `<g class="cv-tf cv-pasture" data-terraform="${tf.kind}"${dash}>${title}`
+        + `<polygon points="${cx - 34},${cy + 3} ${cx + 4},${cy - 9} ${cx + 36},${cy + 4} ${cx - 2},${cy + 16}" fill="none" stroke="#b98548" stroke-width="1.8"/>`
+        + `<ellipse cx="${cx - 6}" cy="${cy + 2}" rx="6.5" ry="4.2" fill="#f7eed7"/><circle cx="${cx - 1}" cy="${cy + 1}" r="2.5" fill="#4f3d32"/>`
+        + `<ellipse cx="${cx + 11}" cy="${cy + 5}" rx="6" ry="3.8" fill="#f7eed7"/><circle cx="${cx + 15}" cy="${cy + 4}" r="2.3" fill="#4f3d32"/>`
+        + scaffold + `</g>`
+    case 'mine':
+    case 'quarry':
+      return `<g class="cv-tf cv-mine" data-terraform="${tf.kind}"${dash}>${title}`
+        + `<polygon points="${cx - 22},${cy + 10} ${cx - 4},${cy - 14} ${cx + 18},${cy + 10}" fill="#7f7468" stroke="#433c35" stroke-width="1"/>`
+        + `<rect x="${cx - 9}" y="${cy - 2}" width="10" height="12" fill="#201916" stroke="#9e6d3a" stroke-width="1.6"/>`
+        + `<rect x="${cx + 12}" y="${cy + 2}" width="11" height="7" fill="#d4bfa0" stroke="#594a37" stroke-width="0.8"/>`
+        + scaffold + `</g>`
+    case 'drainage':
+      return `<g class="cv-tf cv-drainage" data-terraform="DRAINAGE"${dash}>${title}`
+        + `<line x1="${cx - 32}" y1="${cy + 8}" x2="${cx + 32}" y2="${cy + 8}" stroke="#6ed4b0" stroke-width="3.2" stroke-dasharray="6 3"/>`
         + `</g>`
     default:
-      // Aue: sunlit meadow wisps
-      return `<g class="cv-detail" fill="none" stroke="#b9d17b" stroke-width="1.2" opacity="0.65">`
-        + `<path d="M${cx - 18} ${cy - 2} q6 -3 12 0 M${cx + 4} ${cy - 8} q6 -3 12 0 M${cx - 8} ${cy + 6} q6 -3 12 0"/>`
-        + `</g>`
+      return `<g class="cv-tf" data-terraform="${tf.kind}"${dash}>${title}`
+        + `<rect x="${cx - 14}" y="${cy - 8}" width="28" height="15" rx="3" fill="#c79f62" stroke="#452f16" stroke-width="1"/>`
+        + `<polygon points="${cx - 16},${cy - 8} ${cx},${cy - 16} ${cx + 16},${cy - 8}" fill="#8f462c"/>`
+        + scaffold + `</g>`
   }
 }
 
-function yieldBadgesMarkup(yields, cx, cy) {
-  const specs = [
-    {v: yields[0] || 0, icon: '🌾', bg: '#2c4724', border: '#8ec47a'},
-    {v: yields[1] || 0, icon: '⚒', bg: '#47331e', border: '#d99e63'},
-    {v: yields[2] || 0, icon: '🪙', bg: '#4a3d14', border: '#f0cc66'},
-    {v: yields[3] || 0, icon: '📜', bg: '#1d364a', border: '#7ebde8'},
-  ].filter(s => s.v > 0)
-  if (!specs.length) return ''
-  const w = 22
-  const startX = cx - ((specs.length - 1) * w) / 2
-  return `<g class="cv-yields">` + specs.map((s, idx) => {
-    const x = startX + idx * w
-    return `<rect x="${x - 10}" y="${cy + 14}" width="20" height="14" rx="4" fill="${s.bg}" stroke="${s.border}" stroke-width="0.9"/>`
-      + `<text x="${x}" y="${cy + 24.2}" text-anchor="middle" font-size="8.8" fill="#fff4d6" font-family="Georgia,serif">${s.icon}${s.v}</text>`
-  }).join('') + `</g>`
+function symbolicYieldPillSvg(tile, cx, cy) {
+  const groups = formatYieldSymbols(tile.yields)
+  if (!groups.length) return ''
+  const text = groups.map(g => g.pips).join(' ')
+  const pillW = Math.max(44, Math.min(126, 16 + groups.reduce((n, g) => n + Math.min(4, g.amount) * 12, 0)))
+  const tip = formatSectorTooltip(tile).replace(/[<>&"]/g, '')
+  return `<g class="cv-yields" role="group" aria-label="${tip}">`
+    + `<title>${tip}</title>`
+    + `<rect x="${cx - pillW / 2}" y="${cy + 15}" width="${pillW}" height="18" rx="9" fill="#0d171ce6" stroke="#c9a45acc" stroke-width="1.1"/>`
+    + `<text x="${cx}" y="${cy + 27.5}" text-anchor="middle" font-size="10.5" fill="#fff3d1">${text}</text>`
+    + `</g>`
 }
 
-function buildingSvgMarkup(layer, x, y) {
-  const dash = layer.underConstruction ? ' stroke-dasharray="3 2" opacity="0.82"' : ''
-  const title = '<title>' + layer.name + (layer.underConstruction ? ' (im Bau)' : '') + '</title>'
+function architecturalBuildingSvg(layer, x, y, realm) {
+  const under = layer.underConstruction
+  const dashAttr = under ? ' stroke-dasharray="4 2.5" opacity="0.92"' : ''
+  const title = `<title>${layer.name}${under ? ' (Baustelle · im Bau)' : ' (errichtet)'}</title>`
+  const roofColor = realm === 'C' ? '#1c4a5c' : realm === 'B' ? '#1d698a' : realm === 'D' ? '#c9973e' : '#b86234'
+  const wallColor = realm === 'D' ? '#f3ead5' : '#dfc696'
+
+  let art = ''
   switch (layer.svgKind) {
     case 'wall':
-      return `<g class="cv-bldg cv-wall" data-building="${layer.name}"${dash}>${title}<ellipse cx="${x}" cy="${y}" rx="68" ry="44" fill="none" stroke="#e4c88c" stroke-width="4" stroke-dasharray="10 4"/><ellipse cx="${x}" cy="${y}" rx="64" ry="40" fill="none" stroke="#5b4322" stroke-width="1.4"/></g>`
+      return `<g class="cv-bldg cv-wall" data-building="${layer.name}"${dashAttr}>${title}`
+        + `<ellipse cx="${x}" cy="${y + 8}" rx="178" ry="62" fill="none" stroke="#d8be8a" stroke-width="6.5" stroke-dasharray="18 5"/>`
+        + `<ellipse cx="${x}" cy="${y + 8}" rx="174" ry="59" fill="none" stroke="#5c4524" stroke-width="1.6"/>`
+        + `<rect x="${x - 22}" y="${y + 56}" width="14" height="20" fill="#e5cfa0" stroke="#4d381c" stroke-width="1.1"/>`
+        + `<rect x="${x + 8}" y="${y + 56}" width="14" height="20" fill="#e5cfa0" stroke="#4d381c" stroke-width="1.1"/>`
+        + `</g>`
     case 'aqueduct':
-      return `<g class="cv-bldg" data-building="${layer.name}"${dash}>${title}<path d="M${x - 22} ${y + 10} h44 v-14 h-44 z M${x - 16} ${y + 10} a5 6 0 0 1 10 0 M${x - 2} ${y + 10} a5 6 0 0 1 10 0 M${x + 12} ${y + 10} a5 6 0 0 1 8 0" fill="#d7c296" stroke="#42321e" stroke-width="1"/><rect x="${x - 22}" y="${y - 6}" width="44" height="3.2" fill="#5cd4e8"/></g>`
+      art = `<path d="M${x - 32} ${y + 12} V${y - 10} H${x + 32} V${y + 12} H${x + 23} V${y + 1} A7 7 0 0 0 ${x + 9} ${y + 1} V${y + 12} H${x - 1} V${y + 1} A7 7 0 0 0 ${x - 15} ${y + 1} V${y + 12} Z" fill="${wallColor}" stroke="#4b381e" stroke-width="1.1"/>`
+        + `<rect x="${x - 33}" y="${y - 13}" width="66" height="4" fill="#59d4e8" stroke="#2c6778" stroke-width="0.8"/>`
+      break
+    case 'assembly':
+    case 'library':
+    case 'academy':
+    case 'scrollhouse':
+    case 'temple':
+    case 'shrine':
+      art = `<ellipse cx="${x}" cy="${y + 12}" rx="28" ry="8" fill="#120f0a" opacity="0.38"/>`
+        + `<rect x="${x - 24}" y="${y + 6}" width="48" height="6" fill="#c7ae7e" stroke="#4a371d" stroke-width="0.9"/>`
+        + `<rect x="${x - 20}" y="${y - 10}" width="40" height="16" fill="${wallColor}" stroke="#4a371d" stroke-width="1"/>`
+        + [-14, -5, 5, 14].map(dx => `<rect x="${x + dx - 1.8}" y="${y - 10}" width="3.6" height="16" fill="#fff6e0" stroke="#6e5530" stroke-width="0.6"/>`).join('')
+        + `<polygon points="${x - 25},${y - 10} ${x},${y - 24} ${x + 25},${y - 10}" fill="${roofColor}" stroke="#382310" stroke-width="1.1"/>`
+      break
+    case 'storehouse':
+    case 'granary':
+      art = `<ellipse cx="${x}" cy="${y + 12}" rx="26" ry="8" fill="#120f0a" opacity="0.38"/>`
+        + `<rect x="${x - 22}" y="${y - 6}" width="44" height="17" rx="2" fill="#d4b483" stroke="#4d361b" stroke-width="1"/>`
+        + `<path d="M${x - 23} ${y - 6} Q${x - 11} ${y - 18} ${x} ${y - 6} Q${x + 11} ${y - 18} ${x + 23} ${y - 6} Z" fill="#a85a32" stroke="#3f2110" stroke-width="1"/>`
+        + `<circle cx="${x - 10}" cy="${y + 8}" r="3.2" fill="#9c4e28"/><circle cx="${x - 2}" cy="${y + 8}" r="3.2" fill="#9c4e28"/>`
+      break
     case 'well':
     case 'cistern':
     case 'bathhouse':
     case 'sewer':
-      return `<g class="cv-bldg" data-building="${layer.name}"${dash}>${title}<ellipse cx="${x}" cy="${y + 2}" rx="15" ry="11" fill="#236b87" stroke="#ecd092" stroke-width="1.8"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="11.5" fill="#f7f0dc">${layer.icon}</text></g>`
+      art = `<ellipse cx="${x}" cy="${y + 5}" rx="21" ry="10" fill="#c9b286" stroke="#4b3920" stroke-width="1.1"/>`
+        + `<ellipse cx="${x}" cy="${y + 4}" rx="15" ry="6.8" fill="#329db5"/>`
+        + `<path d="M${x} ${y + 3} V${y - 9} M${x} ${y - 9} q-5 3 -7 8 M${x} ${y - 9} q5 3 7 8" fill="none" stroke="#aeeeff" stroke-width="1.6" stroke-linecap="round"/>`
+      break
+    case 'barracks':
+      art = `<rect x="${x - 22}" y="${y - 6}" width="28" height="17" fill="#c9b188" stroke="#45331b" stroke-width="1"/>`
+        + `<rect x="${x + 4}" y="${y - 20}" width="15" height="31" fill="${wallColor}" stroke="#45331b" stroke-width="1"/>`
+        + `<polygon points="${x + 3},${y - 20} ${x + 11.5},${y - 29} ${x + 20},${y - 20}" fill="${roofColor}"/>`
+      break
     case 'wonder':
-      return `<g class="cv-bldg cv-wonder" data-building="${layer.name}"${dash}>${title}<polygon points="${x},${y - 20} ${x + 20},${y + 12} ${x - 20},${y + 12}" fill="#e8bf5a" stroke="#4a3110" stroke-width="1.5"/><polygon points="${x},${y - 20} ${x + 20},${y + 12} ${x},${y + 12}" fill="#b88d32" opacity="0.55"/><text x="${x}" y="${y + 7}" text-anchor="middle" font-size="10" fill="#241605">✦</text></g>`
+      art = `<ellipse cx="${x}" cy="${y + 14}" rx="32" ry="10" fill="#120d06" opacity="0.45"/>`
+        + `<polygon points="${x},${y - 28} ${x + 27},${y + 12} ${x - 27},${y + 12}" fill="#e6be5c" stroke="#593c12" stroke-width="1.3"/>`
+        + `<polygon points="${x},${y - 28} ${x + 27},${y + 12} ${x},${y + 12}" fill="#b88d32" opacity="0.55"/>`
+      break
     default:
-      return `<g class="cv-bldg" data-building="${layer.name}"${dash}>${title}<rect x="${x - 15}" y="${y - 11}" width="30" height="22" rx="4" fill="${layer.underConstruction ? '#38464d' : '#c79f5e'}" stroke="#2f210e" stroke-width="1.3"/><path d="M${x - 17} ${y - 10} L${x} ${y - 20} L${x + 17} ${y - 10} Z" fill="${layer.underConstruction ? '#51636b' : '#8f5232'}" stroke="#2f210e" stroke-width="1"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="11.5" fill="#181209">${layer.icon}</text></g>`
+      art = `<ellipse cx="${x}" cy="${y + 11}" rx="23" ry="7.5" fill="#120f0a" opacity="0.36"/>`
+        + `<rect x="${x - 18}" y="${y - 8}" width="36" height="18" rx="2" fill="${wallColor}" stroke="#4a351b" stroke-width="1"/>`
+        + `<polygon points="${x - 21},${y - 8} ${x},${y - 20} ${x + 21},${y - 8}" fill="${roofColor}" stroke="#3b2210" stroke-width="1"/>`
   }
-}
 
-function terraformSvgMarkup(tf, cx, cy) {
-  const dash = tf.underConstruction ? ' stroke-dasharray="3 2" opacity="0.88"' : ''
-  const title = '<title>' + tf.label + '</title>'
-  if (tf.svgKind === 'irrigation') {
-    return `<g class="cv-tf cv-irrigation" data-terraform="${tf.kind}"${dash}>${title}<path d="M${cx - 28} ${cy + 6} Q${cx} ${cy - 8} ${cx + 28} ${cy + 6}" fill="none" stroke="#5ed4e8" stroke-width="3.2" stroke-linecap="round"/><path d="M${cx - 22} ${cy + 12} Q${cx} ${cy + 1} ${cx + 22} ${cy + 12}" fill="none" stroke="#9be7f2" stroke-width="1.6" stroke-linecap="round"/></g>`
-  }
-  if (tf.svgKind === 'road') {
-    return `<g class="cv-tf cv-road" data-terraform="ROAD"${dash}>${title}<line x1="${cx - 28}" y1="${cy + 12}" x2="${cx + 28}" y2="${cy - 12}" stroke="#4e3d28" stroke-width="5.2" stroke-linecap="round"/><line x1="${cx - 28}" y1="${cy + 12}" x2="${cx + 28}" y2="${cy - 12}" stroke="#e7d2a4" stroke-width="3" stroke-linecap="round"/></g>`
-  }
-  if (tf.svgKind === 'drainage') {
-    return `<g class="cv-tf cv-drainage" data-terraform="DRAINAGE"${dash}>${title}<path d="M${cx - 22} ${cy + 10} L${cx + 22} ${cy + 10}" stroke="#7cd1a8" stroke-width="2.8" stroke-dasharray="5 2.5"/></g>`
-  }
-  return `<g class="cv-tf" data-terraform="${tf.kind}"${dash}>${title}<circle cx="${cx + 20}" cy="${cy - 14}" r="10.5" fill="#141e22e6" stroke="${tf.underConstruction ? '#ffd875' : '#c9a661'}" stroke-width="1.3"/><text x="${cx + 20}" y="${cy - 10}" text-anchor="middle" font-size="11" fill="#f7ebcf">${tf.icon}</text></g>`
+  const scaffoldOverlay = under
+    ? `<g class="cv-scaffold">`
+      + `<rect x="${x - 27}" y="${y - 26}" width="54" height="42" rx="3" fill="#1a252b44" stroke="#ffd978" stroke-width="1.6" stroke-dasharray="5 3"/>`
+      + `<line x1="${x - 23}" y1="${y + 14}" x2="${x - 23}" y2="${y - 22}" stroke="#8c5c2e" stroke-width="2.2"/>`
+      + `<line x1="${x + 23}" y1="${y + 14}" x2="${x + 23}" y2="${y - 22}" stroke="#8c5c2e" stroke-width="2.2"/>`
+      + `<line x1="${x - 25}" y1="${y - 6}" x2="${x + 25}" y2="${y - 6}" stroke="#c98b46" stroke-width="2"/>`
+      + `<line x1="${x + 12}" y1="${y - 22}" x2="${x + 28}" y2="${y - 34}" stroke="#8c5c2e" stroke-width="2.4"/>`
+      + `<line x1="${x + 27}" y1="${y - 33}" x2="${x + 27}" y2="${y - 16}" stroke="#e5d2a8" stroke-width="1.2"/>`
+      + `</g>`
+    : ''
+
+  const labelW = Math.min(132, Math.max(58, layer.name.length * 6.4 + 22))
+  const labelTag = `<rect x="${x - labelW / 2}" y="${y + 14}" width="${labelW}" height="15" rx="4" fill="#0d161be6" stroke="${under ? '#ffd978' : '#b89452aa'}" stroke-width="1"${under ? ' stroke-dasharray="3 2"' : ''}/>`
+    + `<text x="${x}" y="${y + 24.5}" text-anchor="middle" font-size="9.2" fill="${under ? '#ffe69e' : '#f4e6c6'}" font-family="Georgia,serif">${under ? '🏗 ' : ''}${layer.name}</text>`
+
+  return `<g class="cv-bldg${under ? ' is-construction' : ''}" data-building="${layer.name}"${dashAttr}>${title}${art}${scaffoldOverlay}${labelTag}</g>`
 }
 
 /**
- * Renders a full-width, Civ-3-inspired ancient city-ring panorama as self-contained SVG.
+ * Full-bleed (960x340, zero side margins, zero hexagons) perspective 2.5D city & countryside diorama fallback.
  */
 export function renderCityDioramaSvg(model) {
   if (!model) return ''
-  const W = 940
-  const H = 310
-  const centerX = W / 2
-  const centerY = H / 2 + 12
-  const Rx = 68
-  const Ry = 46
+  const W = 960
+  const H = 340
+  const centerX = 480
+  const centerY = 198
+  const ring = model.ringTiles.slice(1, 7)
 
   const parts = [
-    `<svg class="city-diorama-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Stadtkranz und Gebäude von ${model.name}">`,
+    `<svg class="city-diorama-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Stadtansicht und Umland von ${model.name}">`,
     `<defs>`
-      + `<linearGradient id="cv-horizon" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#3c4c57"/><stop offset="38%" stop-color="#6e6656"/><stop offset="100%" stop-color="#19282c"/></linearGradient>`
-      + `<radialGradient id="cv-sun" cx="50%" cy="22%" r="48%"><stop offset="0%" stop-color="#ffdfa055"/><stop offset="100%" stop-color="#ffdfa000"/></radialGradient>`
-      + `<radialGradient id="cv-vig" cx="50%" cy="50%" r="65%"><stop offset="60%" stop-color="#0000"/><stop offset="100%" stop-color="#090c0e99"/></radialGradient>`
-      + Object.entries(TERRAIN_PALETTE).map(([k, [top, bot]]) =>
-          `<linearGradient id="t-${k}" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${top}"/><stop offset="100%" stop-color="${bot}"/></linearGradient>`
+      + `<linearGradient id="cv-sky" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#3a6078"/><stop offset="55%" stop-color="#8da09c"/><stop offset="100%" stop-color="#d9be8c"/></linearGradient>`
+      + `<linearGradient id="cv-valley" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#6b8848"/><stop offset="100%" stop-color="#455c2e"/></linearGradient>`
+      + Object.entries(TERRAIN_TONES).map(([k, [top, bot]]) =>
+          `<linearGradient id="sect-${k}" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${top}"/><stop offset="100%" stop-color="${bot}"/></linearGradient>`
         ).join('')
       + `</defs>`,
-    `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#cv-horizon)"/>`,
-    `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#cv-sun)"/>`,
-    // Distant ancient mountain silhouette
-    `<path d="M0 110 Q90 62 185 95 T390 78 T600 98 T805 68 T940 96 V180 H0 Z" fill="#2c353a" opacity="0.55"/>`,
-    `<path d="M0 135 Q120 96 245 122 T510 110 T775 128 T940 114 V310 H0 Z" fill="#1e2a29" opacity="0.65"/>`,
+    // Sky, warm sun glow & distant horizon mountains across the entire 960px width
+    `<rect x="0" y="0" width="${W}" height="122" fill="url(#cv-sky)"/>`,
+    `<circle cx="740" cy="48" r="56" fill="#fff0be" opacity="0.32"/>`,
+    `<path d="M0,104 L88,68 L178,94 L290,56 L412,92 L530,64 L655,95 L784,58 L890,88 L960,72 V128 H0 Z" fill="#4f5f68" opacity="0.72"/>`,
+    `<path d="M0,114 Q160,84 330,106 T670,102 T960,108 V340 H0 Z" fill="url(#cv-valley)"/>`,
   ]
 
-  // Surrounding ring hexes (elongated perspective) + center hex
-  const ring = model.ringTiles.slice(1)
-  const positions = [{x: centerX, y: centerY}]
-  for (let i = 0; i < ring.length; i++) {
-    const angle = (Math.PI * 2 * i) / Math.max(1, ring.length) - Math.PI / 2
-    positions.push({
-      x: centerX + Math.cos(angle) * 148,
-      y: centerY + Math.sin(angle) * 88,
-    })
-  }
-
-  model.ringTiles.forEach((tile, idx) => {
-    const pos = positions[idx] || {x: centerX, y: centerY}
-    const fill = TERRAIN_PALETTE[tile.terrain] ? `url(#t-${tile.terrain})` : '#6b7556'
-    const stroke = tile.isCenter ? '#f5d27d' : '#d2b47cb3'
-    const sw = tile.isCenter ? 2.6 : 1.4
-    parts.push(`<g class="cv-tile" data-cell="${tile.cell}" data-terrain="${tile.terrain}">`)
-    parts.push(`<title>Feld ${tile.cell} · ${tile.terrain} (${tile.yields.join('/')})</title>`)
-    // Subtle 3D rim drop shadow
-    parts.push(`<polygon points="${hexPoints(pos.x, pos.y + 6, Rx, Ry)}" fill="#0e1416" opacity="0.5"/>`)
-    parts.push(`<polygon points="${hexPoints(pos.x, pos.y, Rx, Ry)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`)
-    parts.push(terrainDetailMarkup(tile.terrain, pos.x, pos.y))
+  // 6 seamless perspective countryside sectors (no hex polygons!)
+  ring.forEach((tile, idx) => {
+    const patch = SECTOR_PATCHES[idx] || SECTOR_PATCHES[0]
+    const fill = TERRAIN_TONES[tile.terrain] ? `url(#sect-${tile.terrain})` : 'url(#sect-Aue)'
+    const tip = formatSectorTooltip(tile).replace(/[<>&"]/g, '')
+    parts.push(`<g class="cv-sector" data-cell="${tile.cell}" data-terrain="${tile.terrain}">`)
+    parts.push(`<title>${tip}</title>`)
+    parts.push(`<path d="${patch.path}" fill="${fill}" opacity="0.92"/>`)
+    parts.push(sectorLandscapeScenery(tile, patch.cx, patch.cy))
     for (const tf of tile.terraforms) {
-      parts.push(terraformSvgMarkup(tf, pos.x, pos.y))
-    }
-    if (!tile.isCenter) {
-      parts.push(yieldBadgesMarkup(tile.yields, pos.x, pos.y))
+      parts.push(sectorTerraformMarkup(tf, patch.cx, patch.cy, centerX, centerY))
     }
     parts.push('</g>')
   })
 
-  // City walls around center
-  for (const wall of model.buildingLayers.filter(l => l.svgKind === 'wall')) {
-    parts.push(buildingSvgMarkup(wall, centerX, centerY))
+  // Central Acropolis Hill & Domestic Quarter
+  parts.push(`<ellipse cx="${centerX}" cy="${centerY + 12}" rx="225" ry="76" fill="#7c6c4a" opacity="0.62"/>`)
+  parts.push(`<ellipse cx="${centerX}" cy="${centerY + 8}" rx="194" ry="64" fill="#a89064" opacity="0.78"/>`)
+  // Radial stone avenues inside city
+  parts.push(`<line x1="${centerX - 170}" y1="${centerY + 8}" x2="${centerX + 170}" y2="${centerY + 8}" stroke="#d9c396" stroke-width="5" opacity="0.7"/>`)
+  parts.push(`<line x1="${centerX}" y1="${centerY - 46}" x2="${centerX}" y2="${centerY + 66}" stroke="#d9c396" stroke-width="6" opacity="0.75"/>`)
+
+  // Ambient mudbrick/stone houses scaled with population
+  const houseOffsets = [[-92, -16], [92, -16], [-115, 16], [115, 16], [-64, 28], [64, 28], [-58, -32], [58, -32]]
+  for (let i = 0; i < Math.min(houseOffsets.length, model.pop + 2); i++) {
+    const [hx, hy] = houseOffsets[i]
+    parts.push(`<rect x="${centerX + hx - 12}" y="${centerY + hy - 8}" width="24" height="14" fill="#dfd0b0" stroke="#5b4628" stroke-width="0.8"/>`)
+    parts.push(`<polygon points="${centerX + hx - 14},${centerY + hy - 8} ${centerX + hx},${centerY + hy - 15} ${centerX + hx + 14},${centerY + hy - 8}" fill="#9e5632"/>`)
   }
 
-  // City center acropolis / palace skyline
-  parts.push(`<g class="cv-center">`)
-  parts.push(`<ellipse cx="${centerX}" cy="${centerY + 12}" rx="44" ry="18" fill="#18120c" opacity="0.45"/>`)
-  parts.push(`<rect x="${centerX - 30}" y="${centerY - 12}" width="60" height="22" rx="3" fill="#d3ba8a" stroke="#47341c" stroke-width="1.3"/>`)
-  parts.push(`<polygon points="${centerX - 34},${centerY - 12} ${centerX},${centerY - 34} ${centerX + 34},${centerY - 12}" fill="#a45a33" stroke="#3e2412" stroke-width="1.2"/>`)
-  parts.push(`<circle cx="${centerX}" cy="${centerY - 1}" r="14" fill="#2a1d11ee" stroke="#f0ca72" stroke-width="1.8"/>`)
-  parts.push(`<text x="${centerX}" y="${centerY + 4}" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#ffe6a8" font-family="Georgia,serif">${model.pop}</text>`)
-  parts.push('</g>')
+  // City walls if built
+  for (const wall of model.buildingLayers.filter(l => l.svgKind === 'wall')) {
+    parts.push(architecturalBuildingSvg(wall, centerX, centerY, model.realm))
+  }
 
-  // Dynamic buildings & wonders arranged in flanking temple/market terraces
+  // Central Stadtkern Acropolis monument
+  const coreRoof = model.realm === 'C' ? '#194557' : model.realm === 'B' ? '#1c6788' : model.realm === 'D' ? '#c9973e' : '#c88338'
+  parts.push(`<g class="cv-center" data-building="Stadtkern">`)
+  parts.push(`<title>Stadtkern von ${model.name} · Bevölkerung ${model.pop}</title>`)
+  parts.push(`<ellipse cx="${centerX}" cy="${centerY + 12}" rx="54" ry="18" fill="#1a130b" opacity="0.42"/>`)
+  parts.push(`<rect x="${centerX - 42}" y="${centerY - 2}" width="84" height="12" fill="#cbb284" stroke="#4c381d" stroke-width="1"/>`)
+  parts.push(`<rect x="${centerX - 34}" y="${centerY - 24}" width="68" height="23" fill="#efe2c4" stroke="#4c381d" stroke-width="1.1"/>`)
+  parts.push(`<polygon points="${centerX - 40},${centerY - 24} ${centerX},${centerY - 46} ${centerX + 40},${centerY - 24}" fill="${coreRoof}" stroke="#3b2310" stroke-width="1.2"/>`)
+  parts.push(`<rect x="${centerX - 38}" y="${centerY + 11}" width="76" height="15" rx="4" fill="#121c21eb" stroke="#e2be70" stroke-width="1.1"/>`)
+  parts.push(`<text x="${centerX}" y="${centerY + 21.5}" text-anchor="middle" font-size="9.6" font-weight="bold" fill="#ffe9af" font-family="Georgia,serif">🏛 Stadtkern · ${model.pop}</text>`)
+  parts.push(`</g>`)
+
+  // Dynamic built structures & active construction scaffolding placed on distinct terrace plots
+  const BUILDING_SLOTS = [
+    [-128, -22], [128, -22], [-142, 24], [142, 24],
+    [-76, -42], [76, -42], [-84, 38], [84, 38],
+    [0, -56], [0, 48],
+  ]
   const nonWall = model.buildingLayers.filter(l => l.svgKind !== 'wall')
   nonWall.forEach((layer, idx) => {
-    const side = idx % 2 === 0 ? -1 : 1
-    const row = Math.floor(idx / 2)
-    const col = row % 3
-    const tier = Math.floor(row / 3)
-    const bx = side < 0 ? (68 + col * 52) : (W - 68 - col * 52)
-    const by = 66 + tier * 58 + (col % 2) * 16
-    parts.push(buildingSvgMarkup(layer, bx, by))
+    const [ox, oy] = layer.underConstruction
+      ? [-48, 44]
+      : BUILDING_SLOTS[idx % BUILDING_SLOTS.length]
+    parts.push(architecturalBuildingSvg(layer, centerX + ox, centerY + oy, model.realm))
   })
 
-  // Subtle brass frame vignette
-  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#cv-vig)" pointer-events="none"/>`)
-  parts.push(`<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="6" fill="none" stroke="#c9a25288" stroke-width="2" pointer-events="none"/>`)
+  // Garrison figures at the southern gate
+  if (model.garrison?.length) {
+    model.garrison.slice(0, 3).forEach((u, idx) => {
+      const gx = centerX + 34 + idx * 16, gy = centerY + 46
+      parts.push(`<g class="cv-garrison"><title>Garnison: ${u.kind}${u.fortified ? ' (verschanzt)' : ''}</title>`)
+      parts.push(`<ellipse cx="${gx}" cy="${gy + 6}" rx="6" ry="2.5" fill="#0d1214" opacity="0.6"/>`)
+      parts.push(`<line x1="${gx - 4}" y1="${gy + 5}" x2="${gx - 4}" y2="${gy - 11}" stroke="#6e4726" stroke-width="1.5"/>`)
+      parts.push(`<circle cx="${gx}" cy="${gy - 5}" r="3.2" fill="#d9a86c"/><rect x="${gx - 3}" y="${gy - 2}" width="6" height="8" rx="1.5" fill="#b88944"/>`)
+      parts.push(`</g>`)
+    })
+  }
+
+  // Symbolic yield pills rendered on top of the 6 countryside sectors
+  ring.forEach((tile, idx) => {
+    const patch = SECTOR_PATCHES[idx] || SECTOR_PATCHES[0]
+    parts.push(symbolicYieldPillSvg(tile, patch.cx, patch.cy))
+  })
+
   parts.push('</svg>')
   return parts.join('')
 }

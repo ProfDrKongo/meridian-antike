@@ -385,8 +385,167 @@ export function models(T, group, data, cells, height) {
       box(cloth,x,y+.417,z,.264,.021,.216,0,0,.12)
     }
     if(tier) district(piece,cell,tier,{put,box,ball,stone,wood,gold,plaster,roof,cloth})
+    civicStructures(piece,cell,tier,{put,box,ball,stone,wood,gold,plaster,roof,cloth})
     banner(.34,tier?Math.min(1.04,.546+.115*tier):1.04,-.23,cloth)
     sickness(piece,cell)
+  }
+
+  // Dedicated 3D architectural miniatures for individual city buildings so every
+  // constructed civic, health, military, storage, or scholarly structure is
+  // physically recognizable inside the 3D city and 3D city-menu snapshot.
+  function civicStructures(piece, cell, tier, palette) {
+    const built = piece.buildings || []
+    if (!built.length && (tier || !piece.wonders?.length)) return
+    const {c} = piece
+    const {cloth, roof, plaster} = palette
+    const has = b => built.includes(b)
+    const at = (x, z, s = 1) => origin(cell.x + x, cell.z + z, s)
+    const woodTone = {A: '#9d693a', B: '#a95b3a', C: '#ae3824', D: '#815739'}[c] || wood
+
+    // Ensure non-tiered cities also display Palace, Fountain, Temple/Shrine & Wonders
+    if (!tier) {
+      if (has('Brunnen')) {
+        at(.116, .535)
+        put('pole', stone, 0, .078, 0, .17, .12, .17)
+        put('pole', '#4ba8bb', 0, .142, 0, .146, .016, .146)
+        put('pole', plaster, 0, .193, 0, .043, .105, .043)
+      }
+      if (has('Palast') || has('Rathaus') || has('Gerichtshaus')) {
+        at(.44, -.319)
+        box(plaster, 0, .088, 0, .24, .18, .19)
+        put('roof', roof, 0, .21, 0, .30, .08, .24)
+        banner(.07, .48, 0, cloth)
+      }
+      if (has('Tempel') || has('Heiligtum')) {
+        at(.19, -.538)
+        box(plaster, 0, .055, 0, .23, .12, .23)
+        for (const x of [-.08, .08]) for (const z of [-.08, .08]) {
+          put('pole', woodTone, x, .20, z, .026, .22, .026)
+        }
+        put('roof', roof, 0, .35, 0, .27, .11, .27)
+      }
+      const wonders = piece.wonders || []
+      wonders.forEach((name, i) => {
+        const angle = Math.PI * (.73 + i * 2 / Math.max(4, wonders.length))
+        at(.572 * Math.cos(angle), .572 * Math.sin(angle), .96)
+        box(stone, 0, .129, 0, .369, .298, .299)
+        oy += .274 * scale
+        monument(name, palette)
+      })
+    }
+
+    // Versammlungshalle: stepped peristyle colonnade hall with pediment & bronze brazier
+    if (has('Versammlungshalle')) {
+      at(-.43, -.14)
+      box(stone, 0, .035, 0, .28, .07, .22)
+      box(plaster, 0, .135, 0, .22, .14, .16)
+      for (const x of [-.10, 0, .10]) for (const z of [-.085, .085]) {
+        put('pole', plaster, x, .135, z, .024, .15, .024)
+      }
+      put('roof', roof, 0, .245, 0, .29, .095, .23)
+      metal('pole', gold, .0, .08, .135, .042, .07, .042)
+    }
+
+    // Speicherhof / Lagerhaus / Hafenlager: enclosed courtyard storehouse with twin vaults & amphorae
+    if (has('Speicherhof') || has('Lagerhaus') || has('Hafenlager')) {
+      at(-.36, -.45)
+      box(stone, 0, .085, 0, .27, .17, .21)
+      for (const dx of [-.068, .068]) {
+        put('roof', '#b86839', dx, .205, 0, .135, .08, .22)
+      }
+      for (const ax of [-.08, 0, .08]) {
+        put('robe', '#a85a32', ax, .052, .128, .046, .095, .046)
+      }
+    }
+
+    // Kaserne / Arsenal / Wachturm: fortified drill compound with stone watchtower & weapon rack
+    if (has('Kaserne') || has('Arsenal') || has('Wachturm')) {
+      at(.50, .11)
+      box(stone, -.05, .10, 0, .19, .20, .18)
+      put('roof', roof, -.05, .235, 0, .23, .085, .21)
+      box(plaster, .085, .185, -.03, .105, .37, .105)
+      metal('spire', gold, .085, .41, -.03, .12, .09, .12)
+      box(wood, -.05, .06, .115, .14, .09, .025)
+    }
+
+    // Bibliothek / Schreibschule / Archiv / Stadtarchiv / Akademie / Lehrhaus: colonnaded hall of scrolls
+    if (has('Bibliothek') || has('Schreibschule') || has('Archiv') || has('Stadtarchiv') || has('Akademie') || has('Lehrhaus')) {
+      at(-.19, -.54)
+      box(stone, 0, .04, 0, .26, .08, .21)
+      box(plaster, 0, .15, -.01, .21, .16, .16)
+      for (const x of [-.075, -.025, .025, .075]) {
+        put('pole', stone, x, .145, .082, .022, .15, .022)
+      }
+      if (c === 'C') put('roof', roof, 0, .275, -.01, .28, .11, .23)
+      else {
+        put('roof', roof, 0, .255, -.01, .25, .07, .20)
+        ball(gold, 0, .305, -.01, .11, .09, .11)
+      }
+    }
+
+    // Aquädukt: 3-arch stone viaduct carrying gleaming azure water channel
+    if (has('Aquädukt')) {
+      at(-.57, .08)
+      for (const dz of [-.14, -.045, .05, .145]) {
+        box(stone, 0, .135, dz, .075, .27, .045)
+      }
+      box(plaster, 0, .275, 0, .095, .055, .36)
+      box('#54cde0', 0, .308, 0, .058, .022, .35)
+    }
+
+    // Zisterne / Badeanlage / Abwasserkanal: vaulted bath & recessed azure water basin
+    if (has('Zisterne') || has('Badeanlage') || has('Abwasserkanal')) {
+      at(.30, .48)
+      box(stone, 0, .045, 0, .24, .09, .20)
+      box('#3da9bf', 0, .096, .01, .17, .02, .13)
+      for (const x of [-.095, .095]) for (const z of [-.075, .075]) {
+        put('pole', plaster, x, .135, z, .024, .13, .024)
+      }
+      if (has('Badeanlage')) put('roof', roof, 0, .225, -.03, .22, .075, .13)
+    }
+
+    // Heilhaus: whitewashed infirmary courtyard with green medicinal herb beds
+    if (has('Heilhaus')) {
+      at(-.33, .45)
+      box(plaster, 0, .095, -.02, .21, .19, .15)
+      put('roof', '#56887d', 0, .225, -.02, .25, .08, .19)
+      for (const x of [-.065, .065]) box('#5fa352', x, .035, .085, .075, .045, .055)
+    }
+
+    // Werkstatt / Töpferei / Münzstätte / Theater
+    if (has('Theater')) {
+      at(.49, -.11)
+      put('disc', stone, 0, .055, 0, .24, .11, .20)
+      put('disc', '#8b6843', 0, .115, .01, .15, .03, .12)
+    } else if (has('Werkstatt') || has('Töpferei') || has('Münzstätte')) {
+      at(.49, -.11)
+      box(stone, 0, .09, 0, .21, .18, .17)
+      put('roof', '#9e472f', 0, .21, 0, .25, .08, .21)
+      put('pole', '#7d4430', .07, .23, -.05, .048, .22, .048)
+    }
+
+    // Nilometer / Satrapenpalast
+    if (has('Nilometer')) {
+      at(-.49, .26)
+      box(stone, 0, .045, 0, .20, .09, .20)
+      box('#3ca9bf', 0, .096, 0, .13, .02, .13)
+      box(plaster, 0, .25, -.05, .058, .36, .058)
+      put('pyramid', gold, 0, .465, -.05, .062, .095, .062)
+    } else if (has('Satrapenpalast')) {
+      at(-.49, .26)
+      box('#1c6788', 0, .12, 0, .23, .24, .18)
+      box(gold, 0, .25, 0, .25, .03, .20)
+      for (const x of [-.08, 0, .08]) put('pole', plaster, x, .12, .10, .024, .23, .024)
+    }
+
+    // Entwässerung: stone-lined sluice channel at outer marsh rim
+    if (has('Entwässerung')) {
+      at(.05, .67)
+      box(stone, 0, .03, 0, .26, .05, .085)
+      box('#58c6d8', 0, .058, 0, .24, .016, .048)
+    }
+
+    at(0, 0)
   }
 
   // Seuchenhinweis am Stadtrand: kleine Warnzeichen für Vorzeichen, Warnung und
@@ -413,327 +572,633 @@ export function models(T, group, data, cells, height) {
     origin(cell.x, cell.z)
   }
 
-  // Miniature-style unit: a shared stone/bronze plinth with a soft contact
-  // shadow, crisp faction accent rim, dimmed rim when used, and bastion ring
-  // when fortified so every unit stays readable at strategic zoom.
+  // Miniature-style unit: stepped basalt & sandstone plinth with soft contact
+  // shadow, bevelled bronze faction rim, front crest stud, dimmed finish when
+  // used, and six-stake palisade bastion when fortified.
   function unit(piece,x,z,s) {
     origin(x,z,s)
     const {c,k}=piece, cloth=silk[c] || iron, accent=data.colors?.[c] || gold
     const rimColor=piece.used?'#6f685c':accent
-    put('shadow','#0d1410',0,.004,0,.80,.012,.80)
-    put('disc',piece.used?'#2c2a26':'#39342d',0,.03,0,.64,.052,.64)
-    metal('ring',rimColor,0,.056,0,.66,.66,.66,Math.PI/2)
-    metal('disc',piece.used?'#695b45':'#9c7947',0,.068,0,.51,.022,.51)
-    fabric('box',cloth,0,.082,.208,.16,.016,.034)
+    put('shadow','#0b120e',0,.004,0,.84,.012,.84)
+    put('disc',piece.used?'#262420':'#302b24',0,.026,0,.68,.046,.68)
+    put('disc',piece.used?'#3a352e':'#4a4135',0,.052,0,.58,.026,.58)
+    metal('ring',rimColor,0,.058,0,.67,.67,.67,Math.PI/2)
+    metal('disc',piece.used?'#695b45':'#a8834c',0,.070,0,.52,.020,.52)
+    put('disc',piece.used?'#4e463b':'#75634b',0,.079,0,.45,.012,.45)
+    fabric('box',cloth,0,.084,.225,.17,.018,.040)
+    metal('ball',rimColor,0,.091,.242,.042,.042,.032)
     if(piece.fortified){
-      // Clear fortification bastion ring + six wooden stakes with bronze caps.
-      metal('ring','#d8b56c',0,.095,0,.74,.74,.74,Math.PI/2)
-      for(const [sx,sz] of [[-.29,.12],[.29,.12],[-.24,-.16],[.24,-.16],[-.09,-.29],[.09,-.29]]){
-        put('pole','#6b4a2b',sx,.055,sz,.034,.17,.034)
-        metal('spire','#c89f55',sx,.16,sz,.054,.095,.054)
+      // Clear fortification bastion ring + earthwork berm + six bronze-tipped stakes.
+      put('ring','#6b583e',0,.074,0,.73,.73,.73,Math.PI/2)
+      metal('ring','#e0bc72',0,.098,0,.76,.76,.76,Math.PI/2)
+      for(const [sx,sz] of [[-.30,.12],[.30,.12],[-.25,-.16],[.25,-.16],[-.095,-.30],[.095,-.30]]){
+        put('pole','#6b4a2b',sx,.062,sz,.036,.185,.036)
+        metal('spire','#d4aa5c',sx,.175,sz,.056,.10,.056)
       }
     }
-    oy+=.078*s
+    oy+=.084*s
     const t=unitKit(c,cloth,accent)
     if(k==='Streitwagen') return unitChariot(t)
     if(k==='Katapult') return unitSiege(t)
     if(k==='Reiter') return unitRider(t)
-    if(k==='Bote'||k==='Königsbote'||k==='Nil-Bote'||k==='Späher') return unitCourier(t,k)
+    if(k==='Königsbote') return unitRoyalCourier(t)
+    if(k==='Nil-Bote') return unitNileScout(t)
+    if(k==='Unsterbliche') return unitImmortal(t)
+    if(k==='Makkabäer') return unitMaccabee(t)
+    if(k==='Bote'||k==='Späher') return unitCourier(t,k)
     if(k==='Siedler') return unitSettler(t)
-    if(k==='Bauarbeiter'||k==='Han-Pionier') return unitWorker(t)
+    if(k==='Bauarbeiter'||k==='Han-Pionier') return unitWorker(t,k)
     if(k==='Schütze'||k==='Armbrustschütze') return unitArcher(t,k)
     if(k==='Schleuderer') return unitSlinger(t)
-    unitGuard(t,cloth,accent)
+    unitGuard(t)
   }
 
-  // Shared figure kit: neutral wool, leather and iron so realm colour only
-  // appears on cloth trims, shield rims and banners.
+  // Shared figure kit with authentic cultural silhouettes, headgear, shields,
+  // spoked wheels, and sculpted mounts for Egypt (A), Persia (B), Han China (C),
+  // and Ancient Israel (D).
   function unitKit(c,cloth,accent){
-    const skin='#c99265', leather='#5e432a', woodTone='#70472a'
-    const ironTone='#5b6772', steel='#c6ced6', bronze='#a97b3d'
-    const tunic={A:'#e4d2a8',B:'#cdb58a',C:'#b9c4ae',D:'#e4dfd2',X:'#b3a390'}[c] || '#d8c7a1'
+    const skin={A:'#c68858',B:'#c89268',C:'#d6a577',D:'#c79064',X:'#b88962'}[c] || '#c99265'
+    const hair={A:'#1f1814',B:'#261b14',C:'#191615',D:'#2a1d15',X:'#2b211a'}[c] || '#2b1f17'
+    const leather='#5e432a', woodTone='#70472a'
+    const ironTone='#56626d', steel='#cfd7df', bronze='#b68642'
+    const tunic={A:'#efe2c0',B:'#d4b689',C:'#b6c6b2',D:'#ece6d6',X:'#b3a390'}[c] || '#d8c7a1'
     let px=0, pz=0
     return {
-      cloth, accent, skin, leather, woodTone, ironTone, steel, bronze, tunic,
+      c, cloth, accent, skin, hair, leather, woodTone, ironTone, steel, bronze, tunic,
       place(x,z){px=x;pz=z},
       pennant(x,h,z,width=.27,height=.165){
         put('pole',woodTone,x,h/2,z,.024,h,.024)
-        metal('ball',bronze,x,h+.018,z,.05,.066,.05)
+        metal('ball',bronze,x,h+.018,z,.052,.068,.052)
+        metal('disc',accent,x,h-.01,z,.07,.016,.07)
         put('flag',cloth,x,h-.135,z,width,height,width*.34)
       },
+      wheel(wx,wy,wz,diam=.225,thick=.048){
+        put('disc','#5b3d23',wx,wy,wz,diam,thick,diam,0,Math.PI/2)
+        metal('ring',bronze,wx,wy,wz,diam+.014,diam+.014,diam+.014,0,Math.PI/2)
+        box(woodTone,wx,wy,wz,thick*.72,diam*.84,.024)
+        box(woodTone,wx,wy,wz,thick*.72,.024,diam*.84)
+        metal('ball',bronze,wx+(wx>=0?.026:-.026),wy,wz,.068,.068,.046)
+      },
       travelHat(){
+        if(c==='A'){
+          fabric('robe','#efe4c6',px,.582,pz-.008,.235,.115,.22)
+          fabric('box',cloth,px,.594,pz+.01,.22,.024,.20)
+          metal('ball',gold,px,.605,pz+.105,.038,.05,.038)
+          return
+        }
+        if(c==='C'){
+          put('spire','#bfa065',px,.638,pz+.005,.38,.115,.38)
+          put('ring','#8c6e3d',px,.586,pz+.005,.37,.37,.37,Math.PI/2)
+          return
+        }
         put('disc','#5a452e',px,.612,pz+.012,.35,.028,.35)
         put('pole','#6b5335',px,.652,pz+.012,.20,.085,.185)
         put('pole',cloth,px,.628,pz+.012,.214,.026,.196)
       },
+      helm(elite=false){
+        if(c==='A'){
+          // Egyptian Nemes war-headcloth / Blue Khepresh war crown + Uraeus cobra
+          ball(elite?cloth:'#efe3c2',px,.595,pz-.01,.235,.155,.225)
+          for(const side of [-1,1]){
+            fabric('box','#efe3c2',px+side*.102,.505,pz+.025,.046,.135,.075,0,side*.12)
+            fabric('box',cloth,px+side*.104,.512,pz+.028,.048,.026,.078,0,side*.12)
+          }
+          metal('ring',gold,px,.578,pz+.004,.222,.222,.222,Math.PI/2)
+          metal('ball',gold,px,.608,pz+.108,.042,.058,.042)
+          return
+        }
+        if(c==='B'){
+          // Persian fluted tiara / saffron-hooded war helm
+          ball(elite?'#e0ae48':'#c89e54',px,.604,pz-.008,.23,.165,.22)
+          put('spire',elite?'#e6b64e':'#cfa55c',px,.668,pz+.015,.15,.11,.15,0,0,-.35)
+          fabric('box',cloth,px,.576,pz+.008,.224,.032,.214)
+          for(const side of [-1,1]) fabric('box',elite?cloth:'#b88e4a',px+side*.10,.505,pz-.01,.042,.12,.11)
+          return
+        }
+        if(c==='C'){
+          // Han lacquered iron lamellar helm with side flaps & crimson plume
+          metal('ball',elite?'#363d45':ironTone,px,.602,pz-.004,.232,.158,.226)
+          metal('box',bronze,px,.578,pz+.095,.195,.026,.065)
+          for(const side of [-1,1]) metal('box','#3a4048',px+side*.108,.522,pz-.006,.038,.11,.125)
+          metal('ball',bronze,px,.676,pz-.006,.058,.048,.058)
+          put('spire',elite?'#d63028':cloth,px,.728,pz-.012,.068,.105,.068)
+          return
+        }
+        // Israel / default: burnished conical Judaean ridge bronze helm + cheekplates
+        metal('ball',elite?bronze:ironTone,px,.598,pz-.002,.232,.156,.226)
+        metal('spire',bronze,px,.668,pz-.002,.185,.105,.185)
+        metal('box',bronze,px,.582,pz+.096,.205,.028,.075)
+        for(const side of [-1,1]) metal('box',bronze,px+side*.104,.518,pz+.02,.034,.095,.085)
+        if(elite) fabric('box',cloth,px,.705,pz-.012,.042,.115,.205)
+      },
+      cuirass(scaleColor='#b08543'){
+        metal('robe',scaleColor,px,.368,pz+.006,.268,.172,.232)
+        metal('ring',bronze,px,.442,pz+.006,.225,.225,.225,Math.PI/2)
+        for(const side of [-1,1]){
+          metal('box',scaleColor,px+side*.142,.418,pz,.086,.056,.156,0,side*.16)
+        }
+        if(c==='A'){
+          metal('disc','#29a9a6',px,.432,pz+.065,.185,.022,.14,0,0,.45)
+        }else if(c==='D'){
+          fabric('box',cloth,px,.345,pz+.106,.205,.045,.026,0,.52)
+        }
+      },
+      shield(sx,sy,sz,scaleS=1){
+        if(c==='A'){
+          // Tall Egyptian arch-topped rawhide & gold shield
+          box('#d9c49a',sx,sy-.035*scaleS,sz,.23*scaleS,.23*scaleS,.034,0,0,0)
+          put('disc','#d9c49a',sx,sy+.08*scaleS,sz,.23*scaleS,.034,.23*scaleS,0,0,Math.PI/2)
+          metal('box',bronze,sx,sy-.035*scaleS,sz+.012,.25*scaleS,.24*scaleS,.018)
+          box('#efe2c0',sx,sy-.03*scaleS,sz+.022,.19*scaleS,.20*scaleS,.014)
+          fabric('box',cloth,sx,sy+.02*scaleS,sz+.03,.15*scaleS,.038*scaleS,.014)
+          metal('ball',gold,sx,sy+.02*scaleS,sz+.042,.085*scaleS,.085*scaleS,.045)
+          return
+        }
+        if(c==='B'){
+          // Tall Persian woven wicker & bronze gerron shield
+          box('#9c7343',sx,sy,sz,.235*scaleS,.33*scaleS,.036)
+          metal('box',bronze,sx,sy,sz-.006,.258*scaleS,.352*scaleS,.022)
+          for(const dy of [-.11,0,.11]) box('#75522c',sx,sy+dy*scaleS,sz+.02,.205*scaleS,.022,.012)
+          fabric('box',cloth,sx,sy+.115*scaleS,sz+.022,.19*scaleS,.032*scaleS,.014)
+          fabric('box',cloth,sx,sy-.115*scaleS,sz+.022,.19*scaleS,.032*scaleS,.014)
+          metal('ball',bronze,sx,sy,sz+.038,.095*scaleS,.095*scaleS,.048)
+          return
+        }
+        if(c==='C'){
+          // Han lacquered rectangular/octagonal tower shield
+          box('#7a221d',sx,sy,sz,.235*scaleS,.31*scaleS,.036)
+          metal('box',bronze,sx,sy,sz-.005,.256*scaleS,.33*scaleS,.02)
+          fabric('box',cloth,sx,sy,sz+.02,.175*scaleS,.24*scaleS,.014)
+          metal('ball',gold,sx,sy,sz+.038,.092*scaleS,.092*scaleS,.046)
+          return
+        }
+        // Israel / classic embossed round bronze shield with concentric ring & studs
+        put('disc','#7b532f',sx,sy,sz,.315*scaleS,.038,.315*scaleS,0,0,Math.PI/2)
+        metal('disc',bronze,sx,sy,sz+.012,.30*scaleS,.022,.30*scaleS,0,0,Math.PI/2)
+        metal('ring',accent,sx,sy,sz+.022,.335*scaleS,.335*scaleS,.335*scaleS)
+        metal('ring',gold,sx,sy,sz+.028,.205*scaleS,.205*scaleS,.205*scaleS)
+        metal('ball',gold,sx,sy,sz+.048,.095*scaleS,.095*scaleS,.05)
+      },
       pack(){
         box(leather,px,.335,pz-.145,.235,.255,.14)
         box('#8b643a',px,.455,pz-.145,.245,.03,.15)
+        metal('box',bronze,px,.39,pz-.218,.055,.045,.018)
       },
       bedroll(){
         put('pole','#cbb68a',px,.505,pz-.16,.125,.33,.125,0,Math.PI/2)
       },
-      legs(boot=leather){
+      legs(boot=leather,greaves=false){
         for(const side of [-1,1]){
-          box(boot,px+side*.062,.082,pz,.07,.164,.085)
-          box(boot,px+side*.062,.026,pz+.05,.076,.052,.139)
+          box(boot,px+side*.064,.084,pz,.072,.168,.086)
+          box('#3b2818',px+side*.064,.026,pz+.048,.078,.052,.142)
+          if(greaves) metal('box',bronze,px+side*.064,.098,pz+.052,.064,.12,.042)
         }
       },
       torso(){
-        fabric('robe',tunic,px,.255,pz,.27,.34,.23)
-        put('pole',leather,px,.238,pz,.286,.038,.243)
-        metal('box',bronze,px,.238,pz+.126,.058,.045,.024)
+        fabric('robe',tunic,px,.258,pz,.276,.345,.236)
+        fabric('box',cloth,px,.112,pz,.262,.042,.224)
+        put('pole',leather,px,.24,pz,.288,.04,.246)
+        metal('box',bronze,px,.24,pz+.128,.062,.048,.024)
+        // Side dagger scabbard on belt
+        box('#4a311d',px+.142,.205,pz+.03,.032,.14,.044,0,0,-.28)
+        metal('ball',bronze,px+.148,.275,pz+.05,.036,.036,.036)
         for(const side of [-1,1]){
-          box(leather,px+side*.132,.408,pz,.088,.05,.15)
-          box(cloth,px+side*.132,.438,pz,.072,.018,.156,0,side*.12)
+          box(leather,px+side*.134,.408,pz,.088,.05,.152)
+          box(cloth,px+side*.134,.438,pz,.074,.02,.158,0,side*.12)
         }
-        box(cloth,px,.352,pz+.104,.19,.04,.024,0,.55)
+        box(cloth,px,.352,pz+.106,.194,.042,.024,0,.55)
       },
-      arms(sleeve=leather){
+      arms(sleeve=tunic){
         for(const side of [-1,1]){
-          put('pole',sleeve,px+side*.158,.315,pz+.01,.058,.235,.058,0,side*.18)
-          ball(skin,px+side*.18,.185,pz+.04,.058,.065,.058)
+          put('pole',sleeve,px+side*.16,.318,pz+.012,.06,.235,.06,0,side*.18)
+          box(leather,px+side*.172,.235,pz+.028,.062,.058,.062,0,side*.18)
+          ball(skin,px+side*.182,.184,pz+.042,.06,.066,.06)
         }
       },
-      head(){
-        put('pole',skin,px,.452,pz,.075,.07,.075)
-        ball(skin,px,.522,pz+.014,.195,.212,.186)
-        ball('#3b2a1e',px,.562,pz-.022,.198,.128,.185)
-        put('pole',cloth,px,.552,pz+.006,.204,.03,.196)
+      head(bearded=(c==='B'||c==='D')){
+        put('pole',skin,px,.454,pz,.076,.072,.076)
+        ball(skin,px,.524,pz+.014,.196,.214,.188)
+        ball(hair,px,.562,pz-.024,.20,.132,.188)
+        for(const side of [-1,1]) ball('#241911',px+side*.042,.534,pz+.096,.024,.022,.018)
+        if(bearded){
+          ball(hair,px,.478,pz+.068,.125,.088,.095)
+        }
+        put('pole',cloth,px,.554,pz+.006,.206,.028,.198)
+      },
+      horse(hx=0,hz=0,coat='#8f4f26',dark='#362419',plume=false){
+        // Muscular chest, barrel & hindquarters
+        ball(coat,hx,.415,hz+.01,.272,.298,.54)
+        ball(coat,hx,.432,hz+.165,.245,.268,.26)
+        ball(coat,hx,.422,hz-.165,.248,.272,.26)
+        // Arched neck & sculpted head + muzzle + blaze
+        put('ball',coat,hx,.575,hz+.20,.182,.355,.225,0,0,.44)
+        ball(coat,hx,.722,hz+.325,.152,.174,.275)
+        ball(dark,hx,.702,hz+.448,.098,.108,.118)
+        box('#f3e7cf',hx,.734,hz+.395,.036,.062,.135,0,0,.35)
+        // Bridle straps, bronze bit rings & reins
+        box(leather,hx,.724,hz+.355,.158,.024,.155,0,0,.22)
+        for(const side of [-1,1]){
+          metal('ball',bronze,hx+side*.056,.692,hz+.415,.034,.034,.034)
+          box(leather,hx+side*.066,.64,hz+.22,.016,.022,.38,0,0,-.28)
+          put('spire',coat,hx+side*.054,.805,hz+.245,.048,.088,.036,0,side*.18)
+          // Sculpted upper & lower legs + hooves
+          for(const [dz,lean] of [[-.18,-.06],[.175,.06]]){
+            box(coat,hx+side*.088,.245,hz+dz,.062,.17,.068,0,0,lean)
+            box(dark,hx+side*.088,.112,hz+dz+.01*lean,.05,.15,.055)
+            box('#231913',hx+side*.088,.024,hz+dz+.016,.068,.048,.078)
+          }
+        }
+        // Flowing tail & layered mane
+        box(dark,hx,.395,hz-.315,.064,.31,.076,0,0,-.26)
+        box(dark,hx,.635,hz+.14,.042,.32,.095,0,0,.44)
+        // Fringed realm saddlecloth, chest strap & leather saddle
+        fabric('box',cloth,hx,.566,hz-.015,.308,.065,.33)
+        fabric('box',accent,hx,.542,hz-.015,.316,.022,.342)
+        box(leather,hx,.465,hz+.235,.262,.034,.11)
+        metal('ball',gold,hx,.465,hz+.292,.058,.058,.036)
+        box(leather,hx,.605,hz-.095,.22,.065,.048)
+        box(leather,hx,.602,hz+.065,.20,.058,.042)
+        if(plume){
+          metal('disc',gold,hx,.828,hz+.275,.075,.022,.075,0,Math.PI/2)
+          put('spire',accent,hx,.895,hz+.265,.055,.135,.075,0,0,-.25)
+        }
       }
     }
   }
 
   function unitCourier(t,k){
-    const {leather,bronze,steel,cloth,accent}=t
+    const {leather,bronze,steel,woodTone,cloth,accent}=t
     t.place(0,0)
-    t.legs(); t.torso(); t.arms(); t.head()
+    t.legs(); t.torso(); t.arms(); t.head(false)
     t.travelHat(); t.pack(); t.bedroll()
-    metal('ball',accent,.132,.442,.02,.05,.05,.046)
+    // Hooded travel cloak & shoulder clasp
+    fabric('robe',cloth,0,.34,-.055,.29,.26,.20)
+    metal('ball',accent,.122,.445,.045,.052,.052,.046)
+    // Walking staff in right hand
+    put('pole',woodTone,.195,.39,.055,.026,.78,.026,0,-.08)
+    metal('ball',bronze,.195,.79,.055,.048,.054,.048)
     if(k==='Späher'){
-      metal('pole',bronze,-.185,.365,.12,.045,.24,.045,0,.55)
-      metal('disc',steel,-.248,.467,.12,.062,.018,.062,0,.55)
+      metal('pole',bronze,-.185,.375,.125,.046,.24,.046,0,.55)
+      metal('disc',steel,-.248,.477,.125,.064,.018,.064,0,.55)
     }else{
-      put('pole','#efe0b6',-.175,.36,.115,.085,.33,.085,0,.42)
-      put('pole','#9c7646',-.244,.515,.115,.095,.028,.095,0,.42)
-      put('pole','#9c7646',-.106,.205,.115,.095,.028,.095,0,.42)
+      put('pole','#f2e3ba',-.178,.365,.118,.084,.32,.084,0,.42)
+      metal('pole',bronze,-.245,.515,.118,.094,.03,.094,0,.42)
+      metal('pole',bronze,-.11,.215,.118,.094,.03,.094,0,.42)
     }
-    t.pennant(.105,.72,-.135,.26,.16)
+    t.pennant(.105,.74,-.14,.26,.16)
+  }
+
+  function unitNileScout(t){
+    // Egyptian Nil-Bote: sleek bound papyrus-reed skiff + Nemes scout with steering paddle
+    const {woodTone,bronze,cloth,accent}=t
+    const hull='#caa85e', bind='#2b9e9b'
+    // Curved papyrus reed hull + upturned lotus prow & stern
+    put('ball',hull,0,.095,0,.28,.115,.76)
+    box('#dfc27d',0,.132,0,.19,.036,.52)
+    for(const z of [-.22,-.07,.08,.22]) box(bind,0,.105,z,.275,.098,.026)
+    put('spire',hull,0,.215,.375,.105,.19,.11,0,0,.62)
+    ball('#d8b668',0,.285,.445,.078,.078,.078)
+    put('spire',hull,0,.205,-.365,.095,.17,.10,0,0,-.58)
+    // Scout aboard skiff
+    oy+=.085*scale
+    t.place(0,-.02)
+    t.legs('#d8c49c'); t.torso(); t.arms(); t.head(false)
+    t.helm(false)
+    metal('disc','#29a9a6',0,.435,.065,.19,.022,.14,0,0,.45)
+    // Long broad-bladed wooden Nile steering oar
+    put('pole',woodTone,-.205,.38,.08,.026,.82,.026,0,.26,.18)
+    box('#9e6838',-.295,.07,.15,.075,.22,.022,0,.26,.18)
+    // Sealed royal papyrus scroll tube & bronze horn
+    put('pole','#f5e7c0',.185,.35,.09,.072,.26,.072,0,-.35)
+    metal('ball',accent,.185,.47,.09,.08,.035,.08)
+    t.pennant(.095,.74,-.20,.24,.15)
+  }
+
+  function unitRoyalCourier(t){
+    // Persian Königsbote: swift Nisean courser + hooded royal rider with decree cylinder & herald horn
+    const {skin,leather,bronze,cloth,accent,tunic}=t
+    t.horse(0,.02,'#b88248','#47301f',true)
+    // Royal saddlebags
+    for(const side of [-1,1]){
+      box('#6d2238',side*.158,.505,-.09,.065,.135,.13)
+      metal('box',gold,side*.162,.515,-.09,.07,.024,.135)
+    }
+    fabric('robe',tunic,0,.705,-.03,.224,.275,.195)
+    fabric('box',cloth,0,.735,.048,.18,.04,.026,0,.55)
+    for(const side of [-1,1]){
+      put('pole',cloth,side*.145,.695,.005,.054,.22,.054,0,side*.18)
+      ball(skin,side*.165,.58,.035,.056,.06,.056)
+    }
+    t.place(0,-.03)
+    oy+=.345*scale
+    t.head(true)
+    t.helm(true)
+    oy-=.345*scale
+    // Gilded royal message cylinder + raised curved bronze herald horn
+    metal('pole',gold,.185,.645,.08,.07,.24,.07,0,-.35)
+    metal('ring',bronze,-.185,.785,.14,.19,.19,.06,0,.35)
+    metal('spire',bronze,-.185,.865,.22,.075,.12,.075,0,0,Math.PI/2)
+    t.pennant(-.13,.88,-.25,.26,.16)
   }
 
   function unitSettler(t){
     const {woodTone,bronze,cloth,accent}=t
-    const wx=.045, wz=-.155
-    box(woodTone,wx,.235,wz,.335,.085,.215)
-    box('#946a3c',wx,.288,wz,.35,.022,.23)
-    for(const side of [-1,1]) for(const dx of [-.10,.115]){
-      put('disc','#5b3d23',wx+dx,.115,wz+side*.125,.225,.052,.225,0,Math.PI/2)
-      metal('ball',bronze,wx+dx,.115,wz+side*.155,.075,.075,.045)
+    // Covered pioneer wagon at rear-right
+    const wx=.075, wz=-.145
+    box(woodTone,wx,.235,wz,.33,.082,.23)
+    box('#946a3c',wx,.288,wz,.348,.024,.246)
+    for(const side of [-1,1]) for(const dx of [-.105,.11]){
+      t.wheel(wx+dx,.115,wz+side*.132,.22,.048)
     }
-    put('disc','#e9dcbc',wx,.385,wz,.265,.33,.265,0,Math.PI/2)
-    fabric('disc',cloth,wx-.075,.385,wz,.281,.03,.281,0,Math.PI/2)
-    fabric('disc',cloth,wx+.075,.385,wz,.281,.03,.281,0,Math.PI/2)
-    box(woodTone,wx,.205,wz+.14,.05,.045,.15)
-    metal('ball',accent,wx,.445,wz+.132,.085,.075,.055)
-    t.pennant(.19,.66,-.22,.22,.14)
-    t.place(-.085,.165)
+    put('disc','#efe2c4',wx,.392,wz,.275,.34,.275,0,Math.PI/2)
+    for(const dx of [-.09,0,.09]){
+      fabric('disc',dx===0?'#d9c59a':cloth,wx+dx,.392,wz,.288,.026,.288,0,Math.PI/2)
+    }
+    // Draft pole + sturdy pack ox/donkey pulling the wagon forward
+    box(woodTone,wx,.205,wz+.22,.042,.038,.26)
+    const oxX=.095, oxZ=.205, oxCoat='#b99672', oxHead='#6d4c32'
+    ball(oxCoat,oxX,.225,oxZ,.21,.19,.34)
+    ball(oxHead,oxX,.295,oxZ+.185,.135,.135,.16)
+    for(const side of [-1,1]){
+      box('#efe0ba',oxX+side*.082,.345,oxZ+.195,.085,.026,.026,0,0,side*.35)
+      for(const dz of [-.10,.10]) box(oxHead,oxX+side*.062,.095,oxZ+dz,.042,.19,.044)
+    }
+    box(cloth,oxX,.295,oxZ,.225,.05,.18)
+    metal('ball',accent,wx,.455,wz+.142,.078,.075,.055)
+    t.pennant(.21,.68,-.23,.23,.145)
+    // Pioneer leader walking beside the ox & wagon with staff
+    t.place(-.145,.115)
     t.legs(); t.torso(); t.arms(); t.head()
     t.travelHat(); t.pack(); t.bedroll()
+    put('pole',woodTone,-.285,.37,.17,.024,.74,.024)
   }
 
-
-  function unitGuard(t,cloth,accent){
-    const {bronze,steel,ironTone,leather,woodTone}=t
+  function unitGuard(t){
+    const {bronze,steel,woodTone,cloth}=t
     t.place(0,0)
-    t.legs()
-    for(const side of [-1,1]) metal('box',ironTone,side*.062,.095,.055,.062,.115,.075)
+    t.legs(t.leather,true)
     t.torso()
-    metal('robe','#9a7b46',0,.37,.008,.262,.16,.226)
-    box(leather,0,.292,.105,.235,.06,.028)
+    t.cuirass('#a88246')
     t.arms(); t.head()
-    metal('ball',ironTone,0,.603,0,.232,.16,.232)
-    metal('box',bronze,0,.588,.095,.21,.032,.088)
-    fabric('box',cloth,0,.692,-.008,.042,.115,.205)
-    const sx=.205, sy=.365, sz=.11
-    put('disc','#6a4629',sx,sy,sz,.31,.04,.31,0,0,Math.PI/2)
-    metal('ring',accent,sx,sy,sz+.022,.34,.34,.34)
-    box(cloth,sx,sy,sz+.028,.06,.25,.014)
-    metal('ball',bronze,sx,sy,sz+.052,.105,.105,.055)
-    put('pole',woodTone,-.205,.43,.055,.027,.86,.027)
-    metal('spire',steel,-.205,.895,.055,.082,.16,.082)
-    box(cloth,-.205,.815,.055,.082,.10,.024)
-    t.pennant(.105,.74,-.125,.27,.165)
+    t.helm(false)
+    t.shield(.208,.365,.112,1)
+    put('pole',woodTone,-.208,.44,.058,.028,.88,.028)
+    metal('spire',steel,-.208,.915,.058,.084,.165,.084)
+    metal('ball',bronze,-.208,.025,.058,.048,.055,.048)
+    fabric('box',cloth,-.208,.825,.058,.085,.095,.024)
+    t.pennant(.105,.75,-.13,.27,.165)
   }
 
-  function unitWorker(t){
-    const {woodTone,steel,cloth}=t
+  function unitImmortal(t){
+    // Persian Unsterbliche: golden scale armor, saffron hooded tiara, woven gerron shield,
+    // apple-butted spear + bow & quiver on back!
+    const {bronze,steel,leather,woodTone,cloth}=t
     t.place(0,0)
-    t.legs('#4f3a26'); t.torso(); t.arms(); t.head()
-    box('#5e432a',0,.30,.108,.215,.27,.036)
-    box(cloth,0,.255,.133,.225,.036,.022)
-    put('disc','#9a7c4e',0,.588,.012,.29,.024,.29)
-    put('pole','#aa8a58',0,.632,.008,.205,.095,.19)
-    put('pole',cloth,0,.604,.008,.215,.028,.198)
-    put('pole',woodTone,-.195,.39,.09,.032,.78,.032,0,.18)
-    metal('box',steel,-.259,.772,.09,.24,.07,.05,0,.18)
-    metal('spire',steel,-.10,.80,.09,.07,.125,.06,0,.18-Math.PI/2)
-    metal('spire',steel,-.42,.745,.09,.07,.125,.06,0,.18+Math.PI/2)
-    box('#8a6237',0,.345,-.155,.24,.245,.15)
-    box('#6f4a26',0,.475,-.155,.255,.028,.16)
-    box('#8f8574',0,.515,-.155,.155,.08,.11)
-    box('#b7ad9d',.185,.055,.11,.145,.11,.14)
-    box('#cfc6b2',.185,.12,.11,.155,.022,.15)
-    t.pennant(.105,.72,-.135,.25,.155)
+    t.legs('#5a3923',true)
+    t.torso()
+    fabric('robe','#8f1d38',0,.19,0,.288,.22,.246)
+    t.cuirass('#cc9e42')
+    t.arms('#8f1d38'); t.head(true)
+    t.helm(true)
+    // Back quiver with arrows + composite bow tip over shoulder
+    put('pole',leather,.115,.43,-.145,.085,.30,.085,0,-.24)
+    for(const dx of [-.025,0,.025]) box(woodTone,.135+dx,.60,-.145,.014,.16,.014,0,-.24)
+    box(woodTone,.165,.58,-.125,.026,.25,.03,0,-.42)
+    // Tall Persian gerron shield
+    t.shield(.215,.365,.115,1.06)
+    // Long spear with golden-bronze leaf blade & silver apple counterweight at butt
+    put('pole',woodTone,-.208,.46,.06,.029,.92,.029)
+    metal('spire',gold,-.208,.955,.06,.088,.18,.088)
+    metal('ball',steel,-.208,.038,.06,.062,.065,.062)
+    fabric('box',cloth,-.208,.85,.06,.09,.10,.024)
+    t.pennant(.10,.78,-.14,.28,.17)
+  }
+
+  function unitMaccabee(t){
+    // Judaean Makkabäer: crested conical bronze helm, flowing royal blue-gold cape,
+    // golden scale cuirass, embossed round bronze shield, raised broadsword + back spear!
+    const {bronze,steel,woodTone,cloth}=t
+    t.place(0,0)
+    t.legs('#593d25',true)
+    // Flowing royal indigo & gold-trimmed war cloak behind shoulders
+    fabric('box',cloth,0,.315,-.128,.285,.39,.036,0,0,.14)
+    fabric('box',gold,0,.122,-.154,.292,.028,.04)
+    t.torso()
+    t.cuirass('#c49644')
+    t.arms(); t.head(true)
+    t.helm(true)
+    // Embossed round Judaean bronze shield on left arm
+    t.shield(.215,.37,.118,1.05)
+    // Raised broadsword in right hand (crossguard + polished double-edged steel blade)
+    metal('pole',bronze,-.205,.38,.11,.04,.11,.04,0,-.18,.22)
+    metal('box',gold,-.215,.435,.125,.125,.026,.042,0,-.18,.22)
+    metal('box',steel,-.242,.605,.165,.058,.31,.018,0,-.18,.22)
+    metal('spire',steel,-.268,.785,.208,.058,.095,.02,0,-.18,.22)
+    // Secondary heavy javelin strapped diagonally across back
+    put('pole',woodTone,.04,.46,-.155,.024,.82,.024,0,-.38)
+    metal('spire',steel,.195,.82,-.155,.068,.14,.068,0,-.38)
+    t.pennant(.11,.78,-.14,.28,.17)
+  }
+
+  function unitWorker(t,k){
+    const {woodTone,steel,bronze,cloth}=t
+    const pioneer=k==='Han-Pionier'
+    t.place(0,0)
+    t.legs('#4f3a26'); t.torso(); t.arms(); t.head(false)
+    // Craftsman apron & belt
+    box(pioneer?'#25655e':'#5e432a',0,.295,.11,.22,.275,.036)
+    box(cloth,0,.255,.134,.23,.036,.022)
+    if(pioneer){
+      // Wide woven bamboo douli conical hat
+      put('spire','#d4b36a',0,.648,.006,.42,.13,.42)
+      put('ring','#9c7c42',0,.59,.006,.41,.41,.41,Math.PI/2)
+      // Red-lacquered imperial tool chest with brass clasps + surveyor rod
+      box('#8c231c',0,.35,-.155,.245,.25,.15)
+      metal('box',bronze,0,.478,-.155,.258,.028,.16)
+      put('pole','#d2b26d',.205,.44,.06,.026,.86,.026)
+      box('#c82822',.205,.76,.06,.09,.065,.022)
+      box('#e6dec8',.205,.68,.06,.09,.065,.022)
+    }else{
+      put('disc','#9a7c4e',0,.588,.012,.29,.024,.29)
+      put('pole','#aa8a58',0,.632,.008,.205,.095,.19)
+      put('pole',cloth,0,.604,.008,.215,.028,.198)
+      box('#8a6237',0,.345,-.155,.24,.245,.15)
+      box('#6f4a26',0,.475,-.155,.255,.028,.16)
+      box('#8f8574',0,.515,-.155,.155,.08,.11)
+    }
+    // Heavy steel two-sided pickaxe + dressed masonry stone blocks
+    put('pole',woodTone,-.198,.395,.09,.032,.78,.032,0,.18)
+    metal('box',steel,-.26,.775,.09,.245,.072,.052,0,.18)
+    metal('spire',steel,-.10,.802,.09,.072,.13,.062,0,.18-Math.PI/2)
+    metal('spire',steel,-.422,.748,.09,.072,.13,.062,0,.18+Math.PI/2)
+    box('#b7ad9d',.185,.055,.12,.15,.11,.145)
+    box('#d6cdb8',.185,.122,.12,.16,.026,.155)
+    t.pennant(.105,.73,-.135,.25,.155)
   }
 
   function unitArcher(t,k){
-    const {leather,woodTone,steel,cloth}=t
+    const {leather,woodTone,steel,bronze,cloth}=t
+    const crossbow=k==='Armbrustschütze'
     t.place(0,0)
-    t.legs(); t.torso(); t.arms(); t.head()
-    put('spire','#7d6a4c',0,.665,-.005,.225,.17,.21)
-    put('pole',cloth,0,.602,0,.212,.028,.20)
-    put('pole',leather,-.125,.40,-.15,.085,.30,.085,0,.22)
-    for(const [ax,az] of [[-.17,-.14],[-.125,-.165],[-.08,-.14]]){
-      box(woodTone,ax,.59,az,.014,.18,.014,0,.18)
-      box(cloth,ax+.02,.67,az,.05,.075,.022,0,.18)
-    }
-    if(k==='Armbrustschütze'){
-      box(woodTone,-.13,.40,.17,.055,.06,.40)
-      box(cloth,-.13,.40,.155,.064,.066,.07)
-      metal('box',steel,-.13,.405,.355,.44,.036,.045)
-      box('#efe2c2',-.13,.405,.305,.30,.01,.012)
-      box('#e2cfa0',-.13,.445,.20,.016,.014,.38)
-      metal('spire',steel,-.13,.445,.42,.055,.10,.055,0,0,Math.PI/2)
+    t.legs(leather,crossbow); t.torso()
+    if(crossbow){
+      // Han dark iron lamellar armor over jade-teal tunic + topknot cap + hip bolt quiver
+      t.cuirass('#474f57')
+      t.arms('#385c57'); t.head(false)
+      ball('#1b1817',0,.615,-.008,.205,.12,.20)
+      ball('#1b1817',0,.692,-.018,.085,.078,.085)
+      put('pole',cloth,0,.655,-.018,.095,.024,.095)
+      put('pole',leather,.158,.245,-.04,.075,.24,.075,0,0,.45)
+      // Cho-Ko-Nu repeating crossbow with top wooden bolt magazine & lever
+      box(woodTone,-.125,.405,.175,.058,.062,.42)
+      box('#9e6d3b',-.125,.475,.205,.072,.095,.22)
+      box(woodTone,-.125,.53,.11,.028,.085,.14,0,0,-.35)
+      metal('box',steel,-.125,.41,.365,.46,.038,.048)
+      box('#efe2c2',-.125,.41,.305,.32,.012,.014)
+      metal('spire',steel,-.125,.425,.435,.056,.105,.056,0,0,Math.PI/2)
     }else{
-      box(woodTone,-.206,.565,.13,.028,.26,.034,0,-.26)
-      box(woodTone,-.206,.315,.13,.028,.26,.034,0,.26)
-      box(cloth,-.238,.44,.125,.048,.075,.036)
-      box('#efe2c2',-.158,.44,.13,.011,.50,.011)
-      box('#d8bd86',-.18,.44,.255,.017,.017,.30)
-      metal('spire',steel,-.18,.44,.415,.06,.10,.06,0,0,Math.PI/2)
+      // Composite bow archer with leather scale vest, bracer, back quiver & recurve bow
+      metal('robe','#7c5b38',0,.362,.005,.258,.155,.222)
+      t.arms(); t.head()
+      t.helm(false)
+      put('pole',leather,-.125,.405,-.15,.088,.31,.088,0,.22)
+      for(const [ax,az] of [[-.17,-.14],[-.125,-.165],[-.08,-.14]]){
+        box(woodTone,ax,.595,az,.015,.185,.015,0,.18)
+        box(cloth,ax+.02,.675,az,.052,.078,.022,0,.18)
+      }
+      // Recurve composite limbs + grip + taut bowstring + drawn bronze-tipped arrow
+      box(woodTone,-.206,.57,.135,.03,.265,.036,0,-.28)
+      box(woodTone,-.206,.31,.135,.03,.265,.036,0,.28)
+      metal('box',bronze,-.238,.44,.13,.05,.082,.04)
+      box('#efe2c2',-.156,.44,.135,.012,.51,.012)
+      box('#d8bd86',-.182,.44,.26,.018,.018,.32)
+      metal('spire',bronze,-.182,.44,.43,.062,.105,.062,0,0,Math.PI/2)
     }
-    t.pennant(.105,.72,-.135,.25,.155)
+    t.pennant(.105,.73,-.135,.25,.155)
   }
 
   function unitSlinger(t){
-    const {leather}=t
+    const {leather,bronze,cloth}=t
     t.place(0,0)
-    t.legs(); t.torso(); t.arms(); t.head()
-    box(leather,.155,.245,.10,.09,.10,.07)
-    ball('#9a9286',.155,.305,.11,.06,.06,.06)
-    put('pole','#8f6a42',-.205,.42,.10,.026,.40,.026,0,-.22)
-    put('ring','#8f6a42',-.235,.70,.12,.30,.34,.06,0,.45)
-    ball('#8f877c',-.235,.575,.13,.075,.075,.075)
+    t.legs(); t.torso(); t.arms(); t.head(true)
+    // Headband tails + bulging stone pouch + forearm buckler + overhead whirling sling
+    fabric('box',cloth,.06,.548,-.115,.045,.028,.12,0,.25,-.2)
+    box(leather,.16,.245,.10,.098,.11,.08)
+    ball('#9f978b',.155,.308,.105,.058,.058,.058)
+    ball('#b5ada0',.182,.302,.12,.05,.05,.05)
+    metal('disc',bronze,.195,.33,.06,.16,.024,.16,0,0,Math.PI/2)
+    put('pole','#8f6a42',-.208,.43,.10,.026,.41,.026,0,-.24)
+    put('ring','#c8b48e',-.238,.71,.12,.32,.36,.065,0,.45)
+    ball('#9c9488',-.238,.58,.13,.08,.08,.08)
     t.pennant(.105,.72,-.135,.25,.155)
   }
+
   function unitRider(t){
-    const {skin,leather,woodTone,bronze,steel,ironTone,cloth,accent,tunic}=t
-    const coat='#96562b', dark='#3c2a20'
-    ball(coat,0,.41,.01,.27,.30,.55)
-    put('ball',coat,0,.555,.17,.18,.34,.22,0,0,.45)
-    ball(coat,0,.705,.30,.15,.17,.28)
-    ball(dark,0,.688,.425,.10,.11,.115)
+    const {skin,leather,woodTone,steel,cloth,tunic}=t
+    const horseCoat={A:'#9a5529',B:'#7f4624',C:'#6b3b20',D:'#9e6032'}[t.c] || '#96562b'
+    t.horse(0,.01,horseCoat,'#362419',false)
+    for(const side of [-1,1]) box(leather,side*.132,.555,.02,.065,.22,.095,0,side*.12)
+    fabric('robe',tunic,0,.705,-.03,.228,.275,.198)
+    metal('robe','#a98143',0,.735,-.026,.234,.145,.202)
     for(const side of [-1,1]){
-      put('spire',coat,side*.055,.79,.215,.05,.085,.035,0,side*.18)
-      for(const dz of [-.17,.16]){
-        box(dark,side*.088,.155,dz,.055,.31,.06)
-        box('#2a1f18',side*.088,.022,dz,.068,.045,.075)
-      }
+      put('pole',leather,side*.148,.695,.005,.054,.22,.054,0,side*.16)
+      ball(skin,side*.168,.58,.035,.056,.06,.056)
     }
-    box(dark,0,.40,-.30,.06,.30,.07,0,-.22)
-    box(dark,0,.62,.115,.036,.30,.09,0,0,.45)
-    box(cloth,0,.572,-.015,.292,.055,.31)
-    fabric('box',accent,0,.602,-.015,.30,.016,.24)
-    for(const side of [-1,1]) box(leather,side*.125,.555,.02,.065,.22,.095,0,side*.12)
-    fabric('robe',tunic,0,.70,-.03,.22,.27,.19)
-    box(cloth,0,.73,.045,.17,.038,.024,0,.55)
-    for(const side of [-1,1]){
-      put('pole',leather,side*.14,.69,0,.052,.22,.052,0,side*.16)
-      ball(skin,side*.16,.575,.03,.055,.06,.055)
-    }
-    put('pole',skin,0,.815,-.03,.062,.06,.062)
-    ball(skin,0,.865,-.03,.175,.19,.165)
-    metal('ball',ironTone,0,.925,-.03,.205,.135,.205)
-    fabric('box',cloth,0,.99,-.045,.036,.095,.17)
-    const sx=.165, sy=.70, sz=.08
-    put('disc','#6a4629',sx,sy,sz,.22,.032,.22,0,0,Math.PI/2)
-    metal('ring',accent,sx,sy,sz+.018,.245,.245,.245)
-    metal('ball',bronze,sx,sy,sz+.04,.075,.075,.045)
-    put('pole',woodTone,-.215,.48,.02,.026,.96,.026)
-    metal('spire',steel,-.215,.99,.02,.075,.15,.075)
-    box(cloth,-.215,.88,.02,.075,.10,.022)
-    t.pennant(-.14,.82,-.27,.22,.14)
+    t.place(0,-.03)
+    oy+=.342*scale
+    t.head()
+    t.helm(true)
+    oy-=.342*scale
+    t.shield(.185,.70,.085,.82)
+    put('pole',woodTone,-.218,.52,.03,.028,1.02,.028,0,0,.14)
+    metal('spire',steel,-.218,1.04,.10,.078,.16,.078,0,0,.14)
+    fabric('box',cloth,-.218,.92,.085,.085,.105,.024,0,0,.14)
+    t.pennant(-.13,.84,-.27,.23,.145)
   }
 
   function unitSiege(t){
-    const {woodTone,bronze,cloth}=t
+    // Torsion onager catapult with heavy timber frame, bronze skeins, loaded boulder sling,
+    // stone ammunition stack & siege engineer crewman!
+    const {woodTone,bronze,ironTone,cloth}=t
+    const cx=.045
     for(const side of [-1,1]){
-      box(woodTone,side*.115,.14,0,.085,.10,.50)
-      box(woodTone,side*.115,.27,-.06,.065,.36,.07)
-      for(const dz of [-.16,.16]){
-        put('disc','#5b3d23',side*.185,.10,dz,.20,.055,.20,0,Math.PI/2)
-        metal('ball',bronze,side*.225,.10,dz,.065,.065,.04)
+      box(woodTone,cx+side*.118,.14,0,.086,.10,.52)
+      metal('box',ironTone,cx+side*.122,.14,.23,.092,.106,.045)
+      metal('box',ironTone,cx+side*.122,.14,-.23,.092,.106,.045)
+      box(woodTone,cx+side*.118,.28,-.05,.068,.37,.074)
+      for(const dz of [-.165,.165]){
+        t.wheel(cx+side*.188,.105,dz,.205,.05)
       }
     }
-    box(woodTone,0,.14,.225,.31,.085,.07)
-    box(woodTone,0,.14,-.225,.31,.085,.07)
-    box(woodTone,0,.445,-.06,.30,.07,.075)
-    metal('pole',bronze,0,.445,-.06,.085,.34,.085,0,Math.PI/2)
-    box(woodTone,0,.50,-.05,.065,.70,.07,0,0,.72)
-    box('#5d5852',0,.25,-.27,.20,.18,.17)
-    metal('pole',bronze,0,.79,.19,.16,.075,.16)
-    fabric('box',cloth,0,.634,.068,.082,.062,.082,0,0,.72)
-    box(cloth,0,.14,.266,.23,.028,.022)
-    t.pennant(-.16,.68,-.26,.22,.14)
+    box(woodTone,cx,.14,.23,.315,.088,.072)
+    box(woodTone,cx,.14,-.23,.315,.088,.072)
+    // Torsion rope skein & bronze washers + rear winch drum
+    box(woodTone,cx,.45,-.05,.305,.072,.078)
+    put('pole','#cbb282',cx,.32,.08,.095,.28,.095,0,Math.PI/2)
+    for(const side of [-1,1]) metal('disc',bronze,cx+side*.155,.32,.08,.115,.028,.115,0,Math.PI/2)
+    put('pole',woodTone,cx,.21,-.19,.07,.24,.07,0,Math.PI/2)
+    // Throwing arm + leather sling + loaded stone projectile
+    box(woodTone,cx,.51,-.04,.068,.72,.072,0,0,.70)
+    fabric('box',cloth,cx,.77,.20,.11,.055,.11)
+    ball('#968e82',cx,.825,.20,.135,.135,.135)
+    // Pyramid stack of 3 stone boulders beside catapult
+    for(const [bx,by,bz] of [[.245,.055,-.15],[.315,.055,-.09],[.278,.125,-.12]]){
+      ball('#8d8579',bx,by,bz,.095,.092,.095)
+    }
+    // Siege engineer operating the catapult
+    t.place(-.235,-.10)
+    oy+=0
+    const crewS=.78
+    scale*=crewS
+    t.legs('#4d3824'); t.torso(); t.arms(); t.head(false)
+    metal('ball',bronze,-.235/.78,.595,-.10/.78,.22,.14,.22)
+    scale/=crewS
+    t.pennant(cx-.15,.70,-.26,.22,.14)
   }
 
   function unitChariot(t){
-    const {woodTone,bronze,steel,ironTone,cloth,accent}=t
-    const coat='#96562b', dark='#3c2a20'
-    const cx=0, cz=-.07
-    box(woodTone,cx,.235,cz,.34,.075,.24)
+    // Royal Twin-Horse War Chariot: two plumed bay horses under bronze yoke,
+    // spoked bronze wheels, ornate gold-trimmed cab, side quiver & armed royal crew!
+    const {woodTone,bronze,steel,cloth}=t
+    const cx=0, cz=-.115
+    // Twin spoked chariot wheels + axle
+    put('pole',woodTone,cx,.125,cz-.02,.042,.42,.042,0,Math.PI/2)
     for(const side of [-1,1]){
-      for(const dx of [-.105,.105]){
-        put('disc','#5b3d23',cx+dx,.115,cz+side*.125,.225,.05,.225,0,Math.PI/2)
-        metal('ball',bronze,cx+dx,.115,cz+side*.153,.07,.07,.04)
-      }
-      box(woodTone,side*.165,.305,cz,.035,.165,.22)
-      fabric('box',cloth,side*.186,.325,cz,.022,.075,.20)
-      box(woodTone,side*.145,.265,.19,.03,.04,.34)
+      t.wheel(cx+side*.205,.125,cz-.02,.25,.046)
+      box(woodTone,side*.158,.295,cz,.036,.185,.23)
+      fabric('box',cloth,side*.178,.315,cz,.022,.10,.20)
+      metal('box',gold,side*.18,.388,cz,.026,.024,.225)
     }
-    fabric('box',cloth,cx,.305,cz+.105,.30,.16,.04)
-    metal('box',bronze,cx,.392,cz+.105,.325,.024,.055)
-    box(woodTone,cx,.20,cz+.14,.05,.045,.16)
-    t.pennant(.185,.64,-.20,.22,.14)
-    // Pferd
-    ball(coat,0,.41,.29,.255,.29,.46)
-    put('ball',coat,0,.55,.42,.17,.32,.21,0,0,.45)
-    ball(coat,0,.70,.53,.15,.17,.27)
-    ball(dark,0,.685,.655,.095,.10,.10)
-    for(const side of [-1,1]){
-      put('spire',coat,side*.052,.785,.455,.05,.085,.035,0,side*.18)
-      for(const dz of [.14,.42]){
-        box(dark,side*.085,.155,dz,.055,.31,.06)
-        box('#2a1f18',side*.085,.022,dz,.068,.045,.075)
-      }
+    // Chariot floor, curved front shield-wall & winged sun bronze crest + side quiver
+    box(woodTone,cx,.215,cz,.33,.065,.24)
+    fabric('box',cloth,cx,.305,cz+.11,.31,.185,.042)
+    metal('box',gold,cx,.398,cz+.112,.33,.028,.055)
+    metal('disc',gold,cx,.315,cz+.136,.12,.02,.08,0,0,Math.PI/2)
+    put('pole','#6e4826',.195,.315,cz-.04,.068,.24,.068,0,0,.28)
+    // Central draught pole & bronze double-horse yoke
+    box(woodTone,cx,.205,cz+.30,.046,.042,.42)
+    metal('box',gold,cx,.495,.40,.34,.032,.045)
+    // Twin warhorses side-by-side with royal plumes!
+    const savedScale=scale
+    for(const hs of [-.125,.125]){
+      origin(ox+hs*savedScale,oz+.28*savedScale,savedScale*.76)
+      oy+=.084*savedScale
+      t.horse(0,0,hs<0?'#965228':'#844520','#342218',true)
     }
-    box(dark,0,.40,.055,.055,.28,.06,0,-.22)
-    box(dark,0,.615,.37,.036,.30,.09,0,0,.45)
-    fabric('box',cloth,0,.572,.30,.275,.05,.28)
-    // Fahrer
-    oy+=.17*scale
-    t.place(0,-.06)
-    t.torso(); t.arms(); t.head()
-    metal('ball',ironTone,0,.603,0,.232,.16,.232)
-    metal('box',bronze,0,.588,.095,.21,.032,.088)
-    fabric('box',cloth,0,.692,-.008,.042,.115,.205)
-    put('pole',woodTone,-.215,.36,-.02,.026,.64,.026)
-    metal('spire',steel,-.215,.73,-.02,.075,.14,.075)
-    box(cloth,-.215,.66,-.02,.075,.10,.022)
-    const sx=.20, sy=.55, sz=.075
-    put('disc','#6a4629',sx,sy,sz,.23,.032,.23,0,0,Math.PI/2)
-    metal('ring',accent,sx,sy,sz+.018,.255,.255,.255)
-    metal('ball',bronze,sx,sy,sz+.04,.078,.078,.045)
+    origin(ox,oz,savedScale)
+    oy+=.084*savedScale
+    t.pennant(.175,.68,cz-.13,.23,.145)
+    // Royal warrior / charioteer in the cab with composite bow & spear
+    oy+=.155*savedScale
+    t.place(0,cz-.01)
+    t.torso(); t.arms(); t.head(false)
+    t.helm(true)
+    t.cuirass('#c89c42')
+    // Drawn bow in front + reserve spear angled behind cab
+    box(woodTone,-.185,.43,cz+.15,.026,.34,.03,0,-.15)
+    box('#efe2c2',-.145,.43,cz+.15,.01,.34,.01)
+    put('pole',woodTone,.165,.42,cz-.06,.024,.68,.024,0,0,-.16)
+    metal('spire',steel,.165,.76,cz-.115,.068,.13,.068,0,0,-.16)
   }
 
 
@@ -911,12 +1376,25 @@ export function models(T, group, data, cells, height) {
       stacks.get(piece.p).push(piece)
     }
   }
+  const STACK_FORMATIONS = {
+    1: [[0, 0]],
+    2: [[-.26, .04], [.26, -.04]],
+    3: [[0, .21], [-.27, -.16], [.27, -.16]],
+    4: [[-.24, .19], [.24, .19], [-.26, -.19], [.26, -.19]],
+    5: [[0, .02], [-.28, .22], [.28, .22], [-.28, -.22], [.28, -.22]],
+  }
+  const CITY_GARRISON_SLOTS = [
+    [.36, .53], [-.36, .53], [.0, .61], [.52, .22], [-.52, .22],
+  ]
   for(const [p,stack] of stacks) {
     const {x,z}=cells[p], inside=towns.has(p)
-    stack.slice(0,2).forEach((piece,i)=>{
-      const offset=stack.length>1 ? (i?-.27:.27) : inside ? .36 : 0
+    const visible=stack.slice(0,5)
+    const n=visible.length
+    const unitScale=inside ? (n>2?.56:n>1?.61:.67) : (n===1?1 : n===2?.82 : n===3?.75 : n===4?.70 : .65)
+    visible.forEach((piece,i)=>{
+      const [dx,dz]=inside ? CITY_GARRISON_SLOTS[i] : STACK_FORMATIONS[n][i]
       unitId=piece.id
-      unit(piece,x+offset,z+(inside ? .53 : 0),inside ? .66 : stack.length>1 ? .8 : 1)
+      unit(piece,x+dx,z+dz,unitScale)
     })
   }
   const shapes={

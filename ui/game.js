@@ -19,10 +19,12 @@ import {
 import {
   adjacentCityId,
   buildCityViewModel,
+  formatSectorTooltip,
+  formatYieldSymbols,
   ownCityIds,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
-} from './city-view.mjs?v=cityview1'
+} from './city-view.mjs?v=cityscene1'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -37,7 +39,7 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=terrain1'
+import {createWorld} from './world.js?v=cityscene1'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=seuchen2'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -1196,6 +1198,18 @@ function renderCityProductionOptions(cityId, city) {
     for (const entry of entries) {
       const row = add(list, 'article', undefined, 'city-menu-build')
       row.dataset.group = groupTitle
+      if (groupTitle === 'Einheiten') {
+        const thumbSrc = window.MeridianScreens?.unitSprite(entry.item, city.c)
+        if (thumbSrc) {
+          const thumb = add(row, 'img', undefined, 'city-build-thumb')
+          thumb.src = thumbSrc
+          thumb.alt = entry.item
+          thumb.width = 54
+          thumb.height = 54
+          thumb.loading = 'lazy'
+          thumb.decoding = 'async'
+        }
+      }
       const detail = add(row, 'div', undefined, 'city-menu-build-detail')
       const workCost = entry.definition[0]
       const rounds = productionRounds(workCost, workPerTurn)
@@ -1282,7 +1296,81 @@ function renderCityDiorama(cityId, city, town) {
   })
   if (!model) return
   const visual = add(host, 'div', undefined, 'city-diorama-visual')
-  visual.innerHTML = renderCityDioramaSvg(model)
+
+  // Priority A: Dedicated 3D offscreen oblique city snapshot from world.js
+  const sceneCanvas = document.createElement('canvas')
+  sceneCanvas.className = 'city-scene-canvas'
+  sceneCanvas.setAttribute('role', 'img')
+  sceneCanvas.setAttribute('aria-label', '3D-Stadtansicht und Umland von ' + model.name)
+  const buildingAnchors = [
+    {id: 'core:Stadtkern', name: 'Stadtkern', icon: '🏛', dx: 0, dz: -0.05, lift: 0.56, isCore: true},
+    ...model.buildingLayers,
+  ]
+  const snap = world?.snapshotCity?.(city.p, sceneCanvas, {
+    width: 960,
+    height: 340,
+    ringCells: model.ringTiles.slice(1).map(t => t.cell),
+    buildingAnchors,
+  })
+
+  if (snap?.ok) {
+    visual.dataset.renderMode = snap.mode
+    const stage = add(visual, 'div', undefined, 'city-scene-stage')
+    stage.append(sceneCanvas)
+    const overlay = add(stage, 'div', undefined, 'city-scene-overlay')
+
+    // Architectural & active construction callouts anchored directly on the 3D structures
+    const usedSpots = []
+    for (const b of snap.buildingProjections || []) {
+      if (!b.inView) continue
+      let u = Math.max(8, Math.min(92, b.u))
+      let v = Math.max(12, Math.min(86, b.v))
+      // Gentle nudge if two building pins share nearly the exact screen spot
+      for (const prev of usedSpots) {
+        if (Math.hypot(u - prev.u, v - prev.v) < 7) {
+          v = Math.min(88, v + 7.5)
+        }
+      }
+      usedSpots.push({u, v})
+      const pin = add(overlay, 'span',
+        (b.underConstruction ? '🏗 ' : b.icon + ' ') + b.name + (b.underConstruction ? ' · im Bau' : ''),
+        'city-scene-pin' +
+          (b.underConstruction ? ' is-construction' : '') +
+          (b.isWonder ? ' is-wonder' : '') +
+          (b.isCore ? ' is-core' : '')
+      )
+      pin.style.left = u.toFixed(1) + '%'
+      pin.style.top = v.toFixed(1) + '%'
+      pin.title = b.name + (b.underConstruction ? ' (aktive Baustelle)' : b.isCore ? ' · Bevölkerung ' + model.pop : ' (errichtetes Bauwerk)')
+    }
+
+    // Symbolic yield & terraforming medallions anchored over the 6 surrounding countryside sectors
+    const projByCell = new Map((snap.ringProjections || []).map(p => [p.cell, p]))
+    for (const tile of model.ringTiles.slice(1)) {
+      const proj = projByCell.get(tile.cell)
+      if (!proj) continue
+      const yieldGroups = formatYieldSymbols(tile.yields)
+      const tfIcons = tile.terraforms.map(tf => tf.icon).join('')
+      if (!yieldGroups.length && !tfIcons) continue
+      const pill = add(overlay, 'div', undefined,
+        'city-scene-sector' + (tile.terraforms.some(tf => tf.underConstruction) ? ' is-construction' : ''))
+      pill.style.left = Math.max(7, Math.min(93, proj.u)).toFixed(1) + '%'
+      pill.style.top = Math.max(14, Math.min(89, proj.v)).toFixed(1) + '%'
+      const tip = formatSectorTooltip(tile)
+      pill.title = tip
+      pill.setAttribute('aria-label', tip)
+      if (tfIcons) {
+        add(pill, 'span', tfIcons, 'city-sector-tf')
+      }
+      for (const g of yieldGroups) {
+        add(pill, 'span', g.pips, 'city-sector-yield')
+      }
+    }
+  } else {
+    // Fallback B: Full-width perspective 2.5D landscape & city panorama (zero hexagons)
+    visual.dataset.renderMode = '2d-diorama'
+    visual.innerHTML = renderCityDioramaSvg(model)
+  }
 
   const citizensBar = add(host, 'div', undefined, 'city-citizens-strip')
   citizensBar.setAttribute('aria-label', 'Bürger und Spezialisten')
@@ -1291,24 +1379,6 @@ function renderCityDiorama(cityId, city, town) {
     const face = citizen.isSpecialist ? '🎓' : citizen.mood === 'happy' ? '🙂' : citizen.mood === 'unhappy' ? '😠' : '🧑'
     const badge = add(citizensBar, 'span', face + (citizen.isSpecialist ? ' ' + citizen.role : ''), 'city-citizen-badge is-' + citizen.mood)
     badge.title = citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood])
-  }
-
-  const layers = add(host, 'div', undefined, 'city-diorama-chips')
-  for (const b of model.buildingLayers) {
-    const chip = add(layers, 'span', b.icon + ' ' + b.name + (b.underConstruction ? ' (im Bau)' : ''),
-      'city-layer-chip' + (b.underConstruction ? ' is-building' : '') + (b.isWonder ? ' is-wonder' : ''))
-    chip.title = b.name + (b.underConstruction ? ' – Baustelle' : ' – errichtet')
-  }
-  const seenTf = new Set()
-  for (const tile of model.ringTiles) {
-    for (const tf of tile.terraforms) {
-      const key = tf.kind + ':' + tf.underConstruction
-      if (seenTf.has(key)) continue
-      seenTf.add(key)
-      const chip = add(layers, 'span', tf.icon + ' ' + tf.label,
-        'city-layer-chip is-terraform' + (tf.underConstruction ? ' is-building' : ''))
-      chip.title = tf.label + ' auf Feld ' + tile.cell
-    }
   }
 }
 
@@ -1750,7 +1820,13 @@ function showMap(focus = false) {
       const badge = add(token, 'span', piece.c, 'civ-badge')
       badge.setAttribute('aria-label', profileName(piece.c))
       badge.style.setProperty('--civ-color', colors[piece.c] || '#aaa')
-      add(token, 'span', unitDescription, 'unit-label')
+      const labelWrap = add(token, 'span', undefined, 'unit-label')
+      add(labelWrap, 'span', unitDescription)
+      const maxHp = Math.max(1, Number(piece.maxHp) || 8)
+      const hpRatio = Math.max(0, Math.min(1, (Number(piece.hp) || 0) / maxHp))
+      const hpTrack = add(labelWrap, 'span', undefined, 'unit-hp-track')
+      const hpFill = add(hpTrack, 'span', undefined, 'unit-hp-fill' + (hpRatio <= 0.4 ? ' is-low' : ''))
+      hpFill.style.width = Math.round(hpRatio * 100) + '%'
       if (piece.fortified) {
         const marker = add(token, 'span', 'V', 'fortified-mark')
         marker.title = 'Verschanzte Garnison'
