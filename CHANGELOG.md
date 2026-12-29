@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## Build und Rundenstabilität
+
+- Der Sprite-Build stellt nach fehlgeschlagenem Audit oder Node-Test die vorherigen Ausgaben und das Manifest wieder her.
+
+- Die KI kann Forschung und Siedlerproduktion wieder im selben Zug beginnen. Der Vergleich von 36 Partiepaaren steht in `reports/expansion-pairs.md`.
+
+- Der Bild-Audit prüft WebP-Container und alle zwölf Technologiepfade. Der Sprite-Build erhält identische Ausgaben und prüft die Rohdaten vor dem Löschen.
+- Neue Regressionstests decken das reguläre Rundenlimit und einen synthetischen Zug in Runde 100 ab. Testbefehle und Inbox-Ablauf stehen in `tools/README.md`.
+
 ## Asset-Prüfung
 
 - Der Server liefert WebP-Dateien auch bei fehlender Windows-MIME-Zuordnung als `image/webp` aus.

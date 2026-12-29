@@ -3,17 +3,20 @@ import json
 import tempfile
 import unittest
 from copy import deepcopy
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-import app
-from audit import verify
 from ai.state import StateSerializer
 from engine.game import (
     ActionValidator, borders, economy_advisor, economy_summary, finish, income,
     city, distance_on, legal, new_hex, passable, spawn, tile_work_parts, tile_yields, work_breakdown,
 )
 from rules.catalog import END
+
+
+replay = unittest.skipUnless(all(find_spec(p) for p in ("fastapi", "httpx", "jsonschema")),
+                             "Replay requires the application dependencies")
 
 
 class EconomyTests(unittest.TestCase):
@@ -39,7 +42,10 @@ class EconomyTests(unittest.TestCase):
         restored = economy_summary(w, "A")["upkeep"]
         self.assertEqual(restored, costs)
 
+    @replay
     def test_bankruptcy_replay_protects_each_city_and_breaks_ties_by_id(self):
+        import app
+        from audit import verify
         w = new_hex(19, difficulty="serf")
         city(w, "A", 54)
         spawn(w, "A", 54, "Wache")
@@ -392,7 +398,10 @@ class EconomyTests(unittest.TestCase):
         )
         self.assertIn("Forschung −50 %", world["civs"]["A"]["economy_notice"])
 
+    @replay
     def test_rush_buy_and_policy_replay_after_json_roundtrip(self):
+        import app
+        from audit import verify
         world = new_hex(31)
         city_id, town = next(
             (key, city) for key, city in world["cities"].items() if city["c"] == "A"

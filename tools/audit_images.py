@@ -10,7 +10,14 @@ LEGACY = re.compile(r"\.(?:jpe?g|png)\b", re.I)
 FIELDS = ("file", "path", "fallback")
 
 
-def audit(root=ROOT):
+INFO = {"vendor", "model_package", "negative_assertion"}
+TECH_FILES = {name: "tech-" + name.lower().replace("ß", "ss") + ".webp"
+              for name in ("Bogen", "Archiv", "Gilde", "Wagenbau", "Reichsstraße",
+                           "Schriftrollen", "Reiterei", "Optik", "Belagerung", "Signal")}
+TECH_FILES.update(Maurer="israel-bauarbeiter.webp", Mechanik="china-han-pionier.webp")
+
+
+def audit(root=ROOT) -> dict:
     images = root / "assets/images"
     manifest = images / "manifest.json"
     raw = manifest.read_text("utf8")
@@ -96,6 +103,31 @@ def audit(root=ROOT):
             }
             report("model_package" if package else "unlisted", images / value, None, value)
 
+    tree = root / "ui/research-tree.mjs"
+    if tree.exists() or root == ROOT:
+        source = tree.read_text("utf8")
+        block = re.search(r"TECH_IMAGES\s*=\s*Object.freeze\(\{([^}]*)\}", source)
+        for tech, filename in TECH_FILES.items():
+            match = block and re.search(rf"""\b{tech}\s*:\s*['"]([^'"]+)['"]""", block[1])
+            entry = data.get("images", {}).get(filename[:-5]) if isinstance(data, dict) and isinstance(data.get("images"), dict) else None
+            if (not match or match[1] != "/assets/images/" + filename
+                    or not isinstance(entry, dict) or entry.get("file") != filename):
+                line = source.count("\n", 0, block.start(1) + match.start()) + 1 if block and match else 1
+                report("tech_mapping", tree, line, [tech, filename])
+
+    for key in sorted(used):
+        for name in files.get(key, []):
+            if not name.endswith(".webp"):
+                report("format", images / name, None, name)
+                continue
+            with (images / name).open("rb") as stream:
+                header = stream.read(16)
+                size = stream.seek(0, 2)
+            if (header[:4] != b"RIFF" or header[8:12] != b"WEBP"
+                    or header[12:16] not in {b"VP8 ", b"VP8L", b"VP8X"}
+                    or int.from_bytes(header[4:8], "little") + 8 != size):
+                report("invalid_webp", images / name, None, name)
+
     for folder in ("ui", "engine", "tests"):
         for path in sorted((root / folder).rglob("*")):
             if path.suffix.lower() not in {".js", ".mjs", ".ts", ".css", ".html", ".py", ".json"}:
@@ -103,6 +135,8 @@ def audit(root=ROOT):
             for n, text in enumerate(path.read_text("utf8").splitlines(), 1):
                 for match in LEGACY.finditer(text):
                     kind = "vendor" if "vendor" in path.relative_to(root).parts else "legacy"
+                    if folder == "tests" and text.lstrip().startswith("assert.doesNotMatch("):
+                        kind = "negative_assertion"
                     report(kind, path, n, text[max(0, match.start()-48):match.end()].strip())
     return dict(counts=dict(Counter(f["kind"] for f in findings)), findings=findings)
 
@@ -114,4 +148,4 @@ if __name__ == "__main__":
         print(json.dumps(dict(error=str(error))))
         raise SystemExit(2)
     print(json.dumps(result, indent=2))
-    raise SystemExit(int(bool(result["counts"].keys() - {"vendor", "model_package"})))
+    raise SystemExit(int(bool(result["counts"].keys() - INFO)))

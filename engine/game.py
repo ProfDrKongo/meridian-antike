@@ -9,6 +9,7 @@ from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 from random import Random
+from typing import Any, TypedDict
 from difficulty import CONFIG_SHA256, DEFAULT_LEVEL, DEFAULT_RULES, get_level_config, make_civ_rules
 from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, LAND_TERRAINS, IMPASSABLE, IMPROVEMENTS, canonical_terrain
 
@@ -143,7 +144,7 @@ def city_work_remaining(w, c, town):
         return 0
     return max(0, build_cost(w, c, item) - town.get("work", 0))
 
-def initial_world(seed, tiles):
+def initial_world(seed, tiles) -> dict[str, Any]:
     return dict(seed=seed,tiles=tiles,round=1,active="A",
              units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
              rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
@@ -299,7 +300,7 @@ def hex_map(w, rng, starts):
                 terrain[p] = kind
     placement_rng.shuffle(candidates)
     slopes = {p: sum(terrain[q] == "Gebirge" for q in neighbors(w,p)) for p in candidates}
-    candidates.sort(key=slopes.get, reverse=True)
+    candidates.sort(key=slopes.__getitem__, reverse=True)
     for p in candidates[:min(len(cells) // 22, max(5, sum(bool(v) for v in slopes.values())))]:
         terrain[p] = "Hügel"
     if terrain[mouth] != "Fluss" or not any(terrain[q] == "Meer" for q in neighbors(w, mouth)):
@@ -307,7 +308,7 @@ def hex_map(w, rng, starts):
     w["delta"] = [mouth]
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium"):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium"):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
@@ -642,6 +643,7 @@ def resolve_diplomacy_proposal(world, player, other, action_kind, accept):
     link = pair(player, other)
     record = _diplomacy_record(w, player, other)
 
+    amount = 0
     if action_kind == "DEMAND_TRIBUTE":
         amount = record.pop("tribute_due", 0)
         if not amount:
@@ -875,6 +877,9 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
     elif action_kind == "REJECT":
         _apply_diplomacy_offer(w, player, other, "REJECT")
         reply = f"{title} nimmt Eure Ablehnung kühl zur Kenntnis, {player_name}."
+
+    else:
+        raise ValueError("Unbekannte Diplomatieaktion")
 
     if triggered == "DEMAND_TRIBUTE":
         record["tribute_due"] = 3
@@ -1225,7 +1230,7 @@ def legal(w,c):
     if w["winner"] or c!=w["active"]:
         return []
     modern = civic.enabled(w)
-    opts = [END] + contracts.options(w, c)
+    opts: list[dict] = [END] + contracts.options(w, c)
     if modern:
         opts.extend(civic.orders(w, c))
     opts.extend(sickness.options(w, c))
@@ -1553,7 +1558,24 @@ def _economy_upkeep(w, c):
     return values, top_cities, top_units
 
 
-def economy_summary(w, c):
+class EconomySummary(TypedDict):
+    treasury: int
+    income: dict[str, int]
+    upkeep: dict[str, int]
+    net_per_turn: int
+    road_trade_income: int
+    road_routes: list[dict]
+    top_cost_cities: list[dict]
+    top_cost_units: list[dict]
+    deficit_streak: int
+    deficit_rounds: int
+    bankruptcy_level: int
+    last_bankruptcy_action: str
+    gold_locked: bool
+    notice: str
+
+
+def economy_summary(w, c) -> EconomySummary:
     """Return the deterministic, JSON-safe treasury forecast for one civilization."""
     civ = w["civs"][c]
     cities = owned(w, c, "cities")
@@ -1599,7 +1621,7 @@ def economy_summary(w, c):
     upkeep_parts["total"] = sum(upkeep_parts.values())
     for values in (top_cities, top_units):
         values.sort(key=lambda item: (-item["upkeep"], item["id"]))
-    return dict(
+    return EconomySummary(
         treasury=int(civ.get("gold", 0)),
         income=income_parts,
         upkeep=upkeep_parts,

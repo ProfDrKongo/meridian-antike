@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from tools.audit_images import ROOT, audit
+from tools.audit_images import INFO, ROOT, audit
 
 
 class ImageTools(unittest.TestCase):
@@ -19,6 +19,10 @@ class ImageTools(unittest.TestCase):
         self.inbox = self.images / "inbox"
         self.inbox.mkdir(parents=True)
         self.manifest = self.images / "manifest.json"
+
+    def test_live_manifest_and_tech_files(self):
+        issues = [row for row in audit()["findings"] if row["kind"] not in INFO]
+        self.assertEqual(issues, [])
 
     def test_paths_and_lines(self):
         (self.images / "A.webp").touch()
@@ -38,7 +42,7 @@ class ImageTools(unittest.TestCase):
         (ui / "sample.js").write_text("image = 'sample." + "JPG'", encoding="utf8")
         self.assertEqual([(x["kind"], x["line"]) for x in audit(self.root)["findings"]],
                          [("case", 4), ("missing", 5), ("path_mismatch", 6),
-                          ("invalid_path", 6), ("unlisted", None), ("legacy", 1)])
+                          ("invalid_path", 6), ("unlisted", None), ("invalid_webp", None), ("legacy", 1)])
 
     @unittest.skipUnless(importlib.util.find_spec("PIL") and shutil.which("node"),
                          "Sprite CLI requires Pillow and Node")
@@ -66,16 +70,36 @@ class ImageTools(unittest.TestCase):
         record = json.loads(self.manifest.read_text())["sprites"]["unit"]
         self.assertEqual(record["unit"], "Label")
         self.assertAlmostEqual(record["footAnchorY"], 0.9, delta=0.01)
+        outputs = [self.images / "unit.webp", self.manifest]
+        before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in outputs]
+        run(0, "--size", "64", "--bottom-margin", "0.1", "--quality", "82")
+        self.assertEqual(before, [(p.read_bytes(), p.stat().st_mtime_ns) for p in outputs])
         broken = self.inbox / "z.webp"
         broken.touch()
         run(1, "--delete-source")
         self.assertTrue(source.exists())
+        self.assertEqual(before, [(p.read_bytes(), p.stat().st_mtime_ns) for p in outputs])
         broken.unlink()
         gate = self.root / "tests/unit_graphics.test.mjs"
         gate.parent.mkdir()
         gate.write_text("throw Error('gate')", encoding="utf8")
+        extra = self.inbox / "Another.webp"
+        shutil.copyfile(source, extra)
         run(1, "--test", "--delete-source")
         self.assertTrue(source.exists())
+        self.assertTrue(extra.exists())
+        self.assertFalse((self.images / "another.webp").exists())
+        self.assertEqual(before, [(p.read_bytes(), p.stat().st_mtime_ns) for p in outputs])
         gate.write_text("export {}", encoding="utf8")
+        audit_script = script.with_name("audit_images.py")
+        audit_script.write_text("raise SystemExit(2)", encoding="utf8")
+        run(2, "--test", "--delete-source")
+        self.assertTrue(source.exists())
+        self.assertTrue(extra.exists())
+        self.assertFalse((self.images / "another.webp").exists())
+        self.assertEqual(before, [(p.read_bytes(), p.stat().st_mtime_ns) for p in outputs])
+        audit_script.write_text("raise SystemExit(0)", encoding="utf8")
         run(0, "--test", "--delete-source")
         self.assertFalse(source.exists())
+        self.assertFalse(extra.exists())
+        self.assertTrue((self.images / "another.webp").exists())

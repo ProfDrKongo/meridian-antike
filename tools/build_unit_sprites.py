@@ -17,6 +17,10 @@ Verwendung:
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
+import shutil
+import hashlib
+import tempfile
 import json
 import re
 import subprocess
@@ -52,7 +56,7 @@ def trim_transparent(img: Image.Image, alpha_threshold: int = 12) -> Image.Image
     """Schneidet transparente Ränder anhand des Alpha-Kanals zu."""
     rgba = img.convert("RGBA")
     alpha = rgba.getchannel("A")
-    mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
+    mask = alpha.point([255 if p > alpha_threshold else 0 for p in range(256)])
     bbox = mask.getbbox()
     if bbox is None:
         return rgba
@@ -90,7 +94,7 @@ def fit_to_square_canvas(
     canvas.paste(resized, (offset_x, offset_y), resized)
 
     alpha = canvas.getchannel("A")
-    mask = alpha.point(lambda p: 255 if p > 12 else 0)
+    mask = alpha.point([255 if p > 12 else 0 for p in range(256)])
     bbox = mask.getbbox()
     if bbox:
         foot_y = bbox[3] / float(canvas_size)
@@ -140,8 +144,11 @@ def process_inbox(
     canvas_size: int,
     bottom_margin: float,
     quality: int,
-) -> list[Path]:
-    INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    backup: Path,
+    rollback: ExitStack,
+) -> dict[Path, bytes]:
+    if not INBOX_DIR.exists():
+        return {}
     candidates = sorted(
         p
         for p in INBOX_DIR.iterdir()
@@ -149,38 +156,50 @@ def process_inbox(
     )
     if not candidates:
         print(f"Keine neuen Dateien in {INBOX_DIR} gefunden.")
-        return []
+        return {}
 
     manifest = load_manifest(MANIFEST_PATH)
     keys = [normalize_stem(src.stem) for src in candidates]
     if not all(keys) or len(set(keys)) != len(keys):
         raise ValueError("Leere oder doppelte Sprite-Namen")
-    processed = 0
+    sources = {}
+    with tempfile.TemporaryDirectory(dir=IMAGES_DIR) as tmp:
+        stage = Path(tmp)
+        for src, key in zip(candidates, keys):
+            if src.is_symlink() or key.endswith("-1"):
+                raise ValueError(f"Archivkandidat oder Verknüpfung: {src.name}")
+            sources[src] = hashlib.sha256(src.read_bytes()).digest()
+            name = f"{key}.webp"
+            with Image.open(src) as img:
+                final, anchor = fit_to_square_canvas(
+                    trim_transparent(img), canvas_size=canvas_size, bottom_margin=bottom_margin)
+                register_in_manifest(manifest, key, name, anchor)
+                final.save(stage / name, format="WEBP", quality=quality, method=6)
 
-    for src in candidates:
-        key = normalize_stem(src.stem)
-        out_name = f"{key}.webp"
-        out_path = IMAGES_DIR / out_name
+        # Publish only after every input decoded. Keep identical files and mtimes.
+        save_manifest(stage / MANIFEST_PATH.name, manifest)
+        for name in [f"{key}.webp" for key in keys] + [MANIFEST_PATH.name]:
+            output = IMAGES_DIR / name
+            if output.exists() and output.read_bytes() == (stage / name).read_bytes():
+                continue
+            if output.is_symlink():
+                raise ValueError(f"Ziel ist eine Verknüpfung: {name}")
+            if output.exists():
+                saved = backup / name
+                shutil.copy2(output, saved)
+                rollback.callback(saved.replace, output)
+            else:
+                rollback.callback(output.unlink, missing_ok=True)
+            (stage / name).replace(output)
+            print(f"Aktualisiert: {name}")
+    return sources
 
-        with Image.open(src) as img:
-            trimmed = trim_transparent(img)
-            final_img, foot_anchor_y = fit_to_square_canvas(
-                trimmed,
-                canvas_size=canvas_size,
-                bottom_margin=bottom_margin,
-            )
-            register_in_manifest(manifest, key, out_name, foot_anchor_y)
-            final_img.save(out_path, format="WEBP", quality=quality, method=6)
-        print(f"OK: {src.name} -> {out_name} (footAnchorY={foot_anchor_y})")
-        processed += 1
-
-    save_manifest(MANIFEST_PATH, manifest)
-    print(f"\n{processed} Sprite(s) verarbeitet und in {MANIFEST_PATH.name} aktualisiert.")
-    return candidates
 
 
 def run_js_tests() -> int:
     cmd = ["node", "--test", "tests/unit_graphics.test.mjs"]
+    if (REPO_ROOT / "tests/research_tree.test.mjs").exists():
+        cmd.append("tests/research_tree.test.mjs")
     print(f"\nStarte Test: {' '.join(cmd)}")
     result = subprocess.run(cmd, cwd=REPO_ROOT)
     return result.returncode
@@ -214,15 +233,27 @@ def main() -> int:
         parser.error("--quality muss zwischen 1 und 100 liegen")
 
     try:
-        sources = process_inbox(
-            canvas_size=args.size,
-            bottom_margin=args.bottom_margin,
-            quality=args.quality,
-        )
-        if args.test:
-            status = run_js_tests()
-            if status:
-                return status
+        # Keep backups outside the audited image tree, on the same filesystem.
+        with tempfile.TemporaryDirectory(dir=IMAGES_DIR.parent) as tmp, ExitStack() as rollback:
+            sources = process_inbox(
+                canvas_size=args.size,
+                bottom_margin=args.bottom_margin,
+                quality=args.quality,
+                backup=Path(tmp), rollback=rollback,
+            )
+            if args.test:
+                if (REPO_ROOT / "tools/audit_images.py").exists():
+                    status = subprocess.run([sys.executable, "tools/audit_images.py"], cwd=REPO_ROOT).returncode
+                    if status:
+                        return status
+                status = run_js_tests()
+                if status:
+                    return status
+            if args.delete_source:
+                for src, digest in sources.items():
+                    if src.is_symlink() or hashlib.sha256(src.read_bytes()).digest() != digest:
+                        raise ValueError(f"Quelle nach Verarbeitung geändert: {src.name}")
+            rollback.pop_all()
         if args.delete_source:
             for src in sources:
                 src.unlink()

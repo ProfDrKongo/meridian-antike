@@ -1,0 +1,78 @@
+"""Deterministic late turns without HTTP, model calls or an altered victory rule."""
+import json
+import math
+import unittest
+
+from balance_maps import orders
+from engine.game import ActionValidator, income, legal, new_hex, owned
+from engine.strategy import apply_plan, expand
+from rules.catalog import END, TECH
+
+
+class LongTurns(unittest.TestCase):
+    def test_research_priority_does_not_block_settler_production(self):
+        w = new_hex(19)
+        plan = dict(mode="EXPAND", target=None, expires_turn=5)
+        actions = expand(w, "A", plan)
+        self.assertIn(dict(type="RESEARCH", tech="Archiv"), actions)
+        self.assertIn(dict(type="PRODUCE", city="37", item="Siedler"), actions)
+        apply_plan(w, "A", plan, actions)
+
+    def test_expansion_then_late_wonder_race(self):
+        w = new_hex(19, map_size="small", human_player=None, culture=True, disease=True)
+        wonder = "Große Bibliothek"
+        entrants = set()
+        for i in range(240):
+            c = w["active"]
+            turn = w["round"]
+            self.assertEqual(turn, i // 4 + 1)
+            if turn < 50:
+                # Reserve research for the late-game test and prevent a Signal victory.
+                actions = [a for a in orders(w, False) if a["type"] != "RESEARCH"]
+                w = ActionValidator.run(w, c, actions)
+            elif turn == 50:
+                plan = dict(mode="RESEARCH", target="Archiv", expires_turn=51)
+                actions = expand(w, c, plan)
+                self.assertIn(dict(type="RESEARCH", tech="Archiv"), actions)
+                w = apply_plan(w, c, plan, actions)
+                self.assertIn("Archiv", w["civs"][c]["tech"])
+            else:
+                options = legal(w, c)
+                build = next((a for a in options if a["type"] == "PRODUCE"
+                              and a["item"] == wonder), None)
+                if wonder in w["wonders_built"]:
+                    self.assertIsNone(build)
+                if build:
+                    entrants.add(c)
+                w = ActionValidator.run(w, c, ([build] if build else []) + [END])
+            json.dumps(w, allow_nan=False)
+            for town in owned(w, c, "cities").values():
+                values = income(w, town)
+                self.assertEqual(len(values), 4)
+                self.assertTrue(all(math.isfinite(x) for x in values))
+        self.assertEqual(w["winner"], "Remis")
+        self.assertGreater(len(w["cities"]), 4)
+        self.assertGreaterEqual(len(entrants), 2)
+        built = w["wonders_built"][wonder]
+        self.assertGreaterEqual(built["round"], 51)
+        self.assertEqual([k for k, t in w["cities"].items() if wonder in t["wonders"]],
+                         [built["city"]])
+        self.assertFalse(any(t["build"] == wonder for t in w["cities"].values()))
+
+    def test_round_100_strategy_and_exact_research_charge(self):
+        # Synthetic mid-round snapshot. Normal games finish at the end of round 60.
+        w = new_hex(19, human_player=None)
+        w["round"] = 100
+        w["civs"]["A"]["known"] = ["B"]
+        w["civs"]["B"]["known"] = ["A"]
+        w["civs"]["A"]["science"] = TECH["Archiv"][0]
+        plan = dict(mode="DIPLOMACY", target="B", expires_turn=101)
+        actions = expand(w, "A", plan)
+        self.assertIn(dict(type="DIPLOMACY", mode="TRADE", other="B"), actions)
+        after = apply_plan(w, "A", plan, actions)
+        self.assertEqual(after, apply_plan(json.loads(json.dumps(w)), "A", plan, actions))
+        baseline = ActionValidator.run(w, "A", [END])
+        result = ActionValidator.run(w, "A", [dict(type="RESEARCH", tech="Archiv"), END])
+        self.assertEqual(baseline["civs"]["A"]["science"] - result["civs"]["A"]["science"],
+                         TECH["Archiv"][0])
+        self.assertEqual(result["civs"]["A"]["tech"].count("Archiv"), 1)

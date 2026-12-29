@@ -1,0 +1,154 @@
+{
+  "base": "/assets/images/",
+  "tabs": [
+    {
+      "id": "advisor-0",
+      "key": "F1",
+      "name": "Inland",
+      "file": "perser-siedler.webp"
+    },
+    {
+      "id": "advisor-1",
+      "key": "F2",
+      "name": "Handel",
+      "file": "perser-koenigsbote.webp"
+    },
+    {
+      "id": "advisor-2",
+      "key": "F3",
+      "name": "Militär",
+      "file": "perser-unsterbliche.webp"
+    },
+    {
+      "id": "advisor-3",
+      "key": "F4",
+      "name": "Ausland",
+      "file": "china-bote.webp"
+    },
+    {
+      "id": "advisor-4",
+      "key": "F5",
+      "name": "Kultur",
+      "file": "tech-archiv.webp"
+    },
+    {
+      "id": "advisor-5",
+      "key": "F6",
+      "name": "Wissenschaft",
+      "file": "tech-schriftrollen.webp"
+    },
+    {
+      "id": "advisor-6",
+      "key": "F7",
+      "name": "Gesundheit",
+      "file": "china-bauarbeiter.webp"
+    }
+  ],
+  "dialog": "science-menu",
+  "tablist": "council-tabs",
+  "panel": "council-panel",
+  "scienceTab": "advisor-5",
+  "notes": [
+    "Kultur verwendet tech-archiv.webp. Wissenschaft verwendet tech-schriftrollen.webp."
+  ],
+  "research": [
+    {
+      "name": "Bogen",
+      "line": 55,
+      "icon": "Bogen und Pfeil",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M6 6Q36 4 34 34ZM8 32L32 8M23 8H32V17M6 28L12 34\"/></svg>",
+      "file": "tech-bogen.webp",
+      "url": "/assets/images/tech-bogen.webp"
+    },
+    {
+      "name": "Archiv",
+      "line": 56,
+      "icon": "Schriftrolle",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M9 10Q9 5 14 5H31Q36 5 36 11H28M28 34H8Q4 34 4 28H23Q23 34 28 34V11Q28 5 31 5M9 10V28M14 14H23M14 20H23\"/></svg>",
+      "file": "tech-archiv.webp",
+      "url": "/assets/images/tech-archiv.webp"
+    },
+    {
+      "name": "Gilde",
+      "line": 57,
+      "icon": "Waage",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M20 5V34M11 34H29M5 10H35M10 10L4 23H16ZM30 10L24 23H36ZM4 23Q10 32 16 23M24 23Q30 32 36 23\"/></svg>",
+      "file": "tech-gilde.webp",
+      "url": "/assets/images/tech-gilde.webp"
+    },
+    {
+      "name": "Wagenbau",
+      "line": 59,
+      "icon": "Rad",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M20 7A13 13 0 1 1 7 20A13 13 0 1 1 20 7M20 7V33M7 20H33M11 11L29 29M29 11L11 29M20 16A4 4 0 1 1 16 20A4 4 0 1 1 20 16\"/></svg>",
+      "file": "tech-wagenbau.webp",
+      "url": "/assets/images/tech-wagenbau.webp"
+    },
+    {
+      "name": "Reichsstraße",
+      "line": 60,
+      "icon": "Stra?e",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M6 35L17 6H23L34 35M20 9V14M20 19V24M20 29V35\"/></svg>",
+      "file": "tech-reichsstrasse.webp",
+      "url": "/assets/images/tech-reichsstrasse.webp"
+    },
+    {
+      "name": "Schriftrollen",
+      "line": 62,
+      "icon": "Schriftrolle",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M6 10H34V32H6ZM6 6V36M34 6V36M12 16H28M12 21H28M12 26H21\"/></svg>",
+      "file": "tech-schriftrollen.webp",
+      "url": "/assets/images/tech-schriftrollen.webp"
+    },
+    {
+      "name": "Reiterei",
+      "line": 63,
+      "icon": "Pferdekopf",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M10 35Q10 26 21 21L11 24L6 19L16 10L15 5L22 9Q34 10 32 35ZM16 15H17M24 14Q33 22 17 30\"/></svg>",
+      "file": "tech-reiterei.webp",
+      "url": "/assets/images/tech-reiterei.webp"
+    },
+    {
+      "name": "Optik",
+      "line": 64,
+      "icon": "Auge",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M4 20Q20 0 36 20Q20 40 4 20ZM27 20A7 7 0 1 1 13 20A7 7 0 1 1 27 20M20 19V21\"/></svg>",
+      "file": "tech-optik.webp",
+      "url": "/assets/images/tech-optik.webp"
+    },
+    {
+      "name": "Belagerung",
+      "line": 65,
+      "icon": "Belagerungsger?t",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M5 27H35M12 27L20 14L30 27M8 6L30 27M4 6H14M14 32A4 4 0 1 1 6 32A4 4 0 1 1 14 32M34 32A4 4 0 1 1 26 32A4 4 0 1 1 34 32\"/></svg>",
+      "file": "tech-belagerung.webp",
+      "url": "/assets/images/tech-belagerung.webp"
+    },
+    {
+      "name": "Signal",
+      "line": 66,
+      "icon": "Signalfeuer",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M12 35L16 21H24L28 35ZM12 21H28M20 17Q9 16 16 7L19 11L23 3Q31 16 20 17M6 7L10 11M34 7L30 11\"/></svg>",
+      "file": "tech-signal.webp",
+      "url": "/assets/images/tech-signal.webp"
+    }
+  ],
+  "shared": [
+    {
+      "name": "Maurer",
+      "line": 58,
+      "icon": "Mauer",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M4 35V9H10V15H17V9H23V15H30V9H36V35ZM15 35V27A5 5 0 0 1 25 27V35M4 23H10M30 23H36\"/></svg>",
+      "file": "israel-bauarbeiter.webp",
+      "url": "/assets/images/israel-bauarbeiter.webp"
+    },
+    {
+      "name": "Mechanik",
+      "line": 61,
+      "icon": "Speichenrad",
+      "svg": "<svg viewBox=\"0 0 40 40\" aria-hidden=\"true\"><path d=\"M35 20A15 15 0 1 1 5 20A15 15 0 1 1 35 20M20 5V35M5 20H35M10 10L30 30M10 30L30 10\"/></svg>",
+      "file": "china-han-pionier.webp",
+      "url": "/assets/images/china-han-pionier.webp"
+    }
+  ]
+}

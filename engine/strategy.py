@@ -291,12 +291,12 @@ def expand(w, c, plan):
             action = min(choices, key=lambda a: a["unit"])
         elif kind == "RESEARCH":
             preferred = target if mode == "RESEARCH" else None
-            order = [
+            research_order = [
                 preferred, "Signal", "Archiv", "Bogen", "Gilde", "Optik",
                 SPECIAL[c]["tech"], "Maurer", "Wagenbau", "Reichsstraße",
                 "Mechanik", "Reiterei", "Belagerung",
             ]
-            action = min(choices, key=lambda a: order.index(a["tech"]))
+            action = min(choices, key=lambda a: research_order.index(a["tech"]))
         elif kind == "PRODUCE" and not order:
             action = _production(scratch, c, mode, choices)
         elif kind == "MOVE":

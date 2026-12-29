@@ -1,0 +1,26 @@
+{
+  "base": "fe8788d + lokale Änderungen",
+  "python": "C:/Meridian/.venv/Scripts/python.exe (3.11.9)",
+  "commands": {
+    "python tools/audit_images.py": "Exit 0. 62 WebP-Dateien zusätzlich mit Pillow dekodiert. 12 Tech-Zuordnungen korrekt. 130 Modellpaket-Dateien und 26 Vendor-Verweise rein informativ.",
+    "python tools/build_unit_sprites.py --test": "12/12, ohne Inbox. Test der Konvertierung mit temporärer Inbox in tests/test_image_tools.py.",
+    "python -m tools.test_gate": "322 bestanden in 156,669 s. Keine blockierten Module, Importfehler, Fehler oder Skips. pytest fehlt optional.",
+    "python -S -m unittest tests.test_economy tests.test_strategy tests.test_hex tests.test_long_turns": "34 bestanden, 2 Replay-Tests ohne site-packages ausgelassen.",
+    "node --test tests/*.test.mjs": "76 bestanden, 0 Fehler, 0 Todo, 0 Skips.",
+    "python -m pip check": "OK",
+    "npx --yes pyright@1.1.414 --pythonpath C:/Meridian/.venv/Scripts/python.exe": "Exit 1. 67 Dateien, 284 Typdiagnosen, keine fehlenden Imports."
+  },
+  "changes": {
+    "tools/audit_images.py:110-129": "WebP und Technologiepfade",
+    "tools/build_unit_sprites.py:164-194,249": "Vorbereitung aller Ausgaben, unveränderte Zieldateien bleiben erhalten, Quellprüfung vor Löschung",
+    "tools/test_gate.py:10-51": "Getrennte Meldung von Paketlücken und Testfehlern",
+    "engine/strategy.py:294-300": "Forschungspriorität blockierte Produktion im selben Zug",
+    "tests/test_long_turns.py:13,21,62": "Expansion, Wettbau, 240 Züge, endliche Erträge, Diplomatie und Forschungskosten"
+  },
+  "risks": [
+    "Persien gewinnt 25 von 36 EXPAND-Partien. Siehe reports/expansion-pairs.md.",
+    "Runde 100 ist ein synthetischer Zustand. Reguläres Remis nach Runde 60.",
+    "Rollback bei Audit- und Node-Fehler geprüft. Kein Schutz vor Stromausfall oder parallelem Schreiben.",
+    "Pyright meldet u.a. möglicherweise unbelegte Variablen in balance.py:35, tests/test_hex_api.py:125 und tests/test_resources.py:39,69."
+  ]
+}
