@@ -7,10 +7,10 @@
 }
 body {
   padding:clamp(7px,1vw,18px);
-  background:linear-gradient(#04111ae6,#030b11fa),url(memphis.png) center/cover fixed;
+  background:linear-gradient(#04111ae6,#030b11fa),url(memphis.webp) center/cover fixed;
 }
 .start-screen {justify-items:start;padding:4vh 6vw}
-.start-bg {background:url(memphis.png) 67% center/cover;filter:none}
+.start-bg {background:url(memphis.webp) 67% center/cover;filter:none}
 .start-vignette {
   background:linear-gradient(90deg,#010811f7,#06111de6 22%,#041425a1 36%,transparent 62%),
     linear-gradient(0deg,#02081294,transparent 28%);
@@ -47,7 +47,7 @@ button:hover:not(:disabled),#go:hover:enabled {filter:brightness(1.18);border-co
 .masthead,.atlas-panel,.command-panel,.diplomacy-panel,.log-panel,dialog,.map-heading,.map-footer {
   border-radius:3px;background:linear-gradient(120deg,#132935,#091720 80%);
 }
-.masthead {padding:9px 16px;background:linear-gradient(90deg,#071824 12%,#112735c9 38%,#071721fc 70%),url(memphis.png) center 44%/cover}
+.masthead {padding:9px 16px;background:linear-gradient(90deg,#071824 12%,#112735c9 38%,#071721fc 70%),url(memphis.webp) center 44%/cover}
 .brand-mark {background:radial-gradient(#224954,#08151d);outline:1px solid #9a7a43;outline-offset:3px}
 #map canvas {filter:drop-shadow(0 5px 7px #000a)}
 .command-heading {border-top:2px solid #c29957;padding-top:12px}

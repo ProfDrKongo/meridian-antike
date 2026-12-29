@@ -229,6 +229,7 @@ export function createCouncil({getState, required = () => false, renderScience =
     button.setAttribute('role', 'tab')
     button.setAttribute('aria-controls', panel.id)
     button.setAttribute('aria-keyshortcuts', 'F' + (index + 1))
+    button.title = name + ' (F' + (index + 1) + ')'
     const image = element(button, 'img')
     image.alt = ''
     image.src = '/assets/images/' + encodeURIComponent(art)
@@ -239,8 +240,22 @@ export function createCouncil({getState, required = () => false, renderScience =
     return button
   })
 
+  let lastOpener = null
+  dialog.addEventListener('close', () => {
+    const trigger = byId('council-button')
+    if (trigger) trigger.setAttribute('aria-expanded', 'false')
+    if (lastOpener && !document.querySelector('dialog[open]') &&
+        (document.activeElement === document.body || !document.activeElement)) {
+      lastOpener.focus?.({preventScroll: true})
+    }
+    lastOpener = null
+  })
+
   function show(index = active, focus = true) {
     const state = getState()
+    if (!dialog.open) lastOpener = byId('council-button')
+    const trigger = byId('council-button')
+    if (trigger) trigger.setAttribute('aria-expanded', 'true')
     const locked = Boolean(required())
     active = locked ? SCIENCE : Math.max(0, Math.min(advisors.length - 1, Number(index) || 0))
     const science = active === SCIENCE
@@ -250,6 +265,7 @@ export function createCouncil({getState, required = () => false, renderScience =
     for (const [i, tab] of tabs.entries()) {
       tab.querySelector('small').textContent = highlights[i]
       tab.disabled = locked && i !== SCIENCE
+      tab.setAttribute('aria-disabled', String(tab.disabled))
       tab.tabIndex = i === active ? 0 : -1
       tab.setAttribute('aria-selected', String(i === active))
     }

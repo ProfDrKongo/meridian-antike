@@ -129,6 +129,7 @@ test('advisor council sits in masthead with 7 webp tab artworks, science body, a
   const mastheadMatch = html.match(/<header class="masthead">([\s\S]*?)<\/header>/)
   assert.ok(mastheadMatch, 'masthead header missing')
   assert.match(mastheadMatch[1], /id="council-button"/)
+  assert.match(mastheadMatch[1], /aria-expanded="false"/)
   assert.doesNotMatch(html, /id="science-button"/)
   const turnActionsMatch = html.match(/<div class="row turn-actions">([\s\S]*?)<\/div>/)
   assert.ok(turnActionsMatch, 'turn-actions row missing')
@@ -138,4 +139,14 @@ test('advisor council sits in masthead with 7 webp tab artworks, science body, a
   assert.match(panelMatch[0], /id="science-body"/)
   const councilCss = fs.readFileSync(path.join(root, 'ui', 'advisor-council.css'), 'utf8')
   assert.match(councilCss, /#council-tabs\s*\{[^}]*repeat\(7,/)
+  const councilJs = fs.readFileSync(path.join(root, 'ui', 'advisor-council.mjs'), 'utf8')
+  assert.match(councilJs, /button\.title\s*=\s*name\s*\+\s*' \(F'/)
+  assert.match(councilJs, /aria-disabled/)
+  assert.match(councilJs, /aria-expanded/)
+  const legacyMemphis = new RegExp('memphis\\.' + 'png', 'i')
+  for (const cssName of ['high-cultures.css', 'imperium.css']) {
+    const css = fs.readFileSync(path.join(root, 'ui', cssName), 'utf8')
+    assert.doesNotMatch(css, legacyMemphis, `${cssName} must not reference legacy Memphis raster`)
+    assert.match(css, /memphis\.webp/i, `${cssName} should reference memphis.webp`)
+  }
 })

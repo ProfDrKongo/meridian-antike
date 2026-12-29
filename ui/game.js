@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council4'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council5'
 import {
   activeResearchChain,
   describeTechDetails,

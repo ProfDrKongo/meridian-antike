@@ -26,6 +26,8 @@ body {
 }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .masthead {
+  position: relative;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -229,6 +231,11 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
   text-align: left;
   border-color: #a17f3f;
 }
+.treasury-button:hover:not(:disabled) {
+  filter: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px #f2d39466 inset, 0 4px 12px #0008;
+}
 .treasury-button > span { color: var(--muted); font-family: var(--serif); font-size: .82rem }
 .treasury-button > strong { grid-row: span 2; color: var(--gold); font-size: 1.12rem }
 .treasury-button > small { color: #a9d28e; font-size: .78rem; font-variant-numeric: tabular-nums }
@@ -291,7 +298,7 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
   position: absolute;
   top: calc(100% + 9px);
   left: 0;
-  z-index: 40;
+  z-index: 50;
   display: grid;
   gap: 2px;
   min-width: 238px;

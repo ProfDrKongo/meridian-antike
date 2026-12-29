@@ -19,7 +19,7 @@
   padding:24px 22px 18px 126px;margin:0 -20px;min-height:110px;
   background:linear-gradient(90deg,transparent 74px,#0b1c28 123px,#102332f7 42%,#09212b44),
     var(--leader) left 21% / 124px auto no-repeat,
-    url(memphis.png) 80% 47% / cover;
+    url(memphis.webp) 80% 47% / cover;
   border-top:3px solid var(--civic);align-items:center
 }
 .high-city:not([data-realm=A]) .city-menu-header {
