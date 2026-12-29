@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 import app
 from audit import verify
 from engine import contracts
-from engine.game import ActionValidator, borders, legal, new_hex, register_diplomacy_contacts, spawn
+from engine.game import ActionValidator, borders, city, legal, new_hex, owned, register_diplomacy_contacts, spawn
 from rules.catalog import END
 from rules.maps import MAP_SIZES
 
@@ -24,7 +24,7 @@ def market(size="medium"):
         p = next(p for p, (town, c) in borders(w).items() if c == side and p != town)
         w["tiles"][p] = terrain
         w["resources"][str(p)] = good
-        w["improvements"][str(p)] = dict(kind=kind, built_round=1)
+        w["improvements"][p] = dict(kind=kind, built_round=1)
     return w
 
 
@@ -37,6 +37,56 @@ class TradeDiplomacy(unittest.TestCase):
         self.addCleanup(db.stop)
         self.client = TestClient(app.app, headers={"X-Meridian": "1"})
         self.addCleanup(self.client.close)
+
+    def test_nonfinite_frame_cannot_advance_save_head(self):
+        w = market()
+        app.save("finite", 0, "human", w, {})
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                app.save("finite", 1, "human", w, {"metric": bad})
+            with self.assertRaises(ValueError):
+                app.save("finite", 1, "human", dict(w, invalid=bad), {})
+        self.assertEqual(app.load("finite")[0], 0)
+
+    def test_two_outbreaks_contract_expiry_and_deficit_through_reload(self):
+        def play(reload):
+            world = market()
+            city(world, "A", 54)
+            for town in owned(world, "A", "cities").values():
+                town["pop"] = 6
+                town["disease"]["grace"] = 0
+            world["civs"]["C"]["gold"] = -6
+            if reload:
+                app.save("chain", 0, "human", world, {})
+            levels = []
+            for n in range(1, 49):
+                actor = world["active"]
+                actions = [END]
+                if n <= 2:
+                    actions = [dict(type="DEAL", other="B" if n == 1 else "A",
+                                    give="Eisen", take="Seide"), END]
+                world = ActionValidator.run(world, actor, actions)
+                if reload:
+                    app.save("chain", n, "human", world, dict(actor=actor, actions=actions))
+                    if n in (1, 17, 20, 32):
+                        world = app.load("chain", n)[2]
+                if actor == "C":
+                    levels.append(world["civs"]["C"]["bankruptcy_level"])
+                if n == 17:
+                    self.assertTrue(world["contracts"][0]["active"])
+                if n == 20:
+                    self.assertEqual(world["contracts"], [])
+            self.assertEqual(levels[:6], [1, 2, 2, 3, 3, 0])
+            self.assertEqual(world["civs"]["C"]["deficit_rounds"], 0)
+            for town in owned(world, "A", "cities").values():
+                events = [data["kind"] for owner, _, data in world["disease_events"]
+                          if owner == "A" and data.get("city") == town["name"]]
+                self.assertEqual(events, ["outbreak", "recovery"])
+                self.assertEqual(town["disease"]["phase"], "calm")
+            return world
+
+        self.assertEqual(play(False), play(True))
+        self.assertEqual(verify("chain"), 48)
 
     def test_neutral_first_message_persists_once_and_is_mutual(self):
         w = new_hex(19)

@@ -42,7 +42,7 @@ def save(game,n,mode,w,event):
     DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB)) as db,db:
         db.execute("CREATE TABLE IF NOT EXISTS frames(game TEXT,n INT,mode TEXT,state TEXT,event TEXT,PRIMARY KEY(game,n))")
-        db.execute("INSERT INTO frames VALUES(?,?,?,?,?)",(game,n,mode,json.dumps(w),json.dumps(event)))
+        db.execute("INSERT INTO frames VALUES(?,?,?,?,?)",(game,n,mode,json.dumps(w, allow_nan=False),json.dumps(event, allow_nan=False)))
 
 def load(game,n=-1):
     DB.parent.mkdir(parents=True, exist_ok=True)

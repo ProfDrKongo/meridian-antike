@@ -5,6 +5,7 @@ fortgeschrieben. Alle Abfragen sind reine Leser und veraendern nichts.
 Maßnahmen und Missionen laufen als legale Aktionen durch ``apply``.
 """
 from random import Random
+from typing import TypedDict
 
 from rules import disease as rules
 
@@ -17,7 +18,29 @@ def enabled(w):
     return w.get("disease_version") == 1
 
 
-def initial():
+class Exposure(TypedDict):
+    attacker: str
+    round: int
+    state: str
+
+
+class DiseaseState(TypedDict):
+    version: int
+    risk: dict[str, int]
+    shield: dict[str, int]
+    warned: dict[str, int]
+    grace: int
+    phase: str
+    focus: str
+    remaining: int
+    recovery: int
+    crises: int
+    paused: bool
+    helped: int
+    spy: Exposure | None
+
+
+def initial() -> DiseaseState:
     """Standardwerte einer Stadt: alle Leisten auf null, zwei geschützte Züge.
 
     ``paused`` ist der Merker für "Weide ruhen lassen": solange er gesetzt ist,
@@ -25,13 +48,13 @@ def initial():
     Krisennummer, in der Nachbarschaftshilfe angenommen wurde. ``spy`` hält eine
     laufende Mission "Pest einschleppen" (Angreifer, Runde, Zustand).
     """
-    return dict(version=1, risk=dict.fromkeys(rules.KEYS, 0),
+    return DiseaseState(version=1, risk=dict.fromkeys(rules.KEYS, 0),
                 shield=dict.fromkeys(rules.KEYS, 0), warned=dict.fromkeys(rules.KEYS, 0),
                 grace=rules.GRACE_TURNS, phase="calm", focus=rules.KEYS[0],
                 remaining=0, recovery=0, crises=0, paused=False, helped=0, spy=None)
 
 
-def state(t):
+def state(t) -> DiseaseState:
     """Stadtzustand oder Standardwerte für Bestände ohne ``disease``-Feld."""
     return t.get("disease") or initial()
 
