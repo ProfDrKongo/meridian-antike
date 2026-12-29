@@ -2016,17 +2016,21 @@ def finish(w,c):
         f["goal"] = None
         f["tech"].append(k)
         _advance_research_queue(f, c)
-    if _signal_victory(f) or len(w["civs"]) == 1:
-        w["winner"] = c
-        return
+    if not w.get("sandbox_continue"):
+        if _signal_victory(f) or len(w["civs"]) == 1:
+            w["winner"] = c
+            return
     if civic.enabled(w):
         civic.end_turn(w, c)
-        if w["winner"]:
+        if w.get("sandbox_continue"):
+            w["winner"] = None
+            w["victory_reason"] = None
+        elif w["winner"]:
             return
     order = sorted(w["civs"])
     w["active"] = order[(order.index(c)+1)%len(order)]
     if w["active"]==order[0]:
-        if w["round"] >= ROUND_LIMIT:
+        if w["round"] >= ROUND_LIMIT and not w.get("sandbox_continue"):
             w["winner"] = "Remis"
         else:
             barb_rate = _rule_value(w,"barb_rate")

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {advisors, advisorHighlights, advisorKey, advisorReport, SCIENCE} from '../ui/advisor-council.mjs'
+import {advisors, advisorHighlights, advisorKey, advisorReport, sortReportRows, SCIENCE} from '../ui/advisor-council.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -155,4 +155,49 @@ test('advisor council sits in masthead with 7 webp tab artworks, science body, a
     assert.doesNotMatch(css, legacyMemphis, `${cssName} must not reference legacy Memphis raster`)
     assert.match(css, /memphis\.webp/i, `${cssName} should reference memphis.webp`)
   }
+})
+
+test('sortReportRows sorts numeric, label-object, and German text columns cleanly', () => {
+  const rows = [
+    [{kind: 'city', id: '2', label: 'Theben'}, 12, '−3 Gold/R'],
+    [{kind: 'city', id: '1', label: 'Alexandria'}, 2, '–'],
+    [{kind: 'city', id: '3', label: 'Memphis'}, 5, '+4 Gold/R'],
+  ]
+  assert.deepEqual(sortReportRows(rows, 0, 'ascending').map(r => r[0].label), ['Alexandria', 'Memphis', 'Theben'])
+  assert.deepEqual(sortReportRows(rows, 1, 'ascending').map(r => r[1]), [2, 5, 12])
+  assert.deepEqual(sortReportRows(rows, 1, 'descending').map(r => r[1]), [12, 5, 2])
+  assert.deepEqual(sortReportRows(rows, 2, 'ascending').map(r => r[2]), ['−3 Gold/R', '+4 Gold/R', '–'])
+})
+
+test('F1–F5 expose additive Civ-3 advisor sections without breaking base sections', () => {
+  const ext = structuredClone(state)
+  ext.round = 10
+  ext.v.cities['1'].buildCost = 9
+  ext.v.cities['1'].progress = 3
+  ext.v.council.luxury = ['Seide', 'Weihrauch']
+  ext.v.council.strategic = ['Eisen', 'Kupfer']
+  ext.v.wondersBuilt = {'Große Pyramiden': {civ: 'A', city: '1', cityName: 'Memphis', round: 7}}
+  ext.v.culture.goals = {Kultur: [44, 250], Wunder: [1, 2]}
+  ext.v.diplomacy = {'A|B': {met: true, met_round: 3, relation: 10, open_borders: true}}
+
+  const f1 = advisorReport(0, ext)
+  assert.equal(f1.sections.length, 3)
+  assert.match(f1.sections[2].rows[0][6], /Markt \(2 R\.\)/)
+
+  const f2 = advisorReport(1, ext)
+  assert.equal(f2.sections.length, 5)
+  assert.deepEqual(f2.sections[4].rows.map(r => r[0]), ['Kupfer', 'Weihrauch'])
+
+  const f3 = advisorReport(2, ext)
+  assert.equal(f3.sections.length, 3)
+  assert.equal(f3.sections[2].rows.length, 2)
+
+  const f4 = advisorReport(3, ext)
+  assert.equal(f4.sections.length, 3)
+  assert.equal(f4.sections[2].rows[0][3], 'Ja')
+
+  const f5 = advisorReport(4, ext)
+  assert.equal(f5.sections.length, 3)
+  assert.match(f5.summary, /Kultursieg: Kultur 44\/250/)
+  assert.deepEqual(f5.sections[2].rows[0], ['Große Pyramiden', 'Ägypten', 'Memphis', 7])
 })

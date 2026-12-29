@@ -64,6 +64,24 @@
   position:sticky; top:0; z-index:1;
   background:#1f354d; color:#f7dfa6; font-weight:600;
   border-bottom:1px solid #8e754a88; white-space:nowrap;
+  padding:4px 6px;
+}
+#council-report th button.council-sort-btn {
+  display:inline-flex; align-items:center; gap:5px; width:100%; justify-content:flex-start;
+  background:transparent; border:1px solid transparent; border-radius:4px;
+  color:#f4e9cf; font-weight:600; font-size:.86rem; padding:5px 6px; cursor:pointer;
+}
+#council-report th button.council-sort-btn:hover,
+#council-report th[aria-sort="ascending"] button.council-sort-btn,
+#council-report th[aria-sort="descending"] button.council-sort-btn {
+  background:#284664; border-color:#d8b26388; color:#ffe5a6;
+}
+#council-report th .council-sort-arrow {
+  font-size:.7rem; opacity:.62; color:#9ec1df; margin-left:auto;
+}
+#council-report th[aria-sort="ascending"] .council-sort-arrow,
+#council-report th[aria-sort="descending"] .council-sort-arrow {
+  opacity:1; color:#f7d589;
 }
 #council-report tr:nth-child(even) td {background:#16273a}
 #council-report tbody tr:hover td {background:#213954}

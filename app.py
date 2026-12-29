@@ -48,16 +48,7 @@ def save(game,n,mode,w,event):
         db.execute("CREATE TABLE IF NOT EXISTS frames(game TEXT,n INT,mode TEXT,state TEXT,event TEXT,PRIMARY KEY(game,n))")
         db.execute("INSERT INTO frames VALUES(?,?,?,?,?)",(game,n,mode,json.dumps(w, allow_nan=False),json.dumps(event, allow_nan=False)))
 
-def load(game,n=-1):
-    DB.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(DB)) as db:
-        try:
-            row = db.execute("SELECT n,mode,state,event FROM frames WHERE game=? AND (?=-1 OR n=?) ORDER BY n DESC LIMIT 1",(game,n,n)).fetchone()
-        except sqlite3.OperationalError:
-            row = None
-    if not row:
-        raise HTTPException(404,"Partie oder Zug fehlt")
-    world = json.loads(row[2])
+def _normalize_world(world):
     ensure_diplomacy(world, legacy="diplomacy" not in world)
     world.setdefault("economy_events", {})
     for civ, faction in world.get("civs", {}).items():
@@ -72,8 +63,21 @@ def load(game,n=-1):
     for town in world.get("cities", {}).values():
         town["hp"] = min(city_max_hp(world, town), max(0, town["hp"]))
     normalize_naval_units(world)
-    # JSON object keys are strings. Tile indices inside the engine are integers.
+    # JSON object keys are strings. Tile indices inside the engine are integers for improvements.
     world["improvements"] = {int(p): imp for p, imp in world.get("improvements", {}).items()}
+    return world
+
+
+def load(game,n=-1):
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(DB)) as db:
+        try:
+            row = db.execute("SELECT n,mode,state,event FROM frames WHERE game=? AND (?=-1 OR n=?) ORDER BY n DESC LIMIT 1",(game,n,n)).fetchone()
+        except sqlite3.OperationalError:
+            row = None
+    if not row:
+        raise HTTPException(404,"Partie oder Zug fehlt")
+    world = _normalize_world(json.loads(row[2]))
     return row[0],row[1],world,json.loads(row[3])
 
 def last_reason(game, c, upto=-1):
@@ -580,6 +584,174 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
             event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
         save(game, idx + 1, mode, result, event)
         return view(game, idx + 1, mode, result, event)
+
+@app.get("/api/history")
+def api_history(game: str):
+    if not game or not DB.exists():
+        raise HTTPException(404, "Partie fehlt")
+    with closing(sqlite3.connect(DB)) as db:
+        try:
+            rows = db.execute(
+                "SELECT n, state FROM frames WHERE game=? ORDER BY n ASC",
+                (game,),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+    if not rows:
+        raise HTTPException(404, "Partie fehlt")
+    parsed = [(n, _normalize_world(json.loads(raw))) for n, raw in rows]
+    picked_indices: list[int] = [0]
+    last_by_round: dict[int, int] = {}
+    for idx, (_, w) in enumerate(parsed):
+        last_by_round[int(w.get("round", 1))] = idx
+    for r in sorted(last_by_round):
+        pos = last_by_round[r]
+        if pos not in picked_indices:
+            picked_indices.append(pos)
+    final_pos = len(parsed) - 1
+    if final_pos not in picked_indices:
+        picked_indices.append(final_pos)
+    picked_indices.sort()
+
+    timeline = []
+    for pos in picked_indices:
+        n, w = parsed[pos]
+        land = borders(w)
+        owners = [land.get(p, (0, None))[1] for p in range(len(w.get("tiles", ())))]
+        civ_stats: dict[str, dict[str, int]] = {}
+        wonders_built = w.get("wonders_built") or {}
+        for cid, faction in sorted(w.get("civs", {}).items()):
+            own_cities = [t for t in w.get("cities", {}).values() if t.get("c") == cid]
+            pop = sum(int(t.get("pop", 1)) for t in own_cities)
+            culture_total = sum(int(t.get("culture", 0)) for t in own_cities)
+            tech_count = len(faction.get("tech", ()))
+            science_total = tech_count * 10 + int(faction.get("science", 0) or 0)
+            territory = sum(1 for owner in owners if owner == cid)
+            wonder_count = sum(1 for info in wonders_built.values() if info.get("civ") == cid)
+            unit_hp = sum(int(u.get("hp", 0)) for u in w.get("units", {}).values() if u.get("c") == cid)
+            power = unit_hp + pop * 3 + tech_count * 5 + territory + wonder_count * 15
+            civ_stats[cid] = dict(
+                pop=pop,
+                cities=len(own_cities),
+                territory=territory,
+                power=power,
+                culture=culture_total,
+                science=science_total,
+                gold=int(faction.get("gold", 0) or 0),
+                wonders=wonder_count,
+            )
+        cities_summary = [
+            dict(p=int(t["p"]), c=t["c"], name=t.get("name") or "", pop=int(t.get("pop", 1)))
+            for t in w.get("cities", {}).values()
+        ]
+        timeline.append(
+            dict(
+                round=int(w.get("round", 1)),
+                n=n,
+                civs=civ_stats,
+                owners=owners,
+                cities=cities_summary,
+            )
+        )
+
+    latest = parsed[-1][1]
+    return dict(
+        game=game,
+        grid=latest.get("grid", dict(width=9, height=9, layout="square")),
+        tiles=[base_terrain(t) for t in latest.get("tiles", ())],
+        profiles=PROFILES,
+        player=latest.get("player", "A"),
+        winner=latest.get("winner"),
+        victoryReason=latest.get("victory_reason"),
+        finalRound=int(latest.get("round", 1)),
+        timeline=timeline,
+    )
+
+
+@app.post("/api/continue")
+async def api_continue(request: Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültiger JSON-Request") from error
+    game = payload.get("game") if isinstance(payload, dict) else None
+    if not isinstance(game, str) or not game:
+        raise HTTPException(422, "game ist erforderlich")
+    async with lock:
+        idx, mode, world, _ = load(game)
+        player = world.get("player", "A")
+        world["winner"] = None
+        world["victory_reason"] = None
+        world["sandbox_continue"] = True
+        event = dict(
+            actor=player,
+            source="Weiterspielen",
+            round=world.get("round", 1),
+            reason="Endlosspiel fortgesetzt",
+            actions=[],
+            continue_sandbox=True,
+        )
+        save(game, idx + 1, mode, world, event)
+        return view(game, idx + 1, mode, world, event)
+
+
+@app.get("/api/save/export")
+def api_save_export(game: str):
+    if not game:
+        raise HTTPException(400, "game ist erforderlich")
+    idx, mode, world, event = load(game)
+    player = world.get("player", "A")
+    own_cities = [t for t in world.get("cities", {}).values() if t.get("c") == player]
+    profile = PROFILES.get(player, {})
+    difficulty = world.get("difficulty") or world.get("difficulty_snapshot", {}).get("level", HARDEST_LEVEL)
+    return dict(
+        format="meridian-antike-save-v1",
+        game=game,
+        n=idx,
+        mode=mode,
+        round=int(world.get("round", 1)),
+        player=player,
+        difficulty=difficulty,
+        map_size=world.get("map_size", "medium"),
+        summary=dict(
+            cities=len(own_cities),
+            pop=sum(int(t.get("pop", 1)) for t in own_cities),
+            gold=int(world.get("civs", {}).get(player, {}).get("gold", 0) or 0),
+            leader=profile.get("leader") or profile.get("name") or player,
+            realm=profile.get("name") or player,
+        ),
+        world=world,
+        event=event,
+    )
+
+
+@app.post("/api/save/import")
+async def api_save_import(request: Request):
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(422, "Ungültige JSON-Datei") from error
+    if not isinstance(payload, dict) or payload.get("format") != "meridian-antike-save-v1":
+        raise HTTPException(422, "Unbekanntes Spielstand-Format (erwartet: meridian-antike-save-v1)")
+    raw_world = payload.get("world")
+    if not isinstance(raw_world, dict):
+        raise HTTPException(422, "Spielstand enthält keine gültigen Weltdaten")
+    required = ("tiles", "civs", "cities", "units", "round", "active")
+    missing = [k for k in required if k not in raw_world]
+    if missing:
+        raise HTTPException(422, f"Spielstand unvollständig (fehlend: {', '.join(missing)})")
+    if not isinstance(raw_world.get("tiles"), list) or not isinstance(raw_world.get("civs"), dict):
+        raise HTTPException(422, "Spielstand-Struktur ist beschädigt")
+    if raw_world.get("active") not in raw_world["civs"]:
+        raise HTTPException(422, "Aktive Fraktion im Spielstand ist ungültig")
+    world = _normalize_world(deepcopy(raw_world))
+    mode = payload.get("mode") if payload.get("mode") in ("human", "arena") else "human"
+    event = payload.get("event") if isinstance(payload.get("event"), dict) else {}
+    new_game = uuid.uuid4().hex
+    async with lock:
+        save(new_game, 0, mode, world, event)
+    return view(new_game, 0, mode, world, event)
+
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

@@ -432,6 +432,61 @@ class HexAPI(unittest.TestCase):
         self.assertRegex(html, r'<input[^>]*id="music-enabled"[^>]*checked')
         self.assertIn('id="music-toggle"', html)
 
+    def test_save_export_import_history_and_continue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(app, "DB", Path(tmp) / "save.db"):
+                with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                    created = client.post("/new?mode=human&seed=19&player=A&difficulty=serf&culture_victory=true&disease=true")
+                    self.assertEqual(created.status_code, 200, created.text)
+                    game = created.json()["game"]
+
+                    # Export -> Import roundtrip must preserve world state without loss.
+                    exported = client.get(f"/api/save/export?game={game}")
+                    self.assertEqual(exported.status_code, 200, exported.text)
+                    bundle = exported.json()
+                    self.assertEqual(bundle["format"], "meridian-antike-save-v1")
+                    self.assertEqual(bundle["round"], 1)
+                    self.assertIn("cities", bundle["summary"])
+
+                    bad = client.post("/api/save/import", json={"format": "wrong"})
+                    self.assertEqual(bad.status_code, 422)
+
+                    imported = client.post("/api/save/import", json=bundle)
+                    self.assertEqual(imported.status_code, 200, imported.text)
+                    imp_frame = imported.json()
+                    self.assertNotEqual(imp_frame["game"], game)
+                    self.assertEqual(imp_frame["round"], 1)
+                    self.assertEqual(
+                        set(imp_frame["v"]["cities"].keys()),
+                        set(created.json()["v"]["cities"].keys()),
+                    )
+                    self.assertEqual(
+                        set(imp_frame["v"]["units"].keys()),
+                        set(created.json()["v"]["units"].keys()),
+                    )
+
+                    # History API returns deterministic timeline with per-civ stats and ownership.
+                    history = client.get(f"/api/history?game={game}")
+                    self.assertEqual(history.status_code, 200, history.text)
+                    hdata = history.json()
+                    self.assertGreaterEqual(len(hdata["timeline"]), 1)
+                    self.assertIn("A", hdata["timeline"][0]["civs"])
+                    self.assertEqual(len(hdata["timeline"][0]["owners"]), len(hdata["tiles"]))
+
+                    # Simulate a won game at frame 0, then call /api/continue ("Nur noch eine Runde...") and verify replay.
+                    won_game = "won_continue_test"
+                    _, mode, world, _ = app.load(game)
+                    world["winner"] = "A"
+                    world["victory_reason"] = "Kultur"
+                    app.save(won_game, 0, mode, world, {"actor": "A", "source": "Test", "actions": []})
+                    cont = client.post("/api/continue", json={"game": won_game})
+                    self.assertEqual(cont.status_code, 200, cont.text)
+                    cont_frame = cont.json()
+                    self.assertIsNone(cont_frame["winner"])
+                    self.assertIsNone(cont_frame["victoryReason"])
+                    self.assertEqual(verify(won_game), cont_frame["n"])
+                    self.assertTrue(app.load(won_game)[2].get("sandbox_continue"))
+
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark
         for c, unit_round, signal_round in (("A",10,34), ("B",10,40), ("C",11,33)):

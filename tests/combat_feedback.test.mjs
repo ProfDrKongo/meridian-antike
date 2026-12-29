@@ -110,3 +110,34 @@ test('summarizeAiTurn highlights wars, losses, and AI wonders concisely', () => 
   assert.ok(digest.some(line => line.includes('1 Einheit verloren')))
   assert.ok(digest.some(line => line.includes('China errichtete Hängende Gärten')))
 })
+
+test('extractMapFeedback emits growth, building, disease outbreak, and loot gold floaters', () => {
+  const prev = {
+    game: 'g2',
+    n: 12,
+    v: {
+      units: {},
+      cities: {'1': {c: 'A', p: 4, name: 'Memphis', hp: 14, pop: 2, buildings: ['Palast'], disease: {phase: 'warning'}}},
+      visibleEnemies: [],
+      wondersBuilt: {},
+      economyEvents: {loot: 0},
+    },
+  }
+  const next = {
+    game: 'g2',
+    n: 13,
+    event: {actions: [{type: 'ATTACK', to: 9}]},
+    v: {
+      units: {},
+      cities: {'1': {c: 'A', p: 4, name: 'Memphis', hp: 14, pop: 3, buildings: ['Palast', 'Kornspeicher'], disease: {phase: 'crisis'}}},
+      visibleEnemies: [],
+      wondersBuilt: {},
+      economyEvents: {loot: 12},
+    },
+  }
+  const items = extractMapFeedback(prev, next)
+  assert.ok(items.some(i => i.cell === 4 && i.kind === 'growth' && i.text === '▲ Größe 3'))
+  assert.ok(items.some(i => i.cell === 4 && i.kind === 'building' && i.text.includes('Kornspeicher')))
+  assert.ok(items.some(i => i.cell === 4 && i.kind === 'disease' && i.text.includes('Seuche')))
+  assert.ok(items.some(i => i.cell === 9 && i.kind === 'gold' && i.text === '+12 Gold'))
+})

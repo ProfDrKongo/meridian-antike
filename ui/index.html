@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=civ4">
-  <link rel="stylesheet" href="advisor-council.css?v=1">
+  <link rel="stylesheet" href="high-cultures.css?v=civ5">
+  <link rel="stylesheet" href="advisor-council.css?v=2">
 </head>
 <body>
   <section id="start-screen" class="start-screen" role="dialog" aria-modal="true"
@@ -70,6 +70,7 @@
         <button id="start-arena" type="button">KI-Arena</button>
       </div>
       <button id="continue-game" type="button" hidden>Partie fortsetzen</button>
+      <button id="start-save-load" type="button" class="start-secondary-btn">Speichern / Laden</button>
       <p id="start-message" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
@@ -116,6 +117,9 @@
       <div class="map-heading row">
         <h2>Weltkarte</h2>
         <strong id="status"></strong>
+          <button id="endgame-open-btn" type="button" hidden title="Sieg-/Endbericht &amp; Zeitraffer öffnen">Endbericht</button>
+          <button id="save-load-btn" type="button" title="Speichern / Laden">Speichern / Laden</button>
+          <button id="hotkeys-btn" type="button" title="Tastenkürzel anzeigen (H oder ?)">Tasten</button>
           <button id="music-toggle" type="button" aria-pressed="true" title="Hintergrundmusik ein-/ausschalten">Musik: An</button>
           <button id="debug">Debug</button>
       </div>
@@ -380,9 +384,127 @@
       </footer>
     </div>
   </dialog>
+  <dialog id="endgame-modal" class="endgame-modal" aria-labelledby="endgame-title">
+    <div class="endgame-shell">
+      <header class="endgame-header">
+        <div>
+          <span id="endgame-badge" class="endgame-badge">Chronik</span>
+          <h2 id="endgame-title">Partie beendet</h2>
+          <p id="endgame-subtitle" class="muted"></p>
+        </div>
+        <button id="endgame-close" type="button" aria-label="Endbericht schließen">×</button>
+      </header>
+      <section class="endgame-score-strip" aria-label="Wertung und Kennzahlen">
+        <div class="endgame-score-box">
+          <span class="endgame-score-label">Gesamtwertung</span>
+          <strong id="endgame-score">0</strong>
+          <small id="endgame-ruler-title"></small>
+        </div>
+        <div id="endgame-stats" class="endgame-stats"></div>
+      </section>
+      <div class="endgame-grid">
+        <section class="endgame-card" aria-label="Entwicklungsgraphen">
+          <div class="endgame-card-head">
+            <h3>Verlauf</h3>
+            <div id="endgame-metric-tabs" class="endgame-metric-tabs" role="tablist" aria-label="Kennzahl wählen">
+              <button type="button" role="tab" data-metric="power" aria-selected="true">Macht</button>
+              <button type="button" role="tab" data-metric="pop" aria-selected="false">Bevölkerung</button>
+              <button type="button" role="tab" data-metric="culture" aria-selected="false">Kultur</button>
+              <button type="button" role="tab" data-metric="science" aria-selected="false">Wissen</button>
+            </div>
+          </div>
+          <div id="endgame-graph-host" class="endgame-graph-host"></div>
+        </section>
+        <section class="endgame-card" aria-label="Karten-Zeitraffer">
+          <div class="endgame-card-head">
+            <h3>Karten-Zeitraffer</h3>
+            <span id="replay-round-label" class="muted">Runde 1</span>
+          </div>
+          <canvas id="replay-canvas" width="380" height="210" aria-label="Zeitraffer-Minikarte"></canvas>
+          <div class="replay-controls">
+            <button id="replay-play" type="button">Abspielen</button>
+            <input id="replay-slider" type="range" min="0" max="0" value="0" aria-label="Runde im Zeitraffer">
+          </div>
+        </section>
+      </div>
+      <footer class="endgame-footer">
+        <button id="endgame-continue" type="button" class="endgame-primary-btn">Weiterspielen (Nur noch eine Runde…)</button>
+        <button id="endgame-save-btn" type="button">Speichern / Export</button>
+        <button id="endgame-menu-btn" type="button">Startmenü</button>
+      </footer>
+    </div>
+  </dialog>
   </div>
+  <dialog id="save-load-modal" class="qol-modal" aria-labelledby="save-load-title">
+    <div class="qol-shell">
+      <header class="qol-header">
+        <div>
+          <h2 id="save-load-title">Speichern &amp; Laden</h2>
+          <p class="muted">Lokale Spielstände, rollierendes Auto-Save (letzte 5 Runden) &amp; JSON-Export/Import</p>
+        </div>
+        <button id="save-load-close" type="button" aria-label="Speichern und Laden schließen">×</button>
+      </header>
+      <p id="save-load-status" class="qol-status" role="status" aria-live="polite"></p>
+      <section class="qol-section" aria-label="Neuen Spielstand sichern">
+        <div class="qol-save-row">
+          <input id="save-slot-name" type="text" maxlength="60" placeholder="Bezeichnung (z. B. Vor der Schlacht um Susa)" aria-label="Bezeichnung des Speicherstands">
+          <button id="save-manual-btn" type="button" class="endgame-primary-btn">Jetzt speichern</button>
+          <button id="save-export-btn" type="button">JSON exportieren</button>
+          <label class="qol-file-btn" for="save-import-file">JSON importieren
+            <input id="save-import-file" type="file" accept="application/json,.json" hidden>
+          </label>
+        </div>
+      </section>
+      <div class="qol-columns">
+        <section class="qol-section" aria-label="Eigene Speicherstände">
+          <h3>Manuelle Speicherstände</h3>
+          <ul id="save-manual-list" class="qol-save-list"></ul>
+        </section>
+        <section class="qol-section" aria-label="Automatische Speicherstände">
+          <h3>Auto-Save (letzte 5 Runden)</h3>
+          <ul id="save-auto-list" class="qol-save-list"></ul>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="hotkeys-modal" class="qol-modal" aria-labelledby="hotkeys-title">
+    <div class="qol-shell">
+      <header class="qol-header">
+        <div>
+          <h2 id="hotkeys-title">Tastenkürzel</h2>
+          <p class="muted">Schnellsteuerung für Karte, Einheiten, Städte und Berater</p>
+        </div>
+        <button id="hotkeys-close" type="button" aria-label="Tastenkürzel schließen">×</button>
+      </header>
+      <div class="hotkeys-grid">
+        <section class="qol-section">
+          <h3>Einheiten &amp; Karte</h3>
+          <dl class="hotkey-list">
+            <dt><kbd>Numpad 1/3/4/6/7/9</kbd></dt><dd>Hex-Bewegung / Angriff in 6 Richtungen</dd>
+            <dt><kbd>Numpad 5</kbd></dt><dd>Einheit kurz aussetzen / warten</dd>
+            <dt><kbd>Tab</kbd> / <kbd>Umschalt+Tab</kbd></dt><dd>Nächste / vorherige offene Einheit</dd>
+            <dt><kbd>Space</kbd></dt><dd>Einheit für diese Runde überspringen</dd>
+            <dt><kbd>F</kbd></dt><dd>Befestigen / Verschanzung lösen (auch in Städten)</dd>
+            <dt><kbd>B</kbd></dt><dd>Stadt gründen (Siedler)</dd>
+            <dt><kbd>R</kbd> / <kbd>H</kbd> / <kbd>M</kbd> / <kbd>I</kbd></dt><dd>Straße, Hof, Bergwerk, Bewässerung (Bautrupp)</dd>
+            <dt><kbd>X</kbd></dt><dd>Einheit auflösen (mit Rückfrage)</dd>
+          </dl>
+        </section>
+        <section class="qol-section">
+          <h3>Menüs &amp; Rundenfluss</h3>
+          <dl class="hotkey-list">
+            <dt><kbd>Enter</kbd></dt><dd>Nächste offene Einheit / Zug beenden</dd>
+            <dt><kbd>F1</kbd> – <kbd>F7</kbd></dt><dd>Berater (Inland, Handel, Militär, Ausland, Kultur, Tech, Gesundheit)</dd>
+            <dt><kbd>G</kbd></dt><dd>Schatzkammer / Wirtschaftsberater</dd>
+            <dt><kbd>H</kbd> oder <kbd>?</kbd></dt><dd>Diese Übersicht öffnen / schließen</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Aktuelles Fenster schließen / Auswahl lösen</dd>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </dialog>
   <script src="meridian_screens.js?v=maps1"></script>
-  <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=civ5"></script>
+  <script src="sfx.js?v=imperium2"></script>
+  <script type="module" src="game.js?v=civ6"></script>
 </body>
 </html>

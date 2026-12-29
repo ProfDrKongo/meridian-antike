@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council7'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council8'
 import {
   formatNetworkError,
   formatSaveLoadError,
@@ -61,7 +61,7 @@ import {
   estimateCombatPreview,
   extractMapFeedback,
   summarizeAiTurn,
-} from './combat-feedback.mjs?v=combat1'
+} from './combat-feedback.mjs?v=combat2'
 import {
   MAX_STACK_MOVE,
   buildStackFortifyActions,
@@ -76,7 +76,22 @@ import {
   getWonderShowcase,
   wonderFallbackSvg,
 } from './wonder-showcase.mjs?v=wonder1'
-import {createWorld} from './world.js?v=maps3'
+import {
+  computeEndgameScore,
+  renderEndgameGraphSvg,
+  renderReplayMiniMap,
+} from './endgame-replay.mjs?v=replay1'
+import {
+  AUTOSAVE_STORAGE_KEY,
+  MANUAL_SAVE_STORAGE_KEY,
+  deleteSaveSlot,
+  loadStoredSaves,
+  persistStoredSaves,
+  recordAutosave,
+  upsertManualSave,
+  validateSaveBundle,
+} from './save-manager.mjs?v=save1'
+import {createWorld} from './world.js?v=maps4'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -197,6 +212,7 @@ function hasOpenModal() {
   return Boolean(
     $('modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
     $('finance-menu')?.open || $('science-menu')?.open || $('wonder-modal')?.open ||
+    $('endgame-modal')?.open || $('save-load-modal')?.open || $('hotkeys-modal')?.open ||
     ($('start-screen') && !$('start-screen').hidden)
   )
 }
@@ -844,6 +860,7 @@ function setMusicEnabled(enabled) {
   const player = $('music')
   musicEnabled = Boolean(enabled)
   localStorage.setItem('antike.music.enabled', musicEnabled ? '1' : '0')
+  window.sfx?.setMasterMuted?.(!musicEnabled)
   syncMusicControls()
   if (!player) return
   if (musicEnabled) {
@@ -901,6 +918,7 @@ function setupMusic() {
     if (Number.isFinite(volume) && volume >= 0 && volume <= 1) player.volume = volume
   }
   syncMusicControls()
+  window.sfx?.setMasterMuted?.(!musicEnabled)
   if ($('music-enabled')) {
     $('music-enabled').addEventListener('change', () => {
       setMusicEnabled($('music-enabled').checked)
@@ -935,6 +953,7 @@ function setupMusic() {
       localStorage.setItem('antike.music.enabled', '1')
       syncMusicControls()
     }
+    window.sfx?.setMasterMuted?.(false)
     musicPendingGesture = false
     write('music-status', 'Musik läuft.')
   })
@@ -943,6 +962,7 @@ function setupMusic() {
       musicEnabled = false
       musicPendingGesture = false
       localStorage.setItem('antike.music.enabled', '0')
+      window.sfx?.setMasterMuted?.(true)
       syncMusicControls()
       write('music-status', 'Musik pausiert.')
     }
@@ -1232,6 +1252,7 @@ function showWonderPopup(entry) {
   const locateBtn = $('wonder-modal-locate')
   if (locateBtn) locateBtn.hidden = wonderLocateCell === null
   modal.showModal()
+  window.sfx?.play?.('wonder', 200)
   $('wonder-modal-ok')?.focus()
   return true
 }
@@ -1445,10 +1466,14 @@ function executeCivicActions(actions, {fromCityMenu = false} = {}) {
       Boolean($('msg')?.classList.contains('is-error'))
     )
     if (decouple) {
+      window.sfx?.play?.('click')
       dispatchAdminActions(actions, {fromCityMenu: true})
       return
     }
-    if (fromCityMenu) cityMenuNotice = ''
+    if (fromCityMenu) {
+      cityMenuNotice = ''
+      window.sfx?.play?.('click')
+    }
     preview([...plan, ...actions])
   }
 }
@@ -2686,6 +2711,25 @@ function showMap(focus = false) {
       : null,
     draggableUnits: [...draggableUnits.values()],
     routes: routeOverlays(),
+    previewPath: cell => {
+      if (!activePulseUnit || !atLiveTurn() || busy) return null
+      const [uid, u] = activePulseUnit
+      if (cell == null || cell < 0 || cell === u.p) return null
+      if (previewPathCache.key !== `${state.game}:${state.n}:${plan.length}:${uid}:${cell}`) {
+        const direct = directTargets.get(cell)
+        if (direct && direct.action?.unit === uid) {
+          previewPathCache.key = `${state.game}:${state.n}:${plan.length}:${uid}:${cell}`
+          previewPathCache.value = {cells: [u.p, cell], turns: 1, invalid: false}
+        } else {
+          const found = findPath(routeGrid(), u.p, cell, idx => routeCanEnter(uid, idx))
+          previewPathCache.key = `${state.game}:${state.n}:${plan.length}:${uid}:${cell}`
+          previewPathCache.value = found && found.length > 1
+            ? {cells: found, turns: Math.max(1, found.length - 1), invalid: false}
+            : null
+        }
+      }
+      return previewPathCache.value
+    },
     extendRoute: (unitId, path, destination) => extendUnitRoute(unitId, path, destination),
     onRouteComplete: (unitId, path) => setUnitRoute(unitId, path),
     onSelect(index, activate = false, forceSelect = false) {
@@ -4474,7 +4518,411 @@ function render(center = false) {
   scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
+  if ($('endgame-open-btn')) $('endgame-open-btn').hidden = !state.winner
+  maybeAutosaveTurn()
+  observeEndgameTransition()
 }
+
+let previewPathCache = {key: '', value: null}
+let lastAutosaveKey = ''
+let autosaveBusy = false
+let lastObservedWinnerKey = ''
+let endgameHistory = null
+let endgameMetric = 'power'
+let replayTimer = null
+let replayFrameIndex = 0
+
+function stopReplayPlayback() {
+  if (replayTimer) {
+    clearInterval(replayTimer)
+    replayTimer = null
+  }
+  const btn = $('replay-play')
+  if (btn) btn.textContent = 'Abspielen'
+}
+
+function setSaveLoadStatus(text, isError = false) {
+  const el = $('save-load-status')
+  if (!el) return
+  el.textContent = text || ''
+  el.classList.toggle('is-error', Boolean(isError))
+}
+
+function formatSlotMeta(entry) {
+  const s = entry.summary || {}
+  const dt = entry.savedAt ? new Date(entry.savedAt) : null
+  const timeText = dt && !Number.isNaN(dt.getTime())
+    ? dt.toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'})
+    : ''
+  return [
+    s.leader || s.realm || entry.bundle?.player,
+    'Runde ' + (entry.round ?? entry.bundle?.round ?? 1),
+    s.cities != null ? s.cities + ' Städte' : null,
+    s.gold != null ? s.gold + ' Gold' : null,
+    timeText || null,
+  ].filter(Boolean).join(' · ')
+}
+
+function renderSaveLists() {
+  const paint = (hostId, slots, allowDelete) => {
+    const host = $(hostId)
+    if (!host) return
+    host.replaceChildren()
+    if (!slots.length) {
+      add(host, 'li', 'Noch keine Einträge.', 'qol-empty')
+      return
+    }
+    for (const entry of slots) {
+      const li = add(host, 'li', '', 'qol-save-item')
+      const meta = add(li, 'div', '', 'qol-save-meta')
+      add(meta, 'strong', entry.label || 'Spielstand')
+      add(meta, 'small', formatSlotMeta(entry))
+      const actions = add(li, 'div', '', 'qol-save-actions')
+      const loadBtn = add(actions, 'button', 'Laden')
+      loadBtn.type = 'button'
+      loadBtn.onclick = () => importSaveBundle(entry.bundle, entry.label)
+      if (allowDelete) {
+        const delBtn = add(actions, 'button', 'Löschen')
+        delBtn.type = 'button'
+        delBtn.onclick = () => {
+          const next = deleteSaveSlot(loadStoredSaves(localStorage, MANUAL_SAVE_STORAGE_KEY), entry.id)
+          persistStoredSaves(localStorage, MANUAL_SAVE_STORAGE_KEY, next)
+          renderSaveLists()
+          setSaveLoadStatus('Speicherstand gelöscht.')
+        }
+      }
+    }
+  }
+  paint('save-manual-list', loadStoredSaves(localStorage, MANUAL_SAVE_STORAGE_KEY), true)
+  paint('save-auto-list', loadStoredSaves(localStorage, AUTOSAVE_STORAGE_KEY), false)
+}
+
+async function fetchSaveExport() {
+  if (!state?.game) throw new Error('Keine aktive Partie zum Speichern.')
+  return await api('api/save/export?game=' + encodeURIComponent(state.game))
+}
+
+async function maybeAutosaveTurn() {
+  if (!state || state.mode !== 'human' || state.n !== head || state.winner || autosaveBusy) return
+  if (state.active !== state.player) return
+  const key = state.game + ':' + state.round
+  if (key === lastAutosaveKey) return
+  lastAutosaveKey = key
+  autosaveBusy = true
+  try {
+    const bundle = await fetchSaveExport()
+    const current = loadStoredSaves(localStorage, AUTOSAVE_STORAGE_KEY)
+    const next = recordAutosave(current, {
+      gameId: bundle.game,
+      round: bundle.round,
+      summary: bundle.summary,
+      bundle,
+    }, 5)
+    persistStoredSaves(localStorage, AUTOSAVE_STORAGE_KEY, next)
+    if ($('save-load-modal')?.open) renderSaveLists()
+  } catch (err) {
+    console.warn('Auto-Save fehlgeschlagen:', err)
+  } finally {
+    autosaveBusy = false
+  }
+}
+
+async function importSaveBundle(bundle, label = '') {
+  const check = validateSaveBundle(bundle)
+  if (!check.ok) {
+    setSaveLoadStatus(check.error, true)
+    return
+  }
+  setSaveLoadStatus('Lade Spielstand …')
+  try {
+    const loaded = await api('api/save/import', check.bundle)
+    state = loaded
+    head = loaded.n
+    localStorage.antike = loaded.game
+    loadedFromSave = true
+    plan = []
+    planTurnKey = null
+    selected = null
+    auto = false
+    autoBlocked = false
+    lastAutosaveKey = loaded.game + ':' + loaded.round
+    lastObservedWinnerKey = loaded.winner ? loaded.game + ':' + loaded.winner : ''
+    syncPersistedCityIds(loaded)
+    resetWonderTracking(loaded)
+    loadUnitRoutes(loaded.game, true)
+    $('realm').value = loaded.player
+    if ($('difficulty') && loaded.difficulty) $('difficulty').value = loaded.difficulty
+    $('save-load-modal')?.close()
+    $('endgame-modal')?.close()
+    window.MeridianScreens.showGame()
+    render(true)
+    write('msg', (label ? label + ' geladen.' : 'Spielstand geladen.'))
+  } catch (err) {
+    setSaveLoadStatus(err?.message || 'Spielstand konnte nicht geladen werden.', true)
+  }
+}
+
+function openSaveLoadModal() {
+  window.sfx?.play?.('click')
+  setSaveLoadStatus('')
+  const manualBtn = $('save-manual-btn')
+  const exportBtn = $('save-export-btn')
+  const hasGame = Boolean(state?.game)
+  if (manualBtn) manualBtn.disabled = !hasGame
+  if (exportBtn) exportBtn.disabled = !hasGame
+  renderSaveLists()
+  const modal = $('save-load-modal')
+  if (modal && !modal.open) modal.showModal()
+}
+
+function openHotkeysModal() {
+  window.sfx?.play?.('click')
+  const modal = $('hotkeys-modal')
+  if (!modal) return
+  if (modal.open) modal.close()
+  else modal.showModal()
+}
+
+function paintReplayFrame(idx) {
+  const timeline = endgameHistory?.timeline || []
+  if (!timeline.length) return
+  replayFrameIndex = Math.max(0, Math.min(timeline.length - 1, Number(idx) || 0))
+  const slider = $('replay-slider')
+  if (slider) slider.value = String(replayFrameIndex)
+  write('replay-round-label', 'Runde ' + (timeline[replayFrameIndex]?.round ?? 1))
+  renderReplayMiniMap($('replay-canvas'), endgameHistory, replayFrameIndex, colors)
+}
+
+function renderEndgameGraphs() {
+  const host = $('endgame-graph-host')
+  if (!host || !endgameHistory) return
+  host.innerHTML = renderEndgameGraphSvg(endgameHistory.timeline, endgameMetric, endgameHistory.profiles || state?.profiles || {}, colors)
+  document.querySelectorAll('#endgame-metric-tabs button').forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.metric === endgameMetric))
+  })
+}
+
+async function openEndgameModal() {
+  if (!state?.game) return
+  stopReplayPlayback()
+  try {
+    endgameHistory = await api('api/history?game=' + encodeURIComponent(state.game))
+  } catch (err) {
+    console.warn('Verlauf konnte nicht geladen werden:', err)
+    endgameHistory = {
+      game: state.game,
+      grid: state.grid,
+      tiles: [],
+      profiles: state.profiles,
+      player: state.player,
+      winner: state.winner,
+      victoryReason: state.victoryReason,
+      finalRound: state.round,
+      timeline: [],
+    }
+  }
+  const civId = state.player || endgameHistory.player || 'A'
+  const summary = computeEndgameScore(
+    endgameHistory.timeline,
+    civId,
+    state.winner ?? endgameHistory.winner,
+    state.victoryReason ?? endgameHistory.victoryReason
+  )
+  write('endgame-badge', summary.isDraw ? 'Remis' : summary.won ? 'Sieg' : 'Niederlage')
+  write('endgame-title', summary.isDraw ? 'Unentschieden' : summary.won
+    ? (summary.victoryReason === 'Kultur' ? 'Kultursieg!' : 'Sieg errungen!')
+    : 'Partie verloren')
+  write('endgame-subtitle', rulerLabel(civId) + ' · Runde ' + summary.rounds + (summary.victoryReason ? ' · ' + summary.victoryReason : ''))
+  write('endgame-score', summary.score.toLocaleString('de-DE'))
+  write('endgame-ruler-title', summary.title)
+  const statsHost = $('endgame-stats')
+  if (statsHost) {
+    statsHost.replaceChildren()
+    const pairs = [
+      ['Städte', summary.stats.cities],
+      ['Bevölkerung', summary.stats.pop],
+      ['Gebiet', summary.stats.territory],
+      ['Weltwunder', summary.stats.wonders],
+      ['Kultur', summary.stats.culture],
+      ['Forschung', summary.stats.science],
+    ]
+    for (const [label, val] of pairs) {
+      const tile = add(statsHost, 'div', '', 'endgame-stat-tile')
+      add(tile, 'span', label)
+      add(tile, 'strong', String(val))
+    }
+  }
+  endgameMetric = 'power'
+  renderEndgameGraphs()
+  const slider = $('replay-slider')
+  const maxIdx = Math.max(0, (endgameHistory.timeline?.length || 1) - 1)
+  if (slider) slider.max = String(maxIdx)
+  paintReplayFrame(maxIdx)
+  const modal = $('endgame-modal')
+  if (modal && !modal.open) modal.showModal()
+}
+
+function observeEndgameTransition() {
+  if (!state || state.n !== head || !$('start-screen')?.hidden) return
+  if (!state.winner) {
+    lastObservedWinnerKey = ''
+    return
+  }
+  const key = state.game + ':' + state.winner
+  if (key === lastObservedWinnerKey) return
+  lastObservedWinnerKey = key
+  if (!$('endgame-modal')?.open) openEndgameModal()
+}
+
+$('start-save-load')?.addEventListener('click', openSaveLoadModal)
+$('save-load-btn')?.addEventListener('click', openSaveLoadModal)
+$('hotkeys-btn')?.addEventListener('click', openHotkeysModal)
+$('endgame-open-btn')?.addEventListener('click', openEndgameModal)
+$('save-load-close')?.addEventListener('click', () => $('save-load-modal')?.close())
+$('save-load-modal')?.addEventListener('click', event => {
+  if (event.target === $('save-load-modal')) $('save-load-modal').close()
+})
+$('hotkeys-close')?.addEventListener('click', () => $('hotkeys-modal')?.close())
+$('hotkeys-modal')?.addEventListener('click', event => {
+  if (event.target === $('hotkeys-modal')) $('hotkeys-modal').close()
+})
+$('endgame-close')?.addEventListener('click', () => {
+  stopReplayPlayback()
+  $('endgame-modal')?.close()
+})
+$('endgame-modal')?.addEventListener('close', stopReplayPlayback)
+$('endgame-modal')?.addEventListener('click', event => {
+  if (event.target === $('endgame-modal')) {
+    stopReplayPlayback()
+    $('endgame-modal').close()
+  }
+})
+$('endgame-save-btn')?.addEventListener('click', openSaveLoadModal)
+$('endgame-menu-btn')?.addEventListener('click', () => {
+  stopReplayPlayback()
+  $('endgame-modal')?.close()
+  $('menu')?.click()
+})
+$('endgame-continue')?.addEventListener('click', async () => {
+  if (!state?.game) return
+  try {
+    const next = await api('api/continue', {game: state.game})
+    state = next
+    head = next.n
+    lastObservedWinnerKey = ''
+    stopReplayPlayback()
+    $('endgame-modal')?.close()
+    render()
+    write('msg', 'Endlosspiel fortgesetzt – nur noch eine Runde!')
+  } catch (err) {
+    write('msg', err?.message || 'Fortsetzen fehlgeschlagen.')
+  }
+})
+$('endgame-metric-tabs')?.addEventListener('click', event => {
+  const btn = event.target.closest('button[data-metric]')
+  if (!btn) return
+  window.sfx?.play?.('click')
+  endgameMetric = btn.dataset.metric
+  renderEndgameGraphs()
+})
+$('replay-slider')?.addEventListener('input', event => {
+  stopReplayPlayback()
+  paintReplayFrame(Number(event.target.value))
+})
+$('replay-play')?.addEventListener('click', () => {
+  const timeline = endgameHistory?.timeline || []
+  if (timeline.length < 2) return
+  if (replayTimer) {
+    stopReplayPlayback()
+    return
+  }
+  if (replayFrameIndex >= timeline.length - 1) paintReplayFrame(0)
+  $('replay-play').textContent = 'Pause'
+  replayTimer = setInterval(() => {
+    if (replayFrameIndex >= timeline.length - 1) {
+      stopReplayPlayback()
+      return
+    }
+    paintReplayFrame(replayFrameIndex + 1)
+  }, 550)
+})
+$('save-manual-btn')?.addEventListener('click', async () => {
+  try {
+    const bundle = await fetchSaveExport()
+    const customLabel = $('save-slot-name')?.value?.trim()
+    const next = upsertManualSave(loadStoredSaves(localStorage, MANUAL_SAVE_STORAGE_KEY), {
+      label: customLabel || (bundle.summary?.realm || bundle.player) + ' · Runde ' + bundle.round,
+      gameId: bundle.game,
+      round: bundle.round,
+      summary: bundle.summary,
+      bundle,
+    })
+    persistStoredSaves(localStorage, MANUAL_SAVE_STORAGE_KEY, next)
+    if ($('save-slot-name')) $('save-slot-name').value = ''
+    renderSaveLists()
+    setSaveLoadStatus('Spielstand lokal gespeichert.')
+  } catch (err) {
+    setSaveLoadStatus(err?.message || 'Speichern fehlgeschlagen.', true)
+  }
+})
+$('save-export-btn')?.addEventListener('click', async () => {
+  try {
+    const bundle = await fetchSaveExport()
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {type: 'application/json'})
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `meridian-antike-r${bundle.round}-${bundle.player}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setSaveLoadStatus('JSON-Spielstand exportiert.')
+  } catch (err) {
+    setSaveLoadStatus(err?.message || 'Export fehlgeschlagen.', true)
+  }
+})
+$('save-import-file')?.addEventListener('change', async event => {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  try {
+    const text = await file.text()
+    const check = validateSaveBundle(text)
+    if (!check.ok) {
+      setSaveLoadStatus(check.error, true)
+      return
+    }
+    await importSaveBundle(check.bundle, file.name)
+  } catch {
+    setSaveLoadStatus('Datei konnte nicht gelesen werden.', true)
+  }
+})
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
+  const key = event.key
+  if (key !== '?' && key.toLowerCase() !== 'h') return
+  const target = event.target
+  if (target instanceof Element && target.closest(
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+  )) return
+  if ($('hotkeys-modal')?.open) {
+    event.preventDefault()
+    $('hotkeys-modal').close()
+    return
+  }
+  if (hasOpenModal()) return
+  // Let worker hotkey 'h' (FARM) win when a free worker is selected in live turn.
+  if (key.toLowerCase() === 'h' && atLiveTurn() && selected !== null) {
+    const hasWorkerFarm = options().some(item => {
+      if (item.type !== 'BUILD' || item.improvement !== 'FARM') return false
+      const unit = state?.v?.units?.[item.unit]
+      return unit && !unit.used && unit.p === selected && unit.c === state.player &&
+        (unit.k === 'Bauarbeiter' || unit.k === 'Han-Pionier')
+    })
+    if (hasWorkerFarm) return
+  }
+  event.preventDefault()
+  openHotkeysModal()
+}, true)
 
 if ($('wonder-modal')) {
   const closeWonder = () => $('wonder-modal').close()

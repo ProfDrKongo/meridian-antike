@@ -47,11 +47,56 @@
   }
 
   let enabled = localStorage.getItem('antike.sfx.enabled') !== '0'
+  let masterMuted = localStorage.getItem('antike.music.enabled') === '0'
   let volume = (() => {
     const raw = localStorage.getItem('antike.sfx.volume')
     const num = raw === null ? 0.7 : Number(raw)
     return Number.isFinite(num) && num >= 0 && num <= 1 ? num : 0.7
   })()
+
+  let audioCtx = null
+  function ensureCtx() {
+    if (audioCtx) return audioCtx
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (!Ctx) return null
+    try { audioCtx = new Ctx() } catch { return null }
+    return audioCtx
+  }
+
+  function playSynthCue(name) {
+    const ctx = ensureCtx()
+    if (!ctx) return
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    const now = ctx.currentTime
+    const gainLevel = Math.max(0.01, Math.min(1, volume))
+    if (name === 'click') {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(620, now)
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.045)
+      gain.gain.setValueAtTime(0.09 * gainLevel, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(now)
+      osc.stop(now + 0.055)
+    } else if (name === 'wonder') {
+      const freqs = [293.66, 369.99, 440.0, 587.33]
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        const start = now + idx * 0.085
+        osc.frequency.setValueAtTime(f, start)
+        gain.gain.setValueAtTime(0.001, start)
+        gain.gain.linearRampToValueAtTime(0.11 * gainLevel, start + 0.04)
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.85)
+        osc.connect(gain).connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.88)
+      })
+    }
+  }
 
   const lastPlayed = new Map()
   const baseAudio = new Map()
@@ -68,10 +113,16 @@
   }
 
   function play(name, minGapMs = 70) {
-    if (!enabled || volume <= 0 || !FILES[name]) return
+    if (!enabled || masterMuted || volume <= 0) return
+    const isSynth = name === 'click' || name === 'wonder'
+    if (!isSynth && !FILES[name]) return
     const now = performance.now()
     if (now - (lastPlayed.get(name) || 0) < minGapMs) return
     lastPlayed.set(name, now)
+    if (isSynth) {
+      playSynthCue(name)
+      return
+    }
     const template = getTemplate(name)
     if (!template) return
     const node = template.cloneNode()
@@ -223,7 +274,10 @@
     playForAction,
     notifyTransition,
     mountControls,
-    isEnabled: () => enabled,
+    isEnabled: () => enabled && !masterMuted,
+    setMasterMuted(muted) {
+      masterMuted = Boolean(muted)
+    },
     setEnabled(next) {
       enabled = Boolean(next)
       localStorage.setItem('antike.sfx.enabled', enabled ? '1' : '0')

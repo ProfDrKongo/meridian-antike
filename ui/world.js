@@ -338,12 +338,27 @@ export function createWorld(host, fallback, forceCPU=false) {
     ctx.clearRect(0,0,w,h)
     if(flight) return
     ctx.lineCap=ctx.lineJoin='round'
+    const hoverPreview = (!drag && hover >= 0 && typeof data.previewPath === 'function')
+      ? data.previewPath(hover)
+      : null
+    const draftTurns = draftRoute?.length > 1
+      ? Math.max(1, draftRoute.length - 1)
+      : 0
     const routes=[
       ...(data.routes||[]),
+      ...(hoverPreview?.cells?.length > 1 ? [{
+        cells:hoverPreview.cells,
+        color:hoverPreview.invalid?'#ff746a':'#a8dcff',
+        paused:false,
+        preview:true,
+        turns:hoverPreview.turns || Math.max(1, hoverPreview.cells.length - 1),
+      }] : []),
       ...(draftRoute?.length?[{
         cells:draftRoute,
         color:draftRouteInvalid?'#ff746a':(data.colors[dragUnit?.c]||'#ffe099'),
-        paused:false
+        paused:false,
+        preview:true,
+        turns:draftTurns,
       }]:[])
     ]
     for(const route of routes){
@@ -352,19 +367,35 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.save()
       ctx.beginPath()
       points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y))
-      ctx.setLineDash([8,6])
+      ctx.setLineDash(route.preview?[6,5]:[8,6])
       ctx.strokeStyle=route.paused?'#ff8c68':(route.color||'#ffe099')
-      ctx.lineWidth=3.5
+      ctx.lineWidth=route.preview?3:3.5
       ctx.stroke()
       ctx.setLineDash([])
       const [x,y]=points[points.length-1]
       ctx.beginPath()
-      ctx.arc(x,y,7,0,Math.PI*2)
-      ctx.fillStyle='#101712d9'
+      ctx.arc(x,y,route.preview?5.5:7,0,Math.PI*2)
+      ctx.fillStyle='#0d1a26e8'
       ctx.fill()
       ctx.strokeStyle=route.paused?'#ff8c68':(route.color||'#ffe099')
       ctx.lineWidth=2.2
       ctx.stroke()
+      if(route.turns > 0){
+        const badge = route.turns + 'R'
+        ctx.font='bold 11px system-ui, sans-serif'
+        const bw = ctx.measureText(badge).width + 10
+        const bx = clamp(x + 9, 4, Math.max(4, w - bw - 4))
+        const by = clamp(y - 19, 4, Math.max(4, h - 20))
+        ctx.fillStyle='#0c1b29f2'
+        ctx.fillRect(bx, by, bw, 17)
+        ctx.strokeStyle=route.invalid||route.color==='#ff746a'?'#ff746a':'#d4b06a'
+        ctx.lineWidth=1.2
+        ctx.strokeRect(bx, by, bw, 17)
+        ctx.fillStyle='#f4ecda'
+        ctx.textAlign='center'
+        ctx.textBaseline='middle'
+        ctx.fillText(badge, bx + bw / 2, by + 8.5)
+      }
       ctx.restore()
     }
     for(const c of cells){
@@ -568,6 +599,9 @@ export function createWorld(host, fallback, forceCPU=false) {
         gold: '#ffe27a',
         wonder: '#c9b8ff',
         found: '#8cffb6',
+        growth: '#7ef5a6',
+        building: '#8ed6ff',
+        disease: '#ff946b',
       }
       const alive = []
       ctx.save()

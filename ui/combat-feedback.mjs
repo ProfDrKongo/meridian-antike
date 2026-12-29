@@ -144,6 +144,25 @@ export function extractMapFeedback(prevState, nextState, actions = []) {
     }
   }
 
+  const prevOwnCities = prevState.v?.cities || {}
+  const nextOwnCities = nextState.v?.cities || {}
+  for (const [id, city] of Object.entries(nextOwnCities)) {
+    const before = prevOwnCities[id]
+    if (!before) continue
+    if (Number(city.pop) > Number(before.pop)) {
+      floaters.push({cell: city.p, text: `▲ Größe ${city.pop}`, kind: 'growth'})
+    }
+    const prevBuildings = new Set(Array.isArray(before.buildings) ? before.buildings : [])
+    for (const bName of (Array.isArray(city.buildings) ? city.buildings : [])) {
+      if (!prevBuildings.has(bName)) {
+        floaters.push({cell: city.p, text: `🏛 ${bName}`, kind: 'building'})
+      }
+    }
+    if (city.disease?.phase === 'crisis' && before.disease?.phase !== 'crisis') {
+      floaters.push({cell: city.p, text: '☣ Seuche!', kind: 'disease'})
+    }
+  }
+
   for (const [id, unit] of next.units.entries()) {
     const before = prev.units.get(id)
     if (before && unit.hp < before.hp) {
@@ -151,12 +170,23 @@ export function extractMapFeedback(prevState, nextState, actions = []) {
     }
   }
 
+  let lootedGoldEmitted = false
   for (const [id, before] of prev.units.entries()) {
     if (!next.units.has(id) && attackedTargets.has(id)) {
       floaters.push({cell: before.p, text: 'Vernichtet!', kind: 'kill'})
       if (before.c === 'X') {
         floaters.push({cell: before.p, text: '+3 Gold', kind: 'gold'})
+        lootedGoldEmitted = true
       }
+    }
+  }
+  const prevLoot = Number(prevState.v?.economyEvents?.loot ?? 0)
+  const nextLoot = Number(nextState.v?.economyEvents?.loot ?? 0)
+  if (!lootedGoldEmitted && nextLoot > prevLoot) {
+    const pillage = allActions.find(a => a?.type === 'PILLAGE' || a?.type === 'ATTACK')
+    const targetCell = pillage?.to ?? pillage?.cell ?? Object.values(nextOwnCities)[0]?.p
+    if (targetCell != null) {
+      floaters.push({cell: targetCell, text: `+${nextLoot - prevLoot} Gold`, kind: 'gold'})
     }
   }
 
