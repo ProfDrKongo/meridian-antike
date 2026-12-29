@@ -4,20 +4,19 @@
     "builds": {
       "Siedler": 9,
       "Wache": 3,
-      "Schütze": 5,
+      "Schütze": 2,
       "Lehrhaus": 3,
       "Nilometer": 5,
-      "Akademie": 3,
       "Satrapenpalast": 2,
-      "Armbrustschütze": 14
+      "Akademie": 3,
+      "Armbrustschütze": 9
     },
     "activity": {
-      "visible_lead": 65,
-      "pass": 134,
-      "shock_debt": 8,
-      "later_orders": 14,
+      "visible_lead": 152,
       "non_move_turns": 14,
-      "other_debt": 8
+      "shock_debt": 8,
+      "later_orders": 11,
+      "other_debt": 1
     },
     "size": "small",
     "seed": 19,
@@ -30,8 +29,8 @@
     "reason": "stress",
     "events": {
       "RESEARCH": 32,
-      "PRODUCE": 44,
-      "MOVE": 570,
+      "PRODUCE": 36,
+      "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
       "RESEARCH_TARGET": 1,
@@ -39,37 +38,37 @@
     },
     "modes": {
       "A": {
-        "EXPAND": 23,
-        "RESEARCH": 157
+        "EXPAND": 21,
+        "RESEARCH": 159
       },
       "B": {
         "EXPAND": 3,
         "RESEARCH": 177
       },
       "C": {
-        "EXPAND": 8,
-        "DEFEND": 172
+        "EXPAND": 24,
+        "DEFEND": 156
       },
       "D": {
-        "EXPAND": 8,
-        "DIPLOMACY": 172
+        "EXPAND": 7,
+        "DIPLOMACY": 173
       }
     },
     "realms": {
       "A": {
         "profile": "EXPAND",
         "founded": 5,
-        "signal": 19,
+        "signal": 17,
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 5,
-        "gold": 2113,
-        "crises": 51
+        "gold": 2137,
+        "crises": 40
       },
       "B": {
         "profile": "RESEARCH",
         "founded": 3,
-        "signal": 22,
+        "signal": 23,
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 2,
@@ -79,63 +78,63 @@
       "C": {
         "profile": "DEFEND",
         "founded": 4,
-        "signal": 19,
-        "deficit": 16,
-        "bankruptcy": 13,
+        "signal": 22,
+        "deficit": 9,
+        "bankruptcy": 6,
         "cities": 3,
-        "gold": 556,
-        "crises": 24
+        "gold": 824,
+        "crises": 33
       },
       "D": {
         "profile": "DIPLOMACY",
-        "founded": 5,
+        "founded": 4,
         "signal": 16,
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 2515,
+        "gold": 2659,
         "crises": 42
       }
     },
     "checkpoints": [
       {
         "turn": 50,
-        "cities": 13,
+        "cities": 12,
         "gold": [
-          803,
-          608,
-          169,
-          617
+          687,
+          606,
+          162,
+          622
         ]
       },
       {
         "turn": 100,
         "cities": 13,
         "gold": [
-          657,
+          659,
           590,
-          113,
-          696
+          271,
+          712
         ]
       },
       {
         "turn": 150,
         "cities": 13,
         "gold": [
-          1569,
+          1585,
           1364,
-          391,
-          1785
+          576,
+          1929
         ]
       },
       {
         "turn": 180,
         "cities": 13,
         "gold": [
-          2113,
+          2137,
           1828,
-          556,
-          2515
+          824,
+          2659
         ]
       }
     ]
@@ -148,30 +147,35 @@
       "Wache": 2,
       "Große Bibliothek": 2,
       "Festplatz": 13,
-      "Markt": 10,
-      "Schütze": 6,
-      "Bibliothek": 4,
-      "Großer Leuchtturm": 3,
-      "Archiv": 1,
-      "Karawanserei": 6,
-      "Schreibschule": 1,
+      "Terrakotta-Armee": 1,
+      "Karawanserei": 13,
+      "Schütze": 3,
+      "Bibliothek": 5,
+      "Hafenlager": 6,
+      "Archiv": 2,
+      "Markt": 6,
+      "Großer Leuchtturm": 1,
+      "Nilometer": 5,
       "Lehrhaus": 3,
       "Satrapenpalast": 2,
-      "Nilometer": 5,
+      "Apadana von Persepolis": 1,
+      "Münzstätte": 3,
       "Große Pyramiden": 2,
+      "Hängende Gärten": 2,
       "Akademie": 3,
+      "Seidenstraßen-Tor": 3,
+      "Große Mauer": 3,
+      "Kaiserliches Observatorium": 2,
+      "Königlicher Garten": 3,
       "Rathaus": 3,
-      "Münzstätte": 1,
-      "Werkstatt": 3,
-      "Armbrustschütze": 7
+      "Armbrustschütze": 3,
+      "Töpferei": 1
     },
     "activity": {
-      "visible_lead": 35,
-      "later_orders": 22,
-      "non_move_turns": 22,
-      "pass": 50,
-      "shock_debt": 10,
-      "other_debt": 3
+      "later_orders": 32,
+      "non_move_turns": 34,
+      "shock_debt": 7,
+      "visible_lead": 1
     },
     "size": "small",
     "seed": 19,
@@ -184,8 +188,8 @@
     "reason": "stress",
     "events": {
       "RESEARCH": 32,
-      "PRODUCE": 99,
-      "MOVE": 669,
+      "PRODUCE": 115,
+      "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
       "RESEARCH_TARGET": 1,
@@ -193,16 +197,16 @@
     },
     "modes": {
       "A": {
-        "EXPAND": 25,
-        "RESEARCH": 155
+        "EXPAND": 21,
+        "RESEARCH": 159
       },
       "B": {
         "EXPAND": 3,
         "RESEARCH": 177
       },
       "C": {
-        "EXPAND": 8,
-        "DEFEND": 172
+        "EXPAND": 17,
+        "DEFEND": 163
       },
       "D": {
         "EXPAND": 8,
@@ -213,42 +217,42 @@
       "A": {
         "profile": "EXPAND",
         "founded": 5,
-        "signal": 19,
+        "signal": 17,
         "deficit": 2,
         "bankruptcy": 0,
         "cities": 5,
-        "gold": 2763,
-        "crises": 41
+        "gold": 3458,
+        "crises": 40
       },
       "B": {
         "profile": "RESEARCH",
         "founded": 3,
         "signal": 18,
-        "deficit": 0,
+        "deficit": 2,
         "bankruptcy": 0,
         "cities": 2,
-        "gold": 1644,
+        "gold": 2107,
         "crises": 30
       },
       "C": {
         "profile": "DEFEND",
         "founded": 4,
-        "signal": 20,
-        "deficit": 11,
-        "bankruptcy": 8,
+        "signal": 22,
+        "deficit": 1,
+        "bankruptcy": 0,
         "cities": 3,
-        "gold": 1306,
-        "crises": 17
+        "gold": 4127,
+        "crises": 35
       },
       "D": {
         "profile": "DIPLOMACY",
-        "founded": 5,
-        "signal": 16,
-        "deficit": 0,
+        "founded": 4,
+        "signal": 17,
+        "deficit": 2,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 4136,
-        "crises": 35
+        "gold": 5045,
+        "crises": 42
       }
     },
     "checkpoints": [
@@ -257,39 +261,39 @@
         "cities": 13,
         "gold": [
           1022,
-          599,
-          199,
-          1082
+          698,
+          722,
+          1262
         ]
       },
       {
         "turn": 100,
         "cities": 13,
         "gold": [
-          816,
-          486,
-          379,
-          1224
+          1031,
+          628,
+          1213,
+          1502
         ]
       },
       {
         "turn": 150,
         "cities": 13,
         "gold": [
-          2034,
-          1209,
-          960,
-          3047
+          2548,
+          1552,
+          3033,
+          3719
         ]
       },
       {
         "turn": 180,
         "cities": 13,
         "gold": [
-          2763,
-          1644,
-          1306,
-          4136
+          3458,
+          2107,
+          4127,
+          5045
         ]
       }
     ]
@@ -303,12 +307,10 @@
       "Akademie": 3,
       "Satrapenpalast": 3,
       "Lehrhaus": 5,
-      "Nilometer": 2,
-      "Unsterbliche": 1
+      "Nilometer": 2
     },
     "activity": {
-      "visible_lead": 8,
-      "shock_debt": 5,
+      "shock_debt": 6,
       "later_orders": 1,
       "non_move_turns": 1
     },
@@ -323,12 +325,12 @@
     "reason": "stress",
     "events": {
       "RESEARCH": 32,
-      "PRODUCE": 32,
+      "PRODUCE": 31,
       "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
       "RESEARCH_TARGET": 1,
-      "DIPLOMACY": 3
+      "DIPLOMACY": 1
     },
     "modes": {
       "A": {
@@ -363,11 +365,11 @@
         "profile": "DEFEND",
         "founded": 4,
         "signal": 19,
-        "deficit": 5,
-        "bankruptcy": 2,
+        "deficit": 6,
+        "bankruptcy": 0,
         "cities": 3,
-        "gold": 2401,
-        "crises": 40
+        "gold": 2271,
+        "crises": 42
       },
       "C": {
         "profile": "DIPLOMACY",
@@ -396,7 +398,7 @@
         "cities": 13,
         "gold": [
           392,
-          502,
+          561,
           839,
           1356
         ]
@@ -406,7 +408,7 @@
         "cities": 13,
         "gold": [
           446,
-          704,
+          654,
           879,
           1485
         ]
@@ -416,7 +418,7 @@
         "cities": 13,
         "gold": [
           1154,
-          1767,
+          1668,
           2146,
           3480
         ]
@@ -426,7 +428,7 @@
         "cities": 13,
         "gold": [
           1590,
-          2401,
+          2271,
           2902,
           4681
         ]
@@ -440,28 +442,33 @@
       "Brunnen": 13,
       "Wache": 2,
       "Große Bibliothek": 2,
+      "Terrakotta-Armee": 1,
       "Festplatz": 13,
-      "Markt": 6,
+      "Karawanserei": 13,
+      "Schütze": 7,
+      "Bibliothek": 6,
+      "Hafenlager": 4,
+      "Markt": 11,
       "Großer Leuchtturm": 1,
-      "Schütze": 6,
-      "Bibliothek": 7,
-      "Karawanserei": 5,
-      "Rathaus": 5,
-      "Archiv": 4,
-      "Nilometer": 2,
-      "Akademie": 3,
+      "Apadana von Persepolis": 1,
       "Lehrhaus": 5,
-      "Große Pyramiden": 2,
-      "Satrapenpalast": 3,
-      "Werkstatt": 3,
-      "Münzstätte": 1
+      "Akademie": 3,
+      "Nilometer": 2,
+      "Große Pyramiden": 1,
+      "Satrapenpalast": 2,
+      "Münzstätte": 11,
+      "Seidenstraßen-Tor": 1,
+      "Hängende Gärten": 1,
+      "Rathaus": 5,
+      "Große Mauer": 3,
+      "Königlicher Garten": 2,
+      "Kaiserliches Observatorium": 1,
+      "Kornspeicher": 2
     },
     "activity": {
-      "visible_lead": 22,
-      "later_orders": 16,
-      "non_move_turns": 16,
-      "pass": 7,
-      "shock_debt": 2
+      "later_orders": 30,
+      "non_move_turns": 30,
+      "shock_debt": 4
     },
     "size": "medium",
     "seed": 19,
@@ -474,12 +481,11 @@
     "reason": "stress",
     "events": {
       "RESEARCH": 32,
-      "PRODUCE": 92,
-      "MOVE": 712,
+      "PRODUCE": 122,
+      "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
-      "RESEARCH_TARGET": 1,
-      "DIPLOMACY": 3
+      "RESEARCH_TARGET": 1
     },
     "modes": {
       "A": {
@@ -495,8 +501,8 @@
         "DIPLOMACY": 172
       },
       "D": {
-        "EXPAND": 23,
-        "RESEARCH": 157
+        "EXPAND": 25,
+        "RESEARCH": 155
       }
     },
     "realms": {
@@ -507,38 +513,38 @@
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 2,
-        "gold": 1423,
+        "gold": 3578,
         "crises": 33
       },
       "B": {
         "profile": "DEFEND",
         "founded": 4,
         "signal": 20,
-        "deficit": 2,
+        "deficit": 0,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 2634,
-        "crises": 35
+        "gold": 4787,
+        "crises": 40
       },
       "C": {
         "profile": "DIPLOMACY",
         "founded": 4,
         "signal": 18,
-        "deficit": 0,
+        "deficit": 2,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 4014,
-        "crises": 43
+        "gold": 5277,
+        "crises": 44
       },
       "D": {
         "profile": "EXPAND",
         "founded": 4,
-        "signal": 18,
-        "deficit": 0,
+        "signal": 17,
+        "deficit": 2,
         "bankruptcy": 0,
         "cities": 5,
-        "gold": 4636,
-        "crises": 55
+        "gold": 6463,
+        "crises": 58
       }
     },
     "checkpoints": [
@@ -546,40 +552,40 @@
         "turn": 50,
         "cities": 13,
         "gold": [
-          418,
-          632,
-          1018,
-          1547
+          941,
+          1085,
+          1289,
+          1570
         ]
       },
       {
         "turn": 100,
         "cities": 13,
         "gold": [
-          419,
-          773,
-          1184,
-          1356
+          1054,
+          1415,
+          1571,
+          1903
         ]
       },
       {
         "turn": 150,
         "cities": 13,
         "gold": [
-          1047,
-          1934,
-          2954,
-          3409
+          2633,
+          3521,
+          3888,
+          4753
         ]
       },
       {
         "turn": 180,
         "cities": 13,
         "gold": [
-          1423,
-          2634,
-          4014,
-          4636
+          3578,
+          4787,
+          5277,
+          6463
         ]
       }
     ]
@@ -591,15 +597,12 @@
       "Wache": 2,
       "Schütze": 6,
       "Nilometer": 3,
-      "Satrapenpalast": 3,
       "Akademie": 5,
+      "Satrapenpalast": 3,
       "Lehrhaus": 2
     },
     "activity": {
-      "visible_lead": 4,
-      "non_move_turns": 1,
-      "pass": 134,
-      "shock_debt": 2
+      "shock_debt": 5
     },
     "size": "large",
     "seed": 19,
@@ -613,24 +616,23 @@
     "events": {
       "RESEARCH": 32,
       "PRODUCE": 30,
-      "MOVE": 586,
+      "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
-      "RESEARCH_TARGET": 1,
-      "DIPLOMACY": 2
+      "RESEARCH_TARGET": 1
     },
     "modes": {
       "A": {
-        "EXPAND": 8,
-        "DEFEND": 172
+        "EXPAND": 7,
+        "DEFEND": 173
       },
       "B": {
         "EXPAND": 6,
         "DIPLOMACY": 174
       },
       "C": {
-        "EXPAND": 24,
-        "RESEARCH": 156
+        "EXPAND": 22,
+        "RESEARCH": 158
       },
       "D": {
         "EXPAND": 4,
@@ -641,11 +643,11 @@
       "A": {
         "profile": "DEFEND",
         "founded": 4,
-        "signal": 19,
-        "deficit": 2,
+        "signal": 18,
+        "deficit": 5,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 2884,
+        "gold": 2932,
         "crises": 48
       },
       "B": {
@@ -661,12 +663,12 @@
       "C": {
         "profile": "EXPAND",
         "founded": 5,
-        "signal": 19,
+        "signal": 18,
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 5,
-        "gold": 3246,
-        "crises": 74
+        "gold": 3607,
+        "crises": 73
       },
       "D": {
         "profile": "RESEARCH",
@@ -684,9 +686,9 @@
         "turn": 50,
         "cities": 13,
         "gold": [
-          689,
+          626,
           1005,
-          772,
+          939,
           425
         ]
       },
@@ -694,9 +696,9 @@
         "turn": 100,
         "cities": 13,
         "gold": [
-          808,
+          750,
           1238,
-          799,
+          1013,
           387
         ]
       },
@@ -704,9 +706,9 @@
         "turn": 150,
         "cities": 13,
         "gold": [
-          2068,
+          2116,
           2967,
-          2297,
+          2593,
           1033
         ]
       },
@@ -714,9 +716,9 @@
         "turn": 180,
         "cities": 13,
         "gold": [
-          2884,
+          2932,
           4001,
-          3246,
+          3607,
           1439
         ]
       }
@@ -730,27 +732,35 @@
       "Wache": 2,
       "Schütze": 6,
       "Große Bibliothek": 2,
-      "Festplatz": 13,
-      "Markt": 9,
-      "Großer Leuchtturm": 1,
-      "Karawanserei": 6,
-      "Bibliothek": 10,
-      "Münzstätte": 3,
-      "Rathaus": 3,
-      "Archiv": 2,
+      "Terrakotta-Armee": 1,
+      "Karawanserei": 13,
+      "Hafenlager": 5,
+      "Markt": 12,
+      "Bibliothek": 7,
+      "Münzstätte": 9,
       "Satrapenpalast": 3,
+      "Archiv": 1,
       "Nilometer": 3,
+      "Rathaus": 6,
       "Akademie": 5,
+      "Großer Leuchtturm": 1,
       "Lehrhaus": 2,
       "Große Pyramiden": 3,
-      "Werkstatt": 2
+      "Hängende Gärten": 3,
+      "Apadana von Persepolis": 3,
+      "Seidenstraßen-Tor": 3,
+      "Große Mauer": 3,
+      "Königlicher Garten": 3,
+      "Kaiserliches Observatorium": 1,
+      "Kornspeicher": 3,
+      "Festplatz": 13,
+      "Speicherhof": 3,
+      "Töpferei": 3
     },
     "activity": {
-      "visible_lead": 4,
-      "later_orders": 15,
-      "non_move_turns": 15,
-      "pass": 227,
-      "shock_debt": 4
+      "later_orders": 46,
+      "non_move_turns": 46,
+      "shock_debt": 2
     },
     "size": "large",
     "seed": 19,
@@ -763,25 +773,24 @@
     "reason": "stress",
     "events": {
       "RESEARCH": 32,
-      "PRODUCE": 97,
-      "MOVE": 488,
+      "PRODUCE": 141,
+      "MOVE": 720,
       "END_TURN": 720,
       "FOUND_CITY": 9,
-      "RESEARCH_TARGET": 1,
-      "DIPLOMACY": 3
+      "RESEARCH_TARGET": 1
     },
     "modes": {
       "A": {
-        "EXPAND": 8,
-        "DEFEND": 172
+        "EXPAND": 7,
+        "DEFEND": 173
       },
       "B": {
         "EXPAND": 6,
         "DIPLOMACY": 174
       },
       "C": {
-        "EXPAND": 24,
-        "RESEARCH": 156
+        "EXPAND": 22,
+        "RESEARCH": 158
       },
       "D": {
         "EXPAND": 4,
@@ -792,12 +801,12 @@
       "A": {
         "profile": "DEFEND",
         "founded": 4,
-        "signal": 19,
+        "signal": 18,
         "deficit": 0,
         "bankruptcy": 0,
         "cities": 3,
-        "gold": 3311,
-        "crises": 46
+        "gold": 6814,
+        "crises": 47
       },
       "B": {
         "profile": "DIPLOMACY",
@@ -807,26 +816,26 @@
         "bankruptcy": 0,
         "cities": 3,
         "gold": 5784,
-        "crises": 23
+        "crises": 29
       },
       "C": {
         "profile": "EXPAND",
         "founded": 5,
-        "signal": 19,
+        "signal": 18,
         "deficit": 2,
         "bankruptcy": 0,
         "cities": 5,
-        "gold": 4100,
-        "crises": 64
+        "gold": 6208,
+        "crises": 69
       },
       "D": {
         "profile": "RESEARCH",
         "founded": 4,
         "signal": 19,
-        "deficit": 2,
+        "deficit": 0,
         "bankruptcy": 0,
         "cities": 2,
-        "gold": 1538,
+        "gold": 2330,
         "crises": 33
       }
     },
@@ -835,40 +844,40 @@
         "turn": 50,
         "cities": 13,
         "gold": [
-          792,
-          1636,
-          1071,
-          446
+          1377,
+          1687,
+          1302,
+          630
         ]
       },
       {
         "turn": 100,
         "cities": 13,
         "gold": [
-          970,
-          1664,
-          1155,
-          454
+          1992,
+          1686,
+          1512,
+          687
         ]
       },
       {
         "turn": 150,
         "cities": 13,
         "gold": [
-          2433,
-          4240,
-          2995,
-          1130
+          5006,
+          4248,
+          4448,
+          1713
         ]
       },
       {
         "turn": 180,
         "cities": 13,
         "gold": [
-          3311,
+          6814,
           5784,
-          4100,
-          1538
+          6208,
+          2330
         ]
       }
     ]

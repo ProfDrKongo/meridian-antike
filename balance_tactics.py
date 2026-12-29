@@ -11,7 +11,7 @@ from engine import strategy as planner
 
 
 def trial(job):
-    index, adaptive = job
+    index, adaptive, seed = job
     builds = Counter()
     activity = Counter()
     original_scale = None
@@ -46,13 +46,13 @@ def trial(job):
 
     context = nullcontext() if adaptive else patch.object(planner, "_production", planner._basic_production)
     with context:
-        row = simulate((SIZES[index], 19, ORDERS[index], index, False, 180),
+        row = simulate((SIZES[index], seed, ORDERS[index], index, False, 180),
                        policy=policy, observe=observe)
     return dict(adaptive=adaptive, builds=dict(builds), activity=dict(activity), **row)
 
 
 if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(trial, [(i, active) for i in range(3) for active in (False, True)]))
+        results = list(pool.map(trial, [(i, active, 19) for i in range(3) for active in (False, True)]))
     Path("reports/long-tactics.json").write_bytes(
         (json.dumps(results, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode())

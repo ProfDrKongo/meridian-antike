@@ -16,6 +16,25 @@ from rules.catalog import END
 
 
 class HexAPI(unittest.TestCase):
+    def test_favicon_is_served(self):
+        with TestClient(app.app) as client:
+            response = client.get("/favicon.ico")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("icon", response.headers["content-type"])
+            self.assertTrue(response.content)
+
+    def test_legacy_save_without_deficit_rounds_loads_and_steps(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                legacy = new_hex(19)
+                legacy["civs"]["A"].pop("deficit_rounds", None)
+                app.save("legacy_no_deficit", 0, "human", legacy, {})
+                loaded = client.get("/frame?game=legacy_no_deficit")
+                self.assertEqual(loaded.status_code, 200)
+                self.assertEqual(loaded.json()["v"]["economySummary"]["deficit_rounds"], 0)
+                stepped = client.post("/step?game=legacy_no_deficit&n=0", json=[])
+                self.assertEqual(stepped.status_code, 200)
+
     def test_leader_artwork_is_served(self):
         images = (
             "panorama-startbildschirm.webp",
@@ -109,6 +128,7 @@ class HexAPI(unittest.TestCase):
 
     def test_high_cell_ids_and_per_realm_snapshots(self):
         w = new_hex(19)
+        options = []
         for realm in "ABCD":
             w["active"] = realm
             view = StateSerializer.snapshot(w, realm)

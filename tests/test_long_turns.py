@@ -89,3 +89,58 @@ class LongTurns(unittest.TestCase):
         self.assertEqual(baseline["civs"]["A"]["science"] - result["civs"]["A"]["science"],
                          TECH["Archiv"][0])
         self.assertEqual(result["civs"]["A"]["tech"].count("Archiv"), 1)
+
+    def test_large_map_wealthy_ai_builds_and_steers_scout_to_unexplored(self):
+        from engine.strategy import _move, _production
+        w = new_hex(19, map_size="large", human_player=None, culture=True, disease=True)
+        # Wealthy multi-city empire with high upkeep must still order profitable/useful buildings.
+        w["civs"]["C"]["gold"] = 800
+        w["civs"]["C"]["tech"] = ["Maurer", "Gilde", "Archiv", "Optik", "Mechanik"]
+        w["active"] = "C"
+        town_c = next(iter(owned(w, "C", "cities").values()))
+        town_c["buildings"] = ["Akademie", "Kornspeicher", "Kaserne", "Stadtmauer", "Brunnen"]
+        # Add extra cities so upkeep rises cleanly.
+        for extra_p in (29, 79, 76):
+            if str(extra_p) not in w["cities"] and w["tiles"][extra_p] not in ("Meer", "Gebirge"):
+                w["cities"][str(extra_p)] = dict(
+                    c="C", p=extra_p, name=f"Stadt{extra_p}", pop=6, hp=12,
+                    food=0, work=0, build=None, queue=[], queueWork=[],
+                    buildings=["Akademie", "Kornspeicher", "Kaserne", "Brunnen"],
+                    wonders=[], domain=[], culture=0, specialists={},
+                )
+        produce_opts = [a for a in legal(w, "C") if a["type"] == "PRODUCE"]
+        choice = _production(w, "C", "RESEARCH", produce_opts)
+        self.assertIsNotNone(choice)
+        # When local frontier is 0, scout should steer toward nearest reachable unexplored tile via BFS.
+        from collections import deque
+        from engine.game import borders, neighbors, passable, sight
+        scout_id, scout = next((i, u) for i, u in owned(w, "C", "units").items() if u["k"] == "Bote")
+        land = borders(w)
+        seen_c = sight(w, "C")
+        dist = {scout["p"]: 0}
+        q = deque([scout["p"]])
+        while q:
+            cur = q.popleft()
+            for nb in neighbors(w, cur):
+                owner = land.get(nb, (None, None))[1]
+                if nb not in dist and passable(w, nb) and owner in (None, "C"):
+                    dist[nb] = dist[cur] + 1
+                    q.append(nb)
+        target_p = next(p for p, d in sorted(dist.items(), key=lambda kv: -kv[1]) if d >= 5 and p not in seen_c)
+        w["civs"]["C"]["explored"] = [p for p in range(len(w["tiles"])) if p != target_p]
+        moves = [a for a in legal(w, "C") if a["type"] == "MOVE" and a["unit"] == scout_id]
+        self.assertTrue(moves)
+        # Compute BFS distance from target_p back toward scout's legal destinations.
+        rev = {target_p: 0}
+        rq = deque([target_p])
+        while rq:
+            cur = rq.popleft()
+            for nb in neighbors(w, cur):
+                owner = land.get(nb, (None, None))[1]
+                if nb not in rev and passable(w, nb) and owner in (None, "C"):
+                    rev[nb] = rev[cur] + 1
+                    rq.append(nb)
+        chosen = _move(w, "C", "RESEARCH", None, moves)
+        self.assertIsNotNone(chosen)
+        assert chosen is not None
+        self.assertLess(rev[chosen["to"]], rev[scout["p"]])

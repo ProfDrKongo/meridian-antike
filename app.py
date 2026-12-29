@@ -3,7 +3,7 @@ from rules.antike import (
     CIV_IDS, catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
     BUILDING_EFFECTS, UNIQUE_BUILDINGS, UNIT_EFFECTS, WONDERS, WONDER_EFFECTS,
 )
-from starlette.responses import Response
+from starlette.responses import FileResponse, Response
 import asyncio
 import json
 import mimetypes
@@ -439,6 +439,10 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
             event["reason"] = " · ".join(filter(None, (event.get("reason"), notice)))
         save(game,n+1,mode,result,event)
         return view(game,n+1,mode,result,event)
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse(ROOT / "ui" / "favicon.ico", media_type="image/x-icon")
 
 # Windows and Python 3.11 may lack a system mapping for WebP.
 mimetypes.add_type("image/webp", ".webp")

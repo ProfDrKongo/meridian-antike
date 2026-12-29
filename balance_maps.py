@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import TypedDict
 
 from engine.game import ActionValidator, legal, new_hex, owned
 from engine.strategy import _move
@@ -54,7 +55,16 @@ def orders(w, race):
     return actions + [END]
 
 
-def run_trial(size, seed, race):
+class Trial(TypedDict):
+    size: str
+    seed: int
+    mode: str
+    rounds: int
+    winner: str
+    realms: dict[str, dict]
+
+
+def run_trial(size, seed, race) -> Trial:
     visits = Counter()
     w = new_hex(seed, map_size=size, difficulty="knight", human_player=None,
                 culture=True, disease=True)
@@ -87,7 +97,7 @@ def run_trial(size, seed, race):
         if turn == 40:
             row["at_40"] = {k: row[k] for k in ("gold", "pop", "cities", "techs", "science",
                                                  "deficit_turns", "crises", "crisis_turns", "city_turns")}
-    return dict(size=size, seed=seed, mode="race" if race else "economy",
+    return Trial(size=size, seed=seed, mode="race" if race else "economy",
                 rounds=w["round"], winner=w["winner"], realms=stats)
 
 

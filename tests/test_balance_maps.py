@@ -40,7 +40,10 @@ class MapBalance(unittest.TestCase):
         self.assertEqual(result["rounds"], 60)
         self.assertEqual(result["winner"], "Remis")
         self.assertEqual(result, json.loads(json.dumps(result)))
-        for row in result["realms"].values():
+        realms = result["realms"]
+        if not isinstance(realms, dict):
+            self.fail("Expected per-realm results")
+        for row in realms.values():
             self.assertEqual(row["at_40"]["cities"], 3)
             self.assertEqual(row["revisits"], 0)
             self.assertEqual(len(row["founded"]), 2)

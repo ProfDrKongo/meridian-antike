@@ -140,9 +140,16 @@ class Variant(Turns):
     variant: str
     crises: int
     variant_uses: int
-    rate: NotRequired[float]
-    crises_rate: NotRequired[float]
-    crises_in_corridor: NotRequired[bool]
+    rate: float
+    crises_rate: float
+    crises_in_corridor: bool
+
+
+class Comparison(TypedDict):
+    scenario: str
+    policy: str
+    seeds: int
+    by_civ: dict[str, Variant]
 
 
 class Summary(Turns):
@@ -228,7 +235,7 @@ def play(seed, scenario="base", policy="umsichtig", *, grant_variants=False):
                         crises=sum(crises.values()), crises_by_civ=crises, variant_uses=variant_uses)
 
 
-def variant_comparison(seeds):
+def variant_comparison(seeds) -> Comparison:
     """Vergleicht die vier Reichsvarianten (Nilometer, Satrapenpalast, Akademie, Lehrhaus)."""
     names = {"A": "Ägypten (Echnaton)", "B": "Persien (Xerxes)",
              "C": "China (Sunzi)", "D": "Israel (Salomon)"}
@@ -241,6 +248,7 @@ def variant_comparison(seeds):
             crisis_turns=0,
             crises=0,
             variant_uses=0,
+            rate=0.0, crises_rate=0.0, crises_in_corridor=False,
         )
         for c in ("A", "B", "C", "D")
     }
@@ -256,7 +264,7 @@ def variant_comparison(seeds):
         row["rate"] = round(100.0 * row["crisis_turns"] / ct, 2) if ct else 0.0
         row["crises_rate"] = round(100.0 * row["crises"] / ct, 2) if ct else 0.0
         row["crises_in_corridor"] = CORRIDOR[0] <= row["crises_rate"] <= CORRIDOR[1]
-    return dict(scenario="weide", policy="massnahmen", seeds=len(seeds), by_civ=by_civ)
+    return Comparison(scenario="weide", policy="massnahmen", seeds=len(seeds), by_civ=by_civ)
 
 
 def search(seeds, scenario, policy="umsichtig"):

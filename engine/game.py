@@ -203,7 +203,7 @@ def start_ring(w, rng, terrain, center, cells):
         terrain[q] = kind
 
 
-def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player="A",civ_models=None):
+def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, rng.choices(LAND_TERRAINS,k=N*N))
@@ -1631,7 +1631,7 @@ def economy_summary(w, c) -> EconomySummary:
         top_cost_cities=top_cities[:5],
         top_cost_units=top_units[:5],
         deficit_streak=int(civ.get("deficit_streak", 0)),
-        deficit_rounds=int(civ["deficit_rounds"]),
+        deficit_rounds=int(civ.get("deficit_rounds", 0)),
         bankruptcy_level=int(civ.get("bankruptcy_level", 0)),
         last_bankruptcy_action=civ.get("last_bankruptcy_action", ""),
         gold_locked=int(civ.get("gold", 0)) < 0,
@@ -1847,7 +1847,7 @@ def finish(w,c):
     if c == "C" and w["round"] % 4 == 0:
         science_earned += 1
     if f["gold"] < 0:
-        deficit_rounds = int(f["deficit_rounds"]) + 1
+        deficit_rounds = int(f.get("deficit_rounds", 0)) + 1
         f["deficit_rounds"] = deficit_rounds
         f["deficit_streak"] = deficit_rounds
         if deficit_rounds == 1:

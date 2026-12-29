@@ -36,7 +36,7 @@ class Resources(unittest.TestCase):
                     p = int(key)
                     self.assertIn(name, res.HABITAT[w["tiles"][p]])
                     self.assertTrue(set(res.CATALOG[name]).intersection(buildable(w, p)), (name, p))
-        self.assertNotEqual(w["resources"], new_hex(0)["resources"])
+        self.assertNotEqual(new_hex(31)["resources"], new_hex(0)["resources"])
 
     def test_all_start_permutations(self):
         base = new_hex(19)
@@ -60,6 +60,7 @@ class Resources(unittest.TestCase):
                     for i, action in enumerate((first, None, None, None, second), 1):
                         actor = w["active"]
                         commands = [build(action), END] if action else [END]
+                        expected = None
                         if action:
                             initial = deepcopy(w)
                             expected = StateSerializer.snapshot(w, actor)["buildPreview"]["A3"][action]
@@ -99,8 +100,11 @@ class Resources(unittest.TestCase):
         report = res.city_supply(w, t)
         self.assertEqual(report["health"], 1)
         self.assertEqual(report["food"], income(w, t)[0])
-        self.assertEqual(sum(report["terrain"].values()), 7)
-        self.assertEqual(report["bonus"][0], 1)
+        terrain, bonus = report["terrain"], report["bonus"]
+        if not isinstance(terrain, dict) or not isinstance(bonus, list):
+            self.fail("Expected terrain counts and a yield bonus list")
+        self.assertEqual(sum(terrain.values()), 7)
+        self.assertEqual(bonus[0], 1)
 
     def test_regional_bonuses(self):
         for c, kind, good, field in (("A", "IRRIGATION", "Weizen", 0),
@@ -141,7 +145,10 @@ class Resources(unittest.TestCase):
                         # UI/API values match engine calculation exactly.
                         self.assertEqual(snap["economySummary"], summary)
                         self.assertEqual(snap["cities"][city_id]["income"][2], income(w, city)[2])
-                        self.assertEqual(advisor["cities"][0]["gold_income"], income(w, city)[2])
+                        rows = advisor["cities"]
+                        if not isinstance(rows, list):
+                            self.fail("Expected advisor city rows")
+                        self.assertEqual(rows[0]["gold_income"], income(w, city)[2])
                         # Baseline: 2 gold income vs 1 upkeep (Wache 1, Bote/Bauarbeiter 0) => net +1.
                         self.assertEqual(summary["income"]["total"], 2)
                         self.assertEqual(summary["upkeep"]["units_military"], 1)

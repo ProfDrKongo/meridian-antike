@@ -4,6 +4,8 @@ Reine Daten und Regeln ohne Zeit, Zufall oder Zugriff auf Spielzustände.
 Die Leisten sind sprachneutral benannt; ``NAMES`` liefert die Anzeigenamen.
 """
 
+from typing import TypedDict
+
 KEYS = ("pest", "malaria", "cholera")
 NAMES = {"pest": "Pest", "malaria": "Malaria", "cholera": "Cholera"}
 
@@ -90,8 +92,19 @@ AKADEMIE_VORSORGE_COST = 2
 AKADEMIE_SCIENCE_PAUSE = 1
 LEHRHAUS_NOTHILFE_COST = 1
 
-REALM_VARIANTS = {
-    "A": dict(
+class RealmVariant(TypedDict):
+    id: str
+    name: str
+    building: str
+    measure: str
+    label: str
+    detail: str
+    cost: int
+    resource: str
+
+
+REALM_VARIANTS: dict[str, RealmVariant] = {
+    "A": RealmVariant(
         id="nilometer_nothilfe",
         name="Vorräte des Tempels",
         building="Nilometer",
@@ -101,7 +114,7 @@ REALM_VARIANTS = {
         cost=NILOMETER_FOOD_COST,
         resource="food",
     ),
-    "B": dict(
+    "B": RealmVariant(
         id="satrapenpalast_hilfe",
         name="Boten des Königs",
         building="Satrapenpalast",
@@ -111,7 +124,7 @@ REALM_VARIANTS = {
         cost=SATRAP_HELP_COST,
         resource="gold",
     ),
-    "C": dict(
+    "C": RealmVariant(
         id="akademie_vorsorge",
         name="Register der Akademie",
         building="Akademie",
@@ -121,7 +134,7 @@ REALM_VARIANTS = {
         cost=AKADEMIE_VORSORGE_COST,
         resource="gold",
     ),
-    "D": dict(
+    "D": RealmVariant(
         id="lehrhaus_nothilfe",
         name="Ordnung des Lehrhauses",
         building="Lehrhaus",

@@ -118,7 +118,7 @@ def costs(c,k):
     if c=="A" and k=="Schütze":
         gold+=1
     if c=="B" and k=="Siedler":
-        work-=6
+        work-=2
         gold+=1
     if c=="C":
         work+={"Schütze":-3,"Siedler":3}.get(k,0)

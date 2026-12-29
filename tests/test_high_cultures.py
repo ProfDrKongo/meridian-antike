@@ -152,8 +152,14 @@ class Cities(unittest.TestCase):
         self.assertNotIn(a, legal(active, "A"))
         self.assertEqual(active["civs"]["A"]["gold"], 5)
         self.assertGreater(active["diplomacy"]["A|B"]["relation"], 0)
-        first = culture.view(w, "A")["towns"]["37"]
-        self.assertGreater(culture.view(active, "A")["towns"]["37"]["rate"], first["rate"])
+        before = culture.view(w, "A")["towns"]
+        after = culture.view(active, "A")["towns"]
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            self.fail("Expected culture reports by town")
+        before_town, after_town = before["37"], after["37"]
+        if not isinstance(before_town, dict) or not isinstance(after_town, dict):
+            self.fail("Expected town culture report for city 37")
+        self.assertGreater(after_town["rate"], before_town["rate"])
         finish(active,"A")
         self.assertGreater(active["civs"]["A"]["prestige"], 0)
         self.assertEqual(len(set(culture.TRADITIONS.values())), 4)
@@ -245,14 +251,18 @@ class Cities(unittest.TestCase):
         other = next(t for t in w["cities"].values() if t["c"] == "B")
         other["culture"] = 91
         before = deepcopy(w)
-        snapshot = dict(tiles=[[37, "Aue", "A"]], neighbors=["B"])
+        tiles = [[37, "Aue", "A"]]
+        snapshot = dict(tiles=tiles, neighbors=["B"])
         data = app.council_data(w, "A", snapshot)
         self.assertEqual(data["visibleCulture"], {"A": 17})
-        self.assertEqual(set(data["health"]), {"37"})
-        self.assertEqual(data["health"]["37"]["buildings"], ["Brunnen"])
-        self.assertEqual(data["health"]["37"]["hygiene"], app.disease.hygiene(town))
-        snapshot["tiles"].append([other["p"], "Aue", "B"])
-        self.assertEqual(app.council_data(w, "A", snapshot)["visibleCulture"]["B"], 91)
+        health = data["health"]
+        if not isinstance(health, dict):
+            self.fail("Expected health reports by town")
+        self.assertEqual(set(health), {"37"})
+        self.assertEqual(health["37"]["buildings"], ["Brunnen"])
+        self.assertEqual(health["37"]["hygiene"], app.disease.hygiene(town))
+        tiles.append([other["p"], "Aue", "B"])
+        self.assertEqual(app.council_data(w, "A", snapshot)["visibleCulture"], {"A": 17, "B": 91})
         self.assertEqual(w, before)
 
     def test_api_forecast_and_health_use_the_same_rules(self):

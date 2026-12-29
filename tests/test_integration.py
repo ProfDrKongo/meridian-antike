@@ -56,6 +56,8 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         moves = [dict(type="MOVE", unit=str(i), to=1) for i in range(285)]
         options, first, retry = snapshots(dict(round=17, options=[END] + moves))
         self.assertLessEqual(max(len(first.encode()), len(retry.encode())), 12000)
+        if not isinstance(options, list):
+            self.fail("Expected a list of actions")
         self.assertEqual(options[0], END)
         self.assertEqual(json.loads(first)["options"], options)
         self.assertEqual(len(json.loads(retry)["options"]), len(options))

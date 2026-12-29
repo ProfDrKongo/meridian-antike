@@ -37,7 +37,10 @@ class EconomyTests(unittest.TestCase):
         report = economy_summary(w, "A")
         self.assertEqual(report["upkeep"]["total"], 1)
         self.assertEqual(sum(row["upkeep"] for row in report["top_cost_units"]), 1)
-        self.assertEqual(economy_advisor(w, "A")["cities"][0]["upkeep"], 0)
+        rows = economy_advisor(w, "A")["cities"]
+        if not isinstance(rows, list):
+            self.fail("Expected advisor city rows")
+        self.assertEqual(rows[0]["upkeep"], 0)
         w["civs"]["A"]["gold"] = 0
         restored = economy_summary(w, "A")["upkeep"]
         self.assertEqual(restored, costs)
@@ -147,12 +150,15 @@ class EconomyTests(unittest.TestCase):
         before = deepcopy(world)
         summary = economy_summary(world, "A")
         advisor = economy_advisor(world, "A")
+        rows = advisor["cities"]
+        if not isinstance(rows, list):
+            self.fail("Expected advisor city rows")
         self.assertEqual(world, before)
         self.assertEqual(
-            sum(row["upkeep"] for row in advisor["cities"]),
+            sum(row["upkeep"] for row in rows),
             summary["upkeep"]["buildings"],
         )
-        row = next(item for item in advisor["cities"] if item["id"] == city_id)
+        row = next(item for item in rows if item["id"] == city_id)
         self.assertEqual(row["gold_income"], income(world, town)[2])
         self.assertEqual(row["balance"], row["gold_income"] - row["upkeep"])
         self.assertEqual(row["project"], "Kornspeicher")
@@ -285,7 +291,10 @@ class EconomyTests(unittest.TestCase):
                         )
         world = new_hex(19)
         for realm in "ABCD":
-            for row in economy_advisor(world, realm)["cities"]:
+            rows = economy_advisor(world, realm)["cities"]
+            if not isinstance(rows, list):
+                self.fail("Expected advisor city rows")
+            for row in rows:
                 self.assertEqual(row["work_factors"]["total"], row["work_per_turn"])
         advisor = economy_advisor(world, "A")
         self.assertEqual(json.loads(json.dumps(advisor)), advisor)

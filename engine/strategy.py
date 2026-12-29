@@ -8,10 +8,24 @@ from engine.game import (
     owned, pair, sight, passable, economy_summary,
 )
 from rules.antike import SPECIAL, WONDERS
-from rules.high_cultures import PROJECTS
+from rules.high_cultures import MONUMENTS, PROJECTS
 from rules.catalog import END
 
 MODES = ("EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE")
+SCOUTS = ("Bote", "Nil-Bote", "Königsbote")
+PROFITABLE_BASIC_GOLD = {"Markt": 2, "Satrapenpalast": 2, "Lehrhaus": 1}
+LARGE_MAP_UPGRADES = (
+    "Brunnen", "Große Bibliothek", "Große Pyramiden", "Großer Leuchtturm",
+    "Hängende Gärten", "Apadana von Persepolis", "Seidenstraßen-Tor",
+    "Große Mauer", "Terrakotta-Armee", "Kaiserliches Observatorium",
+    "Königlicher Garten", "Tempel von Karnak", "Tempel von Jerusalem",
+    "Monumentales Wasserwerk", "Kornspeicher", "Speicherhof", "Werkstatt",
+    "Heilhaus", "Bibliothek", "Archiv", "Schreibschule", "Aquädukt",
+    "Zisterne", "Abwasserkanal", "Badeanlage", "Theater", "Festplatz",
+    "Heiligtum", "Tempel", "Versammlungshalle", "Gerichtshaus", "Lagerhaus",
+    "Hafenlager", "Töpferei", "Entwässerung", "Kaserne", "Stadtmauer",
+    "Wachturm",
+)
 
 
 def _active(plan, turn):
@@ -106,21 +120,32 @@ def _production(w, c, mode, options):
     margin = ledger["net_per_turn"] - receipts.get("trade", 0) - receipts.get("loot", 0)
     reserve = ledger["treasury"]
     strained = reserve < 0 or margin < 0 or (margin == 0 and reserve < 3)
-    revenue = ["Markt", "Karawanserei", "Münzstätte", "Rathaus"]
+    scale = w.get("rules", {}).get("upkeep_mult", 1)
+    revenue = ["Karawanserei", "Hafenlager", "Markt", "Münzstätte", "Rathaus"]
     if c == "B":
         revenue.insert(0, "Satrapenpalast")
-    # A new building must keep its maintenance affordable even when income dips.
+
+    # A new building must keep its maintenance affordable even under a 3x upkeep shock.
     # Include buildings under construction; their costs are absent from the ledger.
     def upkeep(item):
-        return PROJECTS[item][2] if item in PROJECTS else int(item not in WONDERS)
+        return PROJECTS[item][2] if item in PROJECTS else int(item not in WONDERS and item not in MONUMENTS)
 
-    pending = sum(upkeep(t["build"]) for t in towns.values() if t["build"])
-    headroom = margin - 2 * ledger["upkeep"]["total"] - 3 * pending
+    def gold_yield(item):
+        return PROJECTS[item][-1].get("gold", 0) if item in PROJECTS else PROFITABLE_BASIC_GOLD.get(item, 0)
+
+    def shock_cost(item):
+        return max(0, 3 * upkeep(item) - gold_yield(item))
+
+    pending_shock = sum(shock_cost(t["build"]) for t in towns.values() if t["build"])
+    headroom = margin - 2 * ledger["upkeep"]["total"] - pending_shock
+
+    def shock_safe(item):
+        cost = shock_cost(item)
+        return cost == 0 or headroom >= cost
+
     if strained:
         # Prefer income or zero upkeep to further recruitment and new fixed costs.
-        scale = w.get("rules", {}).get("upkeep_mult", 1)
-        priorities = [item for item in revenue if (
-            PROJECTS[item][-1]["gold"] if item in PROJECTS else 2) > scale * upkeep(item)]
+        priorities = [item for item in revenue if gold_yield(item) > scale * upkeep(item)]
         priorities.extend(["Brunnen", "Festplatz"])
     else:
         leader = _visible_leader(w, c)
@@ -133,12 +158,21 @@ def _production(w, c, mode, options):
         if len(towns) > 1 or leader:
             if leader or mode == "RESEARCH":
                 priorities.extend(["Bibliothek", "Archiv", "Schreibschule"])
-            upgrades = ["Brunnen", "Große Bibliothek", "Große Pyramiden", "Großer Leuchtturm",
-                        "Werkstatt", "Heilhaus", "Bibliothek", "Archiv", "Schreibschule",
-                        "Aquädukt", "Badeanlage", "Theater", "Festplatz"]
-            priorities.extend(revenue + upgrades)
-            priorities = [item for item in priorities if not upkeep(item)
-                          or headroom >= 3 * upkeep(item)
+            priorities.extend(revenue + list(LARGE_MAP_UPGRADES))
+            # Allow a replacement scout when unexplored land remains and no mobile scout exists.
+            scout_options = [s for s in ("Nil-Bote", "Königsbote", "Bote")
+                             if any(a["item"] == s for a in options)]
+            if scout_options and not any(t["build"] in SCOUTS for t in towns.values()):
+                explored = set(w["civs"][c].get("explored", ())) | sight(w, c)
+                has_unexplored = any(passable(w, p) and p not in explored
+                                     for p in range(len(w["tiles"])))
+                if has_unexplored:
+                    scout_ids = {i for i, u in owned(w, c, "units").items() if u["k"] in SCOUTS}
+                    mobile = any(a["type"] == "MOVE" and a["unit"] in scout_ids for a in legal(w, c))
+                    if not mobile and shock_safe("Bote"):
+                        priorities.extend(scout_options)
+            priorities = [item for item in priorities
+                          if shock_safe(item)
                           or (basic and item == basic["item"])
                           or (at_war and item in ("Stadtmauer", "Wachturm"))]
     return min((a for a in options if a["item"] in priorities),
@@ -160,6 +194,31 @@ def _settlement_distances(w, c, visible, land):
     return steps
 
 
+def _can_traverse(w, c, p, land):
+    if not passable(w, p):
+        return False
+    owner = land.get(p, (None, None))[1]
+    if owner is None or owner == c:
+        return True
+    return bool(w.get("diplomacy", {}).get(pair(c, owner), {}).get("open_borders"))
+
+
+def _unexplored_distances(w, c, explored, land):
+    """Shortest passable distance through neutral/open tiles to any unexplored land tile."""
+    steps = {}
+    for p in range(len(w["tiles"])):
+        if p not in explored and _can_traverse(w, c, p, land):
+            steps[p] = 0
+    frontier = deque(steps)
+    while frontier:
+        p = frontier.popleft()
+        for q in neighbors(w, p):
+            if q not in steps and _can_traverse(w, c, q, land):
+                steps[q] = steps[p] + 1
+                frontier.append(q)
+    return steps
+
+
 def _move(w, c, mode, target, moves):
     """Choose one step with stable tie-breaking, using only the civ's own view."""
     visible = sight(w, c)
@@ -174,11 +233,12 @@ def _move(w, c, mode, target, moves):
         return min((distance_on(w, p, q) for q in points), default=0)
 
     settlement = None
+    unexplored = None
     ranked = []
     for move in moves:
         unit = w["units"][move["unit"]]
         start, dest = unit["p"], move["to"]
-        scout = unit["k"] == "Bote"
+        scout = unit["k"] in SCOUTS
         spread = 0
 
         if unit["k"] == "Bauarbeiter":
@@ -205,9 +265,19 @@ def _move(w, c, mode, target, moves):
             score = 40
         elif scout or mode == "ATTACK":
             # Score newly visible cells, not the already visible immediate neighbors.
-            radius = (4 if c == 'B' else 3) if scout else 2
+            radius = (4 if c == 'B' or unit["k"] == "Nil-Bote" else 3) if scout else 2
             frontier = sum(q not in explored for q in nearby_on(w, dest, radius))
-            score = 3 * frontier + distance(dest, towns) + (10 if scout else 0)
+            if frontier > 0:
+                score = 3 * frontier + distance(dest, towns) + (10 if scout else 0)
+            elif scout:
+                if unexplored is None:
+                    unexplored = _unexplored_distances(w, c, explored, land)
+                if dest in unexplored:
+                    score = max(1, 50 - unexplored[dest])
+                else:
+                    score = distance(dest, towns) + 10
+            else:
+                score = distance(dest, towns)
         else:
             continue
         ranked.append((-score, -spread, move["unit"], dest, move))

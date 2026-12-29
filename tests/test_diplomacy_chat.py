@@ -409,8 +409,11 @@ class DiplomacyChatTests(unittest.TestCase):
         self.assertIn("Echnaton", result["reply"])
 
         fallback = ollama_client._diplomacy_fallback(world, "C", "D", message="Grüße!")
-        self.assertIn("Salomon", fallback["reply"])
-        self.assertIn("Sunzi", fallback["reply"])
+        reply = fallback["reply"]
+        if not isinstance(reply, str):
+            self.fail("Expected a text reply")
+        self.assertIn("Salomon", reply)
+        self.assertIn("Sunzi", reply)
 
         index_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
         for leader in expected.values():

@@ -19,6 +19,7 @@ class Antike(unittest.TestCase):
         self.assertEqual([t["hp"] for t in w["cities"].values()],[14,10,12])
 
     def test_persia(self):
+        self.assertEqual(costs("B","Siedler")[0],12)
         w=new(19)
         w["active"]="B"
         a=dict(type="PRODUCE",city="16",item="Siedler")
@@ -29,6 +30,11 @@ class Antike(unittest.TestCase):
             v["civs"]["B"]["gold"],
             2 - economy_summary(w, "B")["upkeep"]["total"],
         )
+        self.assertEqual(v["cities"]["16"]["build"],"Siedler")
+        self.assertEqual(v["cities"]["16"]["work"],8)
+        while v["active"]!="B":
+            finish(v,v["active"])
+        finish(v,"B")
         self.assertEqual(v["units"]["B4"]["k"],"Siedler")
 
     def test_science(self):

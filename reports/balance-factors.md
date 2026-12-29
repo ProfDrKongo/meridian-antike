@@ -28,14 +28,18 @@ Die Zweistadtstrategie ändert auch die Zielwahl. Der Geländetest ersetzt über
 
 ## Sechs Belastungsläufe über 180 Runden
 
-`python balance_tactics.py` schreibt [die Ergebnisse](long-tactics.json). Seed 19, je Größe ein gepaartes Spiel mit identischen Starts und Profilen, ohne vorzeitigen Signal- oder Kultursieg. Runde 60 setzt alle Kassen auf 3 Gold und verdreifacht den Unterhalt bis einschließlich Runde 67. Gezählt werden Reichszüge, jeweils bisherige → neue Produktion.
+`python balance_tactics.py` schreibt [die Ergebnisse](long-tactics.json). Seed 19, je Größe ein gepaartes Spiel mit identischen Starts und Profilen, ohne vorzeitigen Signal- oder Kultursieg. Runde 60 setzt alle Kassen auf 3 Gold und verdreifacht den Unterhalt bis einschließlich Runde 67. Gezählt werden Reichszüge, jeweils bisherige (`adaptive=False`) → neue (`adaptive=True`) Produktion.
 
 | Größe | Gold unter null | Stufe 3 | Bauaufträge ab R31 | Nur Zugende ab R31 |
 |---|---:|---:|---:|---:|
-| Klein |16 → 13|13 → 8|14 → 22|134 → 50|
-| Mittel |5 → 2|2 → 0|1 → 16|0 → 7|
-| Groß |2 → 4|0 → 0|1 → 15|134 → 227|
+| Klein |9 → 7|6 → 0|11 → 32|0 → 0|
+| Mittel |6 → 4|0 → 0|1 → 30|0 → 0|
+| Groß |5 → 2|0 → 0|0 → 46|0 → 0|
 
-Die KI berücksichtigt laufenden Unterhalt und angefangene Bauten, bevorzugt bei Druck Einnahmen und erweitert nach der Expansion die Auswahl um Infrastruktur und Forschung. Bei sichtbarem Stadtvorsprung prüft sie Forschungsbauten, im Verteidigungsmodus gegen diesen Kriegsgegner zuerst Befestigungen. Keine automatische Kriegserklärung. Die Sichtprüfung misst Gelegenheiten, keine gewonnenen Konter.
+**Vorheriger Zwischenstand (vor dem Fix in `engine/strategy.py`):** Auf Groß lagen `Gold unter null: 2 → 4`, `Stufe 3: 0 → 0`, `Bauaufträge ab R31: 1 → 15` und `Nur Zugende ab R31: 134 → 227`. Auf Klein lagen `Gold unter null: 16 → 13`, `Stufe 3: 13 → 8`, `Bauaufträge ab R31: 14 → 22` und `Nur Zugende ab R31: 134 → 50`. Auf Mittel lagen `Gold unter null: 5 → 2`, `Stufe 3: 2 → 0`, `Bauaufträge ab R31: 1 → 16` und `Nur Zugende ab R31: 0 → 7`.
 
-Nach Runde 30 steigen die Aufträge von 16 auf 53. Auf Groß bleiben häufige Leerzüge und mehr Defizitzüge offen. Bewegungen allein belegen keine zielgerichtete Strategie. Der Schocktest mit einem Seed je Größe erlaubt keine Aussage zur normalen Siegquote der neuen KI.
+**Ursachen & Lösung in `engine/strategy.py`:**
+1. **`shock_cost`-basierter Headroom & `MONUMENTS`:** Der alte Gate-Test subtrahierte pauschal `2 * upkeep` und zählte `MONUMENTS` fälschlich wie Gebäude mit laufendem Unterhalt, sodass reiche Großreich-Städte selbst profitable Gebäude (`Karawanserei`, `Hafenlager`, `Markt`, `Münzstätte`, `Rathaus`) und unterhaltsfreie Wunder sperrten. Die neue Berechnung nutzt `shock_cost(item) = max(0, 3 * upkeep(item) - gold_yield(item))`, priorisiert Einnahmenbauten vor Infrastruktur und erweitert die Ausbau-/Wunderliste um `LARGE_MAP_UPGRADES`.
+2. **Späher-BFS & Ersatz-Späher:** Alle Spähertypen (`Bote`, `Nil-Bote`, `Königsbote`) nutzen nun `_unexplored_distances` (BFS durch neutrales/offenes Gebiet), sobald das lokale Blickfeld keine neuen Felder mehr enthält, statt am Kartenrand/an fremden Grenzen hängenzubleiben. Die Späher-Priorität bleibt dabei strikt unterhalb von Siedlern (`100 - steps`) und Kampfzügen (`50+`). Fehlt ein beweglicher Späher bei noch unerforschter Karte, baut die KI unter `shock_safe`-Bedingung einen Ersatz-Späher.
+
+Nach dem Fix fallen die Leerzüge auf **allen drei Kartengrößen auf 0** (`Groß: 227 → 0`, `Mittel: 7 → 0`, `Klein: 50 → 0`), **`Stufe 3` fällt überall auf 0** (`Klein: 8 → 0`, `Mittel: 0 → 0`, `Groß: 0 → 0`), die Defizitzüge sinken auf `7 / 4 / 2`, und die Bauaufträge ab R31 steigen deutlich (`Groß: 15 → 46`, `Mittel: 16 → 30`, `Klein: 22 → 32`).

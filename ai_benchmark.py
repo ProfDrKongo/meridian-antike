@@ -102,11 +102,14 @@ async def play_game(world, client, game_index=0, seed=0, max_turns=None,
         )
         attempts = event.get("attempts", [])
         retry_used = len(attempts) > 1
+        source = event.get("source", "Unknown")
+        if not isinstance(source, str):
+            raise TypeError("Expected a string for decision source")
         turn_records.append(TurnRecord(
             turn=len(turn_records) + 1,
             civ=civ,
             model_name=model_name,
-            source=event.get("source", "Unknown"),
+            source=source,
             attempts_made=len(attempts),
             retry_used=retry_used,
             retry_succeeded=retry_used and event.get("source") == "Ollama",

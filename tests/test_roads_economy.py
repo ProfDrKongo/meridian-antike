@@ -38,7 +38,8 @@ class RoadsAndEconomyTests(unittest.TestCase):
                 if nxt not in visited and (passable(world, nxt) or nxt == city_b["p"]):
                     visited.add(nxt)
                     queue.append(cur + [nxt])
-        self.assertIsNotNone(path)
+        if path is None:
+            self.fail("No passable route between starting cities")
 
         world["improvements"] = {
             p: {"kind": "ROAD", "built_round": 1} for p in path
