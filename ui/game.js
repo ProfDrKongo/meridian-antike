@@ -1885,9 +1885,15 @@ function showMap(focus = false) {
   const {label, values: tileYields} = terrainDetails(selected)
   add(info, 'strong', 'Feld ' + selected + ' · ' + label + (remembered ? ' (erkundet, außer Sicht)' : ''))
   const resource = tile && v.resources?.[selected]
+  const ownCityOnSelected = Boolean(tile && (v.cities?.[selected] || v.cities?.[String(selected)]))
+  const cityOnSelected = ownCityOnSelected || Boolean(tile && (v.visibleEnemies || []).some(e => e[0]?.startsWith('cities:') && e[2] === selected))
   if (resource) {
     const works = (v.resourceWorks?.[resource] || []).map(k=>improvements[k]?.name || k)
-    add(info,'strong',resourceName(resource) + (works.length ? ' · Erschließen mit ' + works.join(' oder ') : ''),'stock-note')
+    add(info,'strong',resourceName(resource) + (
+      cityOnSelected
+        ? ' · Auf dem Stadtfeld automatisch erschlossen'
+        : (works.length ? ' · Erschließen mit ' + works.join(' oder ') : '')
+    ),'stock-note')
   }
   const current = tile && v.improvements?.[selected]
   const road = tile && v.roads?.[selected]
@@ -2075,7 +2081,11 @@ function showMap(focus = false) {
       }
     }
   }
-  const builds = validOpts.filter(a => a.type === 'BUILD' && v.units[a.unit]?.p === selected)
+  const builds = ownCityOnSelected ? [] : validOpts.filter(a => a.type === 'BUILD' && v.units[a.unit]?.p === selected)
+  const workerOnOwnCity = ownCityOnSelected && ownUnitsOnSelected.some(([, u]) => u.k === 'Bauarbeiter' || u.k === 'Han-Pionier')
+  if (workerOnOwnCity) {
+    add(info, 'p', 'Auf dem Stadtfeld automatisch erschlossen – Bautrupp-Modernisierungen sind auf Stadtfeldern nicht möglich.', 'stock-note')
+  }
   if (builds.length) {
     const row = add(info, 'div', undefined, 'action-row')
     add(row, 'strong', 'Gelände ausbauen')
@@ -2826,7 +2836,7 @@ function showRules() {
   add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Ein Flussdelta bringt zusätzlich 2 Nahrung und 1 Gold. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
-  add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk.')
+  add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk. Ressourcen auf einem Stadtfeld sind automatisch erschlossen; auf Stadtfeldern selbst können Bauarbeiter keine Modernisierungen errichten.')
   const stock = [
     ['Geländeausbau', Object.values(improvements).map(({name,bonus}) => [name, bonus])],
     ['Gelände', Object.entries(state.yields).map(([name, values]) => [name, yields(values)])],

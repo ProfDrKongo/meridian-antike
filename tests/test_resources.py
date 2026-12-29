@@ -234,3 +234,150 @@ class Resources(unittest.TestCase):
         w5 = ActionValidator.run(w4, "A", [END])
         f5 = w5["civs"]["A"]
         self.assertEqual((f5["deficit_rounds"], f5["bankruptcy_level"], f5["last_bankruptcy_action"]), (0, 0, ""))
+
+    def test_city_tile_resources_auto_developed_and_transfer_on_capture(self):
+        from engine import contracts, culture
+        from engine.game import spawn, terrain_yields, work_breakdown
+        for good, terrain, bonus_idx, expected_delta in (
+            ("Weizen", "Aue", 0, (1, 1, 0, 0)),
+            ("Eisen", "Hügel", 1, (0, 1, 1, 0)),
+            ("Gold", "Hügel", 2, (0, 1, 1, 0)),
+        ):
+            with self.subTest(good=good):
+                w = new_hex(19, culture=True)
+                self.assertEqual(w["improvements"], {})
+                city_p = 37
+                town = w["cities"][str(city_p)]
+                w["tiles"][city_p] = terrain
+                base_tile = list(terrain_yields(w, city_p))
+                base_income = income(w, town)
+                base_work = work_breakdown(w, town)
+                w["resources"][str(city_p)] = good
+                if good == "Eisen":
+                    town["build"] = "Wache"
+                # Yield, domestic supply, contract tradeability, luxury/health and city income update immediately.
+                self.assertEqual(tile_yields(w, city_p),
+                                 [a + b for a, b in zip(base_tile, expected_delta)])
+                self.assertEqual(res.domestic(w, "A"), {good: 1})
+                self.assertEqual(contracts.supply(w, "A"), {good: 1})
+                w["civs"]["A"]["known"] = ["B"]
+                w["civs"]["B"]["known"] = ["A"]
+                self.assertTrue(any(a["type"] == "DEAL" and a.get("give") == good
+                                    for a in contracts.options(w, "A")))
+                if good == "Gold":
+                    self.assertEqual(res.luxury(w, "A"), 1)
+                if good == "Weizen":
+                    self.assertEqual(culture.view(w, "A")["towns"][str(city_p)]["health"],
+                                     culture.view(new_hex(19, culture=True), "A")["towns"][str(city_p)]["health"] + 1)
+                if good == "Eisen":
+                    self.assertEqual(res.bonus(w, town)[bonus_idx], 1)
+                    self.assertEqual(work_breakdown(w, town)["supply"], 1)
+                    self.assertEqual(work_breakdown(w, town)["total"],
+                                     base_work["total"] + expected_delta[1] + 1)
+                else:
+                    self.assertGreaterEqual(income(w, town)[bonus_idx], base_income[bonus_idx] + expected_delta[bonus_idx])
+
+        # Capture transfers city-tile resource automatically to the conqueror.
+        w = new_hex(19)
+        city_p = 37
+        w["units"].pop("A1", None)
+        w["resources"][str(city_p)] = "Eisen"
+        w["cities"][str(city_p)]["hp"] = 1
+        w["wars"] = ["AB"]
+        w["active"] = "B"
+        attacker = next(q for q in neighbors(w, city_p))
+        spawn(w, "B", attacker, "Wache")
+        uid = f"B{w['civs']['B']['serial']}"
+        after = ActionValidator.run(w, "B", [dict(type="ATTACK", unit=uid, target=f"cities:{city_p}"), END])
+        self.assertEqual(after["cities"][str(city_p)]["c"], "B")
+        self.assertEqual(res.domestic(after, "A"), {})
+        self.assertEqual(res.domestic(after, "B"), {"Eisen": 1})
+
+        # Founding a city on an improved deposit clears the stale improvement cleanly.
+        fw = new_hex(19)
+        site = 93
+        fw["tiles"][site] = "Aue"
+        fw["resources"][str(site)] = "Weizen"
+        fw["improvements"][site] = dict(kind="FARM", built_round=1)
+        spawn(fw, "A", site, "Siedler")
+        sid = f"A{fw['civs']['A']['serial']}"
+        founded = ActionValidator.run(fw, "A", [dict(type="FOUND_CITY", unit=sid), END])
+        self.assertNotIn(site, founded["improvements"])
+        self.assertNotIn(str(site), founded["improvements"])
+        self.assertEqual(res.domestic(founded, "A"), {"Weizen": 1})
+
+    def test_worker_build_blocked_on_city_tile_and_no_ghost_workshop(self):
+        w = new_hex(19)
+        city_p = 37
+        for good in (None, "Gold"):
+            with self.subTest(good=good):
+                ww = deepcopy(w)
+                if good:
+                    ww["resources"][str(city_p)] = good
+                ww["units"]["A3"]["p"] = city_p
+                self.assertEqual(buildable(ww, city_p), [])
+                self.assertFalse(any(a["type"] == "BUILD" and a["unit"] == "A3"
+                                     for a in legal(ww, "A")))
+                with self.assertRaisesRegex(ValueError, "Stadtfeld"):
+                    ActionValidator.run(ww, "A", [build("FARM"), END])
+        # Moving a worker onto an own city tile must not leave workshop == "BUILD" with used == False.
+        wm = new_hex(19)
+        wm["units"]["A3"]["p"] = next(q for q in neighbors(wm, city_p))
+        moved = ActionValidator.run(wm, "A", [dict(type="MOVE", unit="A3", to=city_p)], complete=False)
+        self.assertTrue(moved["units"]["A3"]["used"])
+        self.assertIsNone(moved["units"]["A3"].get("workshop"))
+
+    def test_ai_never_targets_city_tile_and_values_resource_founding_spot(self):
+        import asyncio
+        import json
+        import httpx
+        from ai.ollama import client as ai
+        from engine.strategy import _move, worker_order, worker_sites
+
+        w = new_hex(19)
+        city_p = 37
+        w["resources"][str(city_p)] = "Weizen"
+        self.assertNotIn(city_p, worker_sites(w, "A"))
+        for kind in ("FARM", "MINE", "ROAD", "WORKS"):
+            self.assertIsNone(worker_order(w, "A", f"{kind}:{city_p}"))
+        report = ai.strategy_report(w, "A")
+        all_sites = {p for ps in report["cities_summary"]["sites"].values() for p in ps}
+        self.assertNotIn(city_p, all_sites)
+        w["units"]["A3"]["p"] = city_p
+        report_on_city = ai.strategy_report(w, "A")
+        self.assertNotIn("A3", report_on_city["economy"].get("build", {}))
+
+        def bad_reply(request):
+            payload = dict(reason="Stadtfeld", mode="EXPAND", target=f"FARM:{city_p}")
+            return httpx.Response(200, json=dict(done=True, message=dict(content=json.dumps(payload))))
+
+        async def run_decide():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(bad_reply)) as client:
+                return await ai.decide(w, client)
+
+        _, event = asyncio.run(run_decide())
+        self.assertEqual(event["source"], "Fallback")
+        self.assertFalse(any(a["type"] == "BUILD" for a in event["actions"]))
+
+        # Settler prefers equal-distance founding tile that has a deposit directly on it.
+        sw = new_hex(19)
+        from engine.game import borders, spawn
+        land = borders(sw)
+        site_plain = 92
+        site_rich = 93
+        start = 75
+        sw["tiles"][start] = "Aue"
+        sw["tiles"][site_plain] = "Aue"
+        sw["tiles"][site_rich] = "Aue"
+        # Ensure both sites are vacant neutral founding cells adjacent to start.
+        for s in (site_plain, site_rich):
+            self.assertNotIn(s, land)
+        sw["resources"].pop(str(site_plain), None)
+        sw["resources"][str(site_rich)] = "Gold"
+        spawn(sw, "A", start, "Siedler")
+        sid = f"A{sw['civs']['A']['serial']}"
+        moves = [dict(type="MOVE", unit=sid, to=site_plain), dict(type="MOVE", unit=sid, to=site_rich)]
+        chosen = _move(sw, "A", "EXPAND", None, moves)
+        self.assertIsNotNone(chosen)
+        assert chosen is not None
+        self.assertEqual(chosen["to"], site_rich)

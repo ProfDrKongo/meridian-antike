@@ -80,12 +80,22 @@ def extra_builds(w, p):
 
 def domestic(w, c, center=None):
     from engine.game import borders, improvement_at
-    if not w.get("improvements") or w.get("economy_version") != 6:
+    if w.get("economy_version") != 6:
         return {}
     land = borders(w)
     result = Counter()
-    for key in w["improvements"]:
+    city_tiles = set()
+    for town in w.get("cities", {}).values():
+        p = town["p"]
+        city_tiles.add(p)
+        if town["c"] == c and (center is None or p == center):
+            name = resource(w, p)
+            if name in CATALOG:
+                result[name] += 1
+    for key in w.get("improvements", ()):
         p = int(key)
+        if p in city_tiles:
+            continue
         town, owner = land.get(p, (None, None))
         if owner == c and (center is None or town == center):
             name = resource(w, p)

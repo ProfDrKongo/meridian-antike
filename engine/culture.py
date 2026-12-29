@@ -105,7 +105,7 @@ def civic(w, t, food, effects_) -> Progress:
     pop = t["pop"]
     capacity = 4 + effects_["capacity"] + 2 * sum(b in ("Kornspeicher", "Aquädukt") for b in t["buildings"])
     health = effects_["health"] + int("Aquädukt" in t["buildings"])
-    if w.get("improvements"):
+    if w.get("economy_version") == 6:
         health += int(bool(resources.FOOD.keys() & resources.domestic(w, c, t["p"]).keys()))
     festival = t.get("festival_until", 0) > w["round"]
     bloom = bool(golden(w, c))

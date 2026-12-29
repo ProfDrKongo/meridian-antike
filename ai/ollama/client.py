@@ -51,6 +51,7 @@ else:
 
 WORKER_RULES = (
     "Bauarbeiter können weder angreifen noch Städte gründen. Nur im eigenen Gebiet am Standort bauen. "
+    "Ressourcen auf Stadtfeldern sind automatisch erschlossen; auf Stadtfeldern nicht bauen. "
     "FARM: +1 Nahrung und Arbeit. MINE: +1 Arbeit und Gold. ROAD: +1 Gold, neben weiterer ROAD "
     "noch +1 Gold, Bewegung ab Straße bis zwei Felder. Ein Bauwerk ersetzt das bisherige. "
     "An eigenen Städten ist MOVE und BUILD im selben Zug möglich, je einmal."

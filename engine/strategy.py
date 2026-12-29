@@ -2,10 +2,10 @@
 from collections import deque
 from copy import deepcopy
 
-from engine import contracts
+from engine import contracts, resources
 from engine.game import (
-    ActionValidator, apply, borders, contacts, distance_on, is_legal_research_target, legal, nearby_on, neighbors,
-    owned, pair, sight, passable, economy_summary,
+    ActionValidator, apply, borders, contacts, distance_on, is_city_tile, is_legal_research_target,
+    legal, nearby_on, neighbors, owned, pair, sight, passable, economy_summary,
 )
 from rules.antike import SPECIAL, WONDERS
 from rules.high_cultures import MONUMENTS, PROJECTS
@@ -240,6 +240,7 @@ def _move(w, c, mode, target, moves):
         start, dest = unit["p"], move["to"]
         scout = unit["k"] in SCOUTS
         spread = 0
+        has_deposit = 0
 
         if unit["k"] == "Bauarbeiter":
             continue  # Only an explicit infrastructure order may move an engineer.
@@ -251,6 +252,8 @@ def _move(w, c, mode, target, moves):
             # Distance from town alone can oscillate between two border cells.
             if dest in settlement:
                 score = 100 - settlement[dest]
+                if settlement[dest] == 0 and w.get("economy_version") == 6:
+                    has_deposit = int(bool(resources.resource(w, dest)))
                 spread = distance(dest, towns)
             else:
                 score = distance(dest, towns)
@@ -280,22 +283,27 @@ def _move(w, c, mode, target, moves):
                 score = distance(dest, towns)
         else:
             continue
-        ranked.append((-score, -spread, move["unit"], dest, move))
+        ranked.append((-score, -has_deposit, -spread, move["unit"], dest, move))
     return min(ranked)[-1] if ranked else None
 
 
 def worker_sites(w, c):
-    """Report only owned sites. The model chooses both the site and the improvement."""
+    """Report only owned non-city sites. The model chooses both site and improvement."""
     visible = sight(w, c)
     blocked = {u["p"] for u in w["units"].values() if u["c"] != c
                or u["k"] not in ("Bauarbeiter", "Han-Pionier")}
     if w.get("economy_version") == 6:
         from engine.game import buildable
-        return {p: buildable(w, p) for p, (_, owner) in sorted(borders(w).items())
-                if owner == c and p in visible and p not in blocked and passable(w, p)}
+        sites = {}
+        for p, (_, owner) in sorted(borders(w).items()):
+            if owner == c and p in visible and p not in blocked and passable(w, p) and not is_city_tile(w, p):
+                opts = buildable(w, p)
+                if opts:
+                    sites[p] = opts
+        return sites
     return {p: w.get("improvements", {}).get(p, {}).get("kind")
             for p, (_, owner) in borders(w).items()
-            if owner == c and p not in blocked and passable(w, p)}
+            if owner == c and p not in blocked and passable(w, p) and not is_city_tile(w, p)}
 
 
 def worker_order(w, c, target):

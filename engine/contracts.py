@@ -88,8 +88,7 @@ def supply(w, c):
 
 def options(w, c):
     """Do not probe the other side's stock or treasury via legal actions."""
-    if (w.get("economy_version") != 6 or not w.get("improvements")
-            or w["winner"] or w["active"] != c):
+    if w.get("economy_version") != 6 or w["winner"] or w["active"] != c:
         return []
     from engine.game import contacts, pair
     from engine.disease import embargo

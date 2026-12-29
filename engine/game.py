@@ -895,6 +895,9 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
 def _rule_value(w,key):
     return w.get("rules",{}).get(key,DEFAULT_RULES[key])
 
+def is_city_tile(w, p):
+    return str(p) in w.get("cities", {})
+
 def improvement_entry(w, p):
     entries = w.get("improvements", {})
     return entries.get(p, entries.get(str(p)))
@@ -931,6 +934,10 @@ def tile_yields(w, p):
     """Tile production before city, faction and happiness modifiers."""
     result = list(terrain_yields(w, p))
     kind = improvement_at(w, p)
+    if kind is None and w.get("economy_version") == 6 and is_city_tile(w, p):
+        deposit = resources.resource(w, p)
+        if deposit in resources.CATALOG:
+            kind = resources.CATALOG[deposit][0]
     if kind == "FARM":
         result[0] += 1
         result[1] += 1
@@ -1180,6 +1187,8 @@ def is_legal_research_target(w, c, a):
 
 
 def buildable(w, p):
+    if is_city_tile(w, p):
+        return []
     existing_entry = improvement_entry(w, p)
     existing = improvement_at(w, p)
     terrain = canonical_terrain(w["tiles"][p])
@@ -1420,7 +1429,7 @@ def income(w,t, *, base=False):
         result[2]+=2
     if has_wonder(w, c, "Seidenstraßen-Tor"):
         result[2]+=2
-    if w.get("economy_version") == 6 and w.get("improvements"):
+    if w.get("economy_version") == 6:
         result = [a + b for a, b in zip(result, resources.bonus(w, t))]
     mult = _happiness_mult(w, c)
     result = [result[0]] + [int(value * mult) for value in result[1:]]
@@ -1470,7 +1479,7 @@ def work_breakdown(w, t):
         work_buildings += 1
     work_wonders = 1 if has_wonder(w, c, "Große Pyramiden") else 0
     work_supply = 0
-    if w.get("economy_version") == 6 and w.get("improvements"):
+    if w.get("economy_version") == 6:
         work_supply = resources.bonus(w, t)[1]
     subtotal = (t["pop"] + work_terrain + work_improvements
                 + work_buildings + work_wonders + work_supply)
@@ -1983,6 +1992,7 @@ def apply(w,c,a):
             u["fortified"] = False
             u["p"] = dest
             if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
+                    and not is_city_tile(w, u["p"])
                     and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
                             for t in owned(w, c, "cities").values())):
                 u["workshop"] = "BUILD"
@@ -2071,12 +2081,18 @@ def apply(w,c,a):
             # Workshop: only the complementary action may follow. These flags
             # exist only in previews / within the turn, never in saved frames.
             if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
+                    and not is_city_tile(w, u["p"])
                     and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
                             for t in owned(w, c, "cities").values())):
                 u["workshop"] = "BUILD" if k == "MOVE" else "MOVE"
                 u["used"] = False
         elif k=="FOUND_CITY":
-            city(w,c,u["p"])
+            pos = u["p"]
+            improvements = w.get("improvements")
+            if isinstance(improvements, dict):
+                improvements.pop(pos, None)
+                improvements.pop(str(pos), None)
+            city(w,c,pos)
             del w["units"][a["unit"]]
         else:
             key,j = a["target"].split(":")
@@ -2156,6 +2172,13 @@ class ActionValidator:
         for n,a in enumerate(actions,1):
             if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta") if key in a):
                 raise ValueError("Ganzzahl erwartet")
+            if isinstance(a, dict) and a.get("type") == "BUILD":
+                unit = w["units"].get(a.get("unit"))
+                if unit and is_city_tile(w, unit["p"]):
+                    raise ValueError(
+                        "Auf einem Stadtfeld sind keine Bautrupp-Modernisierungen möglich; "
+                        "Ressourcen dort sind automatisch erschlossen."
+                    )
             if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)
                     and not is_legal_research_target(w, c, a)) or (a==END and n!=len(actions)):
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])

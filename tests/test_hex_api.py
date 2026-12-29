@@ -23,6 +23,20 @@ class HexAPI(unittest.TestCase):
             self.assertIn("icon", response.headers["content-type"])
             self.assertTrue(response.content)
 
+    def test_city_tile_worker_build_rejected_by_api(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                w = new_hex(19)
+                w["units"]["A3"]["p"] = 37
+                w["resources"]["37"] = "Weizen"
+                app.save("city_block", 0, "human", w, {})
+                resp = client.post(
+                    "/step?game=city_block&n=0",
+                    json=[dict(type="BUILD", unit="A3", improvement="FARM")],
+                )
+                self.assertEqual(resp.status_code, 422)
+                self.assertIn("Stadtfeld", resp.json()["detail"])
+
     def test_legacy_save_without_deficit_rounds_loads_and_steps(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
             with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
