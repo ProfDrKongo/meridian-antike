@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps1">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=polish1">
+  <link rel="stylesheet" href="high-cultures.css?v=civ3">
   <link rel="stylesheet" href="advisor-council.css?v=1">
 </head>
 <body>
@@ -195,47 +195,52 @@
     </section>
   </main>
   <dialog id="modal"><form method="dialog"><button>Schließen</button></form><pre id="dump"></pre></dialog>
-  <dialog id="city-menu" class="city-menu" aria-labelledby="city-menu-title">
+  <dialog id="city-menu" class="city-menu civ3-city" aria-labelledby="city-menu-title">
     <div class="city-menu-shell">
       <header class="city-menu-header">
+        <div id="city-header-resources" class="city-header-resources" aria-label="Strategische und lokale Ressourcen"></div>
         <div class="city-nav-group">
           <button id="city-prev" type="button" class="city-nav-btn" aria-label="Vorherige Stadt">‹</button>
-          <div>
+          <div class="city-title-center">
             <h2 id="city-menu-title"></h2>
             <p id="city-menu-meta" class="muted"></p>
           </div>
           <button id="city-next" type="button" class="city-nav-btn" aria-label="Nächste Stadt">›</button>
         </div>
-        <button id="city-menu-close" type="button" aria-label="Stadtmenü schließen">×</button>
+        <div class="city-header-right">
+          <div id="city-header-culture" class="city-header-culture" aria-label="Kultur und Grenzerweiterung"></div>
+          <button id="city-menu-close" type="button" aria-label="Stadtmenü schließen">×</button>
+        </div>
       </header>
       <p id="city-round1-banner" class="city-round1-banner" role="alert" hidden></p>
       <section id="city-diorama" class="city-diorama" aria-label="Stadtansicht und Stadtkranz"></section>
       <nav id="districts" aria-label="Stadtverwaltung" hidden></nav>
       <div id="city-pages" hidden></div>
-      <div id="city-menu-yields" class="city-menu-yields" aria-label="Stadterträge"></div>
-      <div class="city-menu-columns">
-        <section class="city-menu-orders">
-          <h3>Aktive Produktion</h3>
-          <div id="city-menu-active" class="city-menu-active"></div>
-          <div id="city-pipeline" hidden></div>
-          <h3>Produktion wählen</h3>
-          <div id="catalog-filter" hidden></div>
-          <div id="city-menu-options" class="city-menu-options"></div>
+      <div class="city-menu-columns city-dashboard" aria-label="Stadtübersicht und Produktionsdock">
+        <section class="city-dash-col city-col-buildings">
+          <h3>Gebäude &amp; Wunder</h3>
+          <ul id="city-menu-buildings" class="city-dash-scroll"></ul>
         </section>
-        <aside class="city-menu-details">
-          <section>
-            <h3>Gebäude</h3>
-            <ul id="city-menu-buildings"></ul>
-          </section>
-          <section>
-            <h3>Garnison</h3>
-            <div id="city-menu-garrison"></div>
-          </section>
-          <section id="city-menu-health-summary" hidden>
-            <h3>Gesundheit &amp; Seuchen</h3>
+        <section class="city-dash-col city-col-luxury">
+          <h3>Luxus &amp; Handel</h3>
+          <div id="city-menu-luxury" class="city-menu-luxury"></div>
+          <h3>Garnison</h3>
+          <div id="city-menu-garrison" class="city-dash-scroll"></div>
+        </section>
+        <section class="city-dash-col city-col-balances">
+          <h3>Bilanzen</h3>
+          <div id="city-menu-yields" class="city-menu-yields city-dash-scroll" aria-label="Stadterträge"></div>
+          <div id="city-menu-health-summary" class="city-health-compact" hidden>
             <div id="city-menu-health-body"></div>
-          </section>
-        </aside>
+          </div>
+        </section>
+        <section class="city-dash-col city-col-production city-menu-orders">
+          <h3>Produktions-Dock</h3>
+          <div id="city-menu-active" class="city-menu-active"></div>
+          <div id="city-pipeline" class="city-pipeline-compact" hidden></div>
+          <div id="catalog-filter" aria-label="Bauaufträge filtern" hidden></div>
+          <div id="city-menu-options" class="city-menu-options city-dash-scroll"></div>
+        </section>
       </div>
     </div>
   </dialog>
@@ -323,6 +328,6 @@
   </div>
   <script src="meridian_screens.js?v=maps1"></script>
   <script src="sfx.js?v=imperium1"></script>
-  <script type="module" src="game.js?v=trade1"></script>
+  <script type="module" src="game.js?v=civ3"></script>
 </body>
 </html>

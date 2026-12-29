@@ -4,7 +4,7 @@ import {
   measureEffect, measureOrder, measureShort, phaseText, turnsText,
 } from './seuchen.mjs?v=seuchen2'
 const byId = id => document.getElementById(id)
-const pages = ['Übersicht', 'Produktion', 'Bevölkerung', 'Wirtschaft', 'Kultur & Religion', 'Versorgung', 'Verteidigung']
+const pages = ['Übersicht', 'Bevölkerung', 'Wirtschaft', 'Kultur & Religion', 'Versorgung', 'Verteidigung']
 const icons = {
   Hafenlager:'⚓', Schreibschule:'✒', Töpferei:'🏺', Werkstatt:'⚒', Lagerhaus:'▥', Karawanserei:'🐪', Münzstätte:'🪙', Brunnen:'⛲', Zisterne:'💧',
   Badeanlage:'♨', Heilhaus:'⚕', Theater:'🎭', Archiv:'📜', Stadtarchiv:'📜', Versammlungshalle:'⚖',
@@ -109,12 +109,16 @@ function catalog(dialog, add) {
   host.replaceChildren()
   const filter=group=>{
     dialog.dataset.group=group
-    for(const row of byId('city-menu-options').children) row.hidden=group!=='Alle' && row.dataset.group!==group
+    for(const row of byId('city-menu-options').children){
+      if(group==='Alle') row.hidden=false
+      else if(group==='Verfügbar') row.hidden=row.dataset.available!=='1'
+      else row.hidden=row.dataset.group!==group
+    }
     for(const btn of host.children) btn.setAttribute('aria-pressed',String(btn.textContent===group))
   }
-  for(const group of ['Alle','Einheiten','Gebäude','Weltwunder'])
+  for(const group of ['Verfügbar','Einheiten','Gebäude','Weltwunder','Alle'])
     add(host,'button',group).onclick=()=>filter(group)
-  filter(dialog.dataset.group || 'Alle')
+  filter(dialog.dataset.group || 'Verfügbar')
 }
 
 export function showHighCity(ctx) {
@@ -136,11 +140,14 @@ export function showHighCity(ctx) {
   nav.replaceChildren()
   body.replaceChildren()
   const switchPage=(page,scroll=true)=>{
-    dialog.dataset.page=page
-    stats.hidden=page!=='Übersicht'
-    legacy.hidden=page!=='Produktion'
-    for(const btn of nav.children) btn.setAttribute('aria-pressed',String(btn.dataset.page===page))
-    for(const section of body.querySelectorAll('[data-page]')) section.hidden=section.dataset.page!==page
+    const resolvedPage=pages.includes(page)?page:'Übersicht'
+    dialog.dataset.page=resolvedPage
+    const isDash=resolvedPage==='Übersicht'
+    legacy.hidden=!isDash
+    stats.hidden=false
+    body.hidden=isDash && !(planLength>0 || byId('msg').textContent)
+    for(const btn of nav.children) btn.setAttribute('aria-pressed',String(btn.dataset.page===resolvedPage))
+    for(const section of body.querySelectorAll('[data-page]')) section.hidden=isDash || section.dataset.page!==resolvedPage
     if(scroll) shell.scrollTop=0
   }
   for(const page of pages){
@@ -159,7 +166,7 @@ export function showHighCity(ctx) {
     section.dataset.page=name
     return section
   })
-  const [overview,,population,economy,ritual,health,defense]=sections
+  const [overview,population,economy,ritual,health,defense]=sections
   const block=(parent,title,wide=false)=>{
     const card=add(parent,'article',undefined,'high-card'+(wide?' wide':''))
     add(card,'h3',title)
@@ -198,7 +205,7 @@ export function showHighCity(ctx) {
   for(const name of projects) tile(name,true)
   if(!district.children.length) add(skyline,'p','Deine ersten Bauplätze sind frei.','muted')
   if(projects.length) add(skyline,'small','Gestrichelt · in Arbeit oder geplant')
-  add(skyline,'button',productionText(city)+' ›').onclick=()=>switchPage('Produktion')
+  add(skyline,'button',productionText(city)+' ›').onclick=()=>switchPage('Übersicht')
   const morale=block(overview,'Zufriedenheit und Stabilität',true)
   const scores=add(morale,'div',undefined,'high-chips')
   for(const [cause,value] of Object.entries(town.causes||{})){

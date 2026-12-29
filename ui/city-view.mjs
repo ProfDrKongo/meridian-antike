@@ -1019,3 +1019,109 @@ export function renderCityDioramaSvg(model) {
   parts.push('</svg>')
   return parts.join('')
 }
+
+const DEFAULT_LUXURIES = new Set(['Salz', 'Gold', 'Weihrauch', 'Edelsteine', 'Seide', 'Papyrus', 'Zedernholz'])
+const DEFAULT_STRATEGIC = new Set(['Kupfer', 'Zinn', 'Eisen', 'Pferde', 'Holz', 'Stein'])
+
+export function formatCityHeaderData({
+  city = null,
+  town = null,
+  citySupply = null,
+  empireSupply = null,
+  luxuryNames = DEFAULT_LUXURIES,
+  strategicNames = DEFAULT_STRATEGIC,
+} = {}) {
+  const localSet = new Set(citySupply?.resources || [])
+  const merged = new Map()
+  for (const name of localSet) {
+    merged.set(name, {
+      name,
+      count: Math.max(1, Number(empireSupply?.[name]) || 1),
+      local: true,
+      category: strategicNames.has(name) ? 'strategic' : luxuryNames.has(name) ? 'luxury' : 'food',
+    })
+  }
+  for (const [name, count] of Object.entries(empireSupply || {})) {
+    if (merged.has(name) || !(Number(count) > 0)) continue
+    if (strategicNames.has(name) || luxuryNames.has(name)) {
+      merged.set(name, {
+        name,
+        count: Number(count),
+        local: false,
+        category: strategicNames.has(name) ? 'strategic' : 'luxury',
+      })
+    }
+  }
+  const order = {strategic: 0, food: 1, luxury: 2}
+  const resources = [...merged.values()].sort(
+    (a, b) => Number(b.local) - Number(a.local) || (order[a.category] ?? 9) - (order[b.category] ?? 9) || a.name.localeCompare(b.name)
+  )
+  const culture = town?.culture ?? city?.culture ?? 0
+  const rate = town?.rate ?? 0
+  const nextBorder = town?.nextBorder ?? null
+  const borderTurns = nextBorder != null && rate > 0
+    ? Math.max(1, Math.ceil(Math.max(0, nextBorder - culture) / rate))
+    : null
+  return {
+    resources,
+    culture,
+    rate,
+    nextBorder,
+    borderTurns,
+    hasCulture: town != null || city?.culture != null,
+  }
+}
+
+export function buildProductionProgressGrid(work, cost, maxCells = 16) {
+  const safeCost = Math.max(0, Number(cost) || 0)
+  const safeWork = Math.max(0, Number(work) || 0)
+  const total = Math.max(1, Math.min(maxCells, safeCost > 0 ? Math.min(maxCells, Math.max(8, safeCost)) : 12))
+  if (safeCost <= 0) return {filled: 0, total, pct: 0}
+  const pct = Math.min(100, Math.round((safeWork / safeCost) * 100))
+  const filled = safeWork >= safeCost ? total : Math.min(total - (safeWork < safeCost ? 1 : 0), Math.floor((safeWork / safeCost) * total))
+  return {filled: Math.max(0, filled), total, pct}
+}
+
+export function resolveQuickBuildPlan({
+  cityId,
+  city,
+  item,
+  options = [],
+  planLength = 0,
+  isCultureMode = false,
+}) {
+  if (!city || !item) return {kind: 'blocked', actions: [], queueOnlyAction: null}
+  if (city.build === item) return {kind: 'active', actions: [], queueOnlyAction: null}
+
+  if (!city.build) {
+    const produce = options.find(a => a.type === 'PRODUCE' && a.city === cityId && a.item === item)
+    return produce
+      ? {kind: 'produce', actions: [produce], queueOnlyAction: null}
+      : {kind: 'blocked', actions: [], queueOnlyAction: null}
+  }
+
+  const queueIdx = (city.queue || []).indexOf(item)
+  if (queueIdx >= 0) {
+    const promote = options.find(a => a.type === 'PRIORITY' && a.city === cityId && a.index === queueIdx + 1)
+    return promote
+      ? {kind: 'promote', actions: [promote], queueOnlyAction: null}
+      : {kind: 'blocked', actions: [], queueOnlyAction: null}
+  }
+
+  if (isCultureMode) {
+    const queueAction = options.find(a => a.type === 'QUEUE' && a.city === cityId && a.item === item)
+    if (!queueAction) return {kind: 'blocked', actions: [], queueOnlyAction: null}
+    if (planLength <= 6) {
+      const newIndex = 1 + (city.queue?.length || 0)
+      return {
+        kind: 'switch',
+        actions: [queueAction, {type: 'PRIORITY', city: cityId, index: newIndex}],
+        queueOnlyAction: queueAction,
+      }
+    }
+    if (planLength <= 7) {
+      return {kind: 'queue', actions: [queueAction], queueOnlyAction: queueAction}
+    }
+  }
+  return {kind: 'blocked', actions: [], queueOnlyAction: null}
+}

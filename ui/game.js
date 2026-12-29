@@ -33,15 +33,18 @@ import {
 import {
   adjacentCityId,
   buildCityViewModel,
+  buildProductionProgressGrid,
   describeDeficitStatus,
   explainCityFoodAndGrowth,
+  formatCityHeaderData,
   formatSectorTooltip,
   formatYieldSymbols,
   layoutCitySceneOverlays,
   ownCityIds,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
-} from './city-view.mjs?v=polish1'
+  resolveQuickBuildPlan,
+} from './city-view.mjs?v=civ3'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -1190,8 +1193,8 @@ function anotherDialogIsOpen() {
 
 function renderCityProductionOptions(cityId, city) {
   const list = $('city-menu-options')
-  const operation = city.build && state.v.culture ? 'QUEUE' : 'PRODUCE'
   list.replaceChildren()
+  const isCultureMode = Boolean(state.v.culture)
   const faction = state.v.civs?.[city.c] ||
     (city.c === state.player ? state.v.economy : undefined)
   const techs = faction?.tech || []
@@ -1236,91 +1239,131 @@ function renderCityProductionOptions(cityId, city) {
     ['Weltwunder', wonderEntries],
   ]
 
+  const allOpts = options()
   for (const [groupTitle, entries] of groups) {
     if (!entries.length) continue
-    add(list, 'h4', groupTitle, 'city-menu-group-title').dataset.group = groupTitle
+    const groupHeading = add(list, 'h4', groupTitle, 'city-menu-group-title')
+    groupHeading.dataset.group = groupTitle
+    let groupHasAvailable = false
     for (const entry of entries) {
-      const row = add(list, 'article', undefined, 'city-menu-build')
-      row.dataset.group = groupTitle
-      if (groupTitle === 'Einheiten') {
-        const asset = window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)
-        const thumbSrc = asset?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c)
-        if (thumbSrc) {
-          const thumb = add(row, 'img', undefined, 'city-build-thumb')
-          thumb.src = thumbSrc
-          thumb.alt = entry.item
-          thumb.width = 54
-          thumb.height = 54
-          thumb.loading = 'lazy'
-          thumb.decoding = 'async'
-          if (asset?.fallback) {
-            thumb.onerror = () => {
-              if (thumb.src !== asset.fallback) thumb.src = asset.fallback
-              else thumb.onerror = null
-            }
-          }
-        }
-      }
-      const detail = add(row, 'div', undefined, 'city-menu-build-detail')
       const workCost = entry.definition[0]
       const rounds = productionRounds(workCost, workPerTurn)
+      const roundsShort = rounds === null ? '∞' : (rounds === 0 ? '1R' : rounds + 'R')
       const costText = workCost + ' Arbeit · ' + roundsText(rounds) +
         ' (+' + workPerTurn + ' Arbeit/Runde)'
-      row.title = [entry.item + ' · ' + costText + ' · kein Gold beim Bau',
-        workBreakdownTitle(factors)].filter(Boolean).join('\n')
-      add(detail, 'strong', entry.icon + ' ' + entry.item)
-      add(detail, 'span', entry.kind + ' · ' + costText +
-        (entry.requiredTech ? ' · ' + entry.requiredTech : ''), 'muted')
-      if (entry.effect) add(detail, 'small', entry.effect, 'city-menu-build-effect')
       const forecast = state.v.projectForecast?.[cityId]?.[entry.item]
-      if (forecast?.some(Boolean)) {
-        const labels = ['Nahrung','Arbeit','Gold','Wissen']
-        const changes = forecast.map((value,i)=>value ? (value>0?'+':'')+value+' '+labels[i] : '').filter(Boolean)
-        add(detail,'small','Stadtertrag nach Bau · '+changes.join(' · ')+' pro Runde vor Unterhalt','high-effect')
-      }
+      const forecastText = forecast?.some(Boolean)
+        ? ' · Ertrag: ' + forecast.map((value, i) => value ? (value > 0 ? '+' : '') + value + ' ' + ['N', 'A', 'G', 'W'][i] : '').filter(Boolean).join(' ')
+        : ''
       const reasons = []
       if ((entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude') && city.buildings?.includes(entry.item)) {
         reasons.push('Bereits errichtet')
       }
       if (entry.kind === 'Weltwunder' && wondersBuilt[entry.item]) {
-        const owner = wondersBuilt[entry.item].civ
-        reasons.push('Bereits errichtet von ' + profileName(owner))
+        reasons.push('Errichtet von ' + profileName(wondersBuilt[entry.item].civ))
       }
-      if (city.build && !state.v.culture) reasons.push('Aktiver Auftrag: ' + city.build)
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
-      if (!atLiveTurn()) reasons.push('Nicht dein aktiver Zug')
+      if (!atLiveTurn()) reasons.push('Nicht dein Zug')
       if (plan.length >= 8) reasons.push('Zugplan voll')
-      const action = options().find(item =>
-        item.type === operation && item.city === cityId && item.item === entry.item
-      )
-      if(!action && city.build===entry.item) reasons.push('In Arbeit')
-      if(!action && city.queue?.includes(entry.item)) reasons.push('Bereits eingeplant')
-      if (!reasons.length && !action) reasons.push('Derzeit nicht verfügbar')
 
-      if (action && !reasons.length) {
-        const button = add(row, 'button', operation === 'QUEUE' ? 'Einreihen' : 'Bauen')
-        button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
-          ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold' +
-          (breakdown ? ' (' + breakdown + ')' : '')
-        button.dataset.action = ''
-        button.onclick = () => {
-          const currentAction = options().find(item =>
-            item.type === operation && item.city === cityId && item.item === entry.item
-          )
-          if (!currentAction || busy || !atLiveTurn()) {
-            write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
-            renderCityMenu(cityId)
-            return
+      const resolved = resolveQuickBuildPlan({
+        cityId, city, item: entry.item, options: allOpts,
+        planLength: plan.length, isCultureMode,
+      })
+      if (resolved.kind === 'active') reasons.push('Aktiv')
+      else if (resolved.kind === 'blocked' && !reasons.length) {
+        if (city.build && !isCultureMode) reasons.push('Aktiv: ' + city.build)
+        else reasons.push('Derzeit nicht verfügbar')
+      }
+
+      const isAvailable = resolved.actions.length > 0 || resolved.kind === 'active'
+      if (isAvailable) groupHasAvailable = true
+
+      const row = add(list, 'article', undefined,
+        'city-menu-build city-quick-chip' +
+          (resolved.kind === 'active' ? ' is-active' : '') +
+          (!isAvailable ? ' is-locked' : '')
+      )
+      row.dataset.group = groupTitle
+      row.dataset.available = isAvailable ? '1' : '0'
+      row.title = [
+        entry.item + ' (' + entry.kind + ') · ' + costText + ' · kein Gold beim Bau',
+        entry.effect,
+        forecastText ? forecastText.slice(3) : '',
+        workBreakdownTitle(factors),
+      ].filter(Boolean).join('\n')
+
+      const thumbSrc = groupTitle === 'Einheiten'
+        ? (window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c))
+        : null
+      if (thumbSrc) {
+        const thumb = add(row, 'img', undefined, 'city-build-thumb')
+        thumb.src = thumbSrc
+        thumb.alt = ''
+        thumb.width = 28
+        thumb.height = 28
+        thumb.loading = 'lazy'
+        thumb.decoding = 'async'
+        const fallback = window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.fallback
+        if (fallback) {
+          thumb.onerror = () => {
+            if (thumb.src !== fallback) thumb.src = fallback
+            else thumb.onerror = null
           }
-          preview([...plan, currentAction])
-          if (!state.v.culture) dismissCityMenu()
+        }
+      }
+
+      const executeChoice = (mode = 'primary') => {
+        if (busy || !atLiveTurn()) {
+          write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
+          renderCityMenu(cityId)
+          return
+        }
+        const liveResolved = resolveQuickBuildPlan({
+          cityId, city, item: entry.item, options: options(),
+          planLength: plan.length, isCultureMode,
+        })
+        const nextActions = mode === 'queue' && liveResolved.queueOnlyAction
+          ? [liveResolved.queueOnlyAction]
+          : liveResolved.actions
+        if (!nextActions.length) {
+          write('msg', 'Der Bauauftrag ist nicht mehr verfügbar.')
+          renderCityMenu(cityId)
+          return
+        }
+        preview([...plan, ...nextActions])
+        if (!isCultureMode) dismissCityMenu()
+      }
+
+      if (resolved.actions.length > 0) {
+        const pick = add(row, 'button', undefined, 'city-chip-btn')
+        pick.type = 'button'
+        pick.dataset.action = ''
+        pick.setAttribute('aria-label',
+          (resolved.kind === 'switch' ? 'Sofort wechseln zu ' : resolved.kind === 'promote' ? 'Vorziehen: ' : 'Bauen: ') +
+          entry.item + ' (' + roundsShort + ', ' + workCost + ' Arbeit)')
+        const top = add(pick, 'span', entry.icon + ' ' + entry.item, 'city-chip-name')
+        top.dataset.kind = entry.kind
+        add(pick, 'span', roundsShort + ' · ' + workCost + 'A' + forecastText, 'city-chip-meta')
+        pick.onclick = () => executeChoice('primary')
+
+        if (resolved.queueOnlyAction && resolved.kind === 'switch') {
+          const qBtn = add(row, 'button', '+', 'city-chip-queue-btn')
+          qBtn.type = 'button'
+          qBtn.title = entry.item + ' hinten in die Warteschlange einreihen'
+          qBtn.setAttribute('aria-label', entry.item + ' einreihen')
+          qBtn.onclick = e => { e.stopPropagation(); executeChoice('queue') }
         }
       } else {
-        add(row, 'span', reasons.join(' · '), 'city-menu-build-status')
+        const detail = add(row, 'div', undefined, 'city-menu-build-detail')
+        add(detail, 'strong', entry.icon + ' ' + entry.item)
+        add(detail, 'span', (resolved.kind === 'active' ? 'Aktiv · ' : '') +
+          (reasons[0] || roundsShort + ' · ' + workCost + 'A'), 'city-menu-build-status')
       }
     }
+    groupHeading.dataset.available = groupHasAvailable ? '1' : '0'
   }
 }
 
@@ -1422,10 +1465,33 @@ function renderCityDiorama(cityId, city, town) {
   const citizensBar = add(host, 'div', undefined, 'city-citizens-strip')
   citizensBar.setAttribute('aria-label', 'Bürger und Spezialisten')
   add(citizensBar, 'span', 'Bürger (' + model.pop + '):', 'muted')
+  const specActions = atLiveTurn() ? options().filter(a => a.type === 'SPECIALIST' && a.city === cityId) : []
+  const addSpecAction = specActions.find(a => a.delta === 1) || null
   for (const citizen of model.citizens) {
     const face = citizen.isSpecialist ? '🎓' : citizen.mood === 'happy' ? '🙂' : citizen.mood === 'unhappy' ? '😠' : '🧑'
-    const badge = add(citizensBar, 'span', face + (citizen.isSpecialist ? ' ' + citizen.role : ''), 'city-citizen-badge is-' + citizen.mood)
-    badge.title = citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood])
+    const labelText = face + (citizen.isSpecialist ? ' ' + citizen.role : '')
+    const removeAction = citizen.isSpecialist
+      ? specActions.find(a => a.delta === -1 && a.role === citizen.role)
+      : null
+    const clickAction = citizen.isSpecialist ? removeAction : addSpecAction
+    if (clickAction) {
+      const btn = add(citizensBar, 'button', labelText, 'city-citizen-badge is-clickable is-' + citizen.mood)
+      btn.type = 'button'
+      btn.title = citizen.isSpecialist
+        ? citizen.role + ' · Klick: wieder auf Felder einteilen'
+        : citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood]) +
+          ' · Klick: als ' + clickAction.role + ' einsetzen'
+      btn.onclick = () => {
+        if (busy || !atLiveTurn() || plan.length >= 8) return
+        preview([...plan, clickAction])
+      }
+    } else {
+      const badge = add(citizensBar, 'span', labelText, 'city-citizen-badge is-' + citizen.mood)
+      badge.title = citizen.role + ' · ' + ({happy: 'zufrieden', unhappy: 'unruhig', content: 'ausgeglichen'}[citizen.mood])
+    }
+  }
+  if (town?.slots) {
+    add(citizensBar, 'small', 'Spez. ' + (city.specialists?.length || 0) + '/' + town.slots, 'city-spec-count')
   }
 }
 
@@ -1470,10 +1536,39 @@ function renderCityMenu(cityId) {
   $('city-menu-title').textContent = town && city.name ? profileName(city.c) + ' · ' + city.name : cityName(city)
   const econ = economy()
   $('city-menu-meta').textContent =
-    'Antike · Runde ' + state.round + ' · Feld ' + city.p + ' · ' + city.pop + ' Bevölkerung · ' +
-    city.hp + '/' + maxHp + ' LP' +
-    (econ ? ' · Schatzkammer ' + econ.gold + ' Gold' : '') +
-    (town ? ' · Kultur ' + town.culture : '')
+    'Antike · R' + state.round + ' · Pop ' + city.pop + ' · ' + city.hp + '/' + maxHp + ' LP' +
+    (econ ? ' · ' + econ.gold + ' Gold' : '')
+
+  const supply = state.v.citySupply?.[cityId]
+  const headerData = formatCityHeaderData({
+    city, town, citySupply: supply, empireSupply: state.v.supply || {},
+  })
+  const headerRes = $('city-header-resources')
+  if (headerRes) {
+    headerRes.replaceChildren()
+    const shown = headerData.resources.slice(0, 6)
+    if (!shown.length) {
+      add(headerRes, 'span', 'Keine Ressourcen', 'city-res-empty')
+    } else {
+      for (const r of shown) {
+        const pill = add(headerRes, 'span', resourceName(r.name) + ' ×' + r.count,
+          'city-res-pill' + (r.local ? ' is-local' : ''))
+        pill.title = r.name + (r.local ? ' (lokal in dieser Stadt)' : ' (im Reich)')
+      }
+    }
+  }
+  const headerCul = $('city-header-culture')
+  if (headerCul) {
+    headerCul.replaceChildren()
+    if (headerData.hasCulture) {
+      add(headerCul, 'strong', '♜ ' + headerData.culture + ' (+' + headerData.rate + '/R)')
+      add(headerCul, 'small', headerData.borderTurns != null
+        ? 'Grenze in ' + headerData.borderTurns + 'R'
+        : headerData.nextBorder != null ? 'Ziel: ' + headerData.nextBorder : 'Max. Stufe')
+    } else {
+      add(headerCul, 'small', 'Feld ' + city.p)
+    }
+  }
   renderCityDiorama(cityId, city, town)
 
   const cityViewModel = buildCityViewModel({
@@ -1508,59 +1603,62 @@ function renderCityMenu(cityId) {
   const foodToneClass = foodReport?.tone === 'negative' ? ' is-negative' : foodReport?.tone === 'stalled' ? ' is-stalled' : ''
   const foodStat = add(cityStats, 'div', undefined, 'city-menu-stat' + foodToneClass)
   if (foodReport?.tooltip) foodStat.title = foodReport.tooltip
-  add(foodStat, 'span', 'Nahrung & Wachstum', 'city-menu-stat-label')
-  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' · ' + (growth >= 0 ? '+' : '') + growth + '/R')
-  add(foodStat, 'small', growthTurns === null ? (foodReport?.headline || 'Wachstum wartet auf Nahrung') :
-    'Wachstum in ' + growthTurns + (growthTurns === 1 ? ' Runde' : ' Runden'))
-  if (foodReport?.summaryLine) {
-    const foodHint = add(foodStat, 'small', foodReport.summaryLine, 'city-food-factors' + foodToneClass)
-    foodHint.title = foodReport.tooltip
-  }
+  add(foodStat, 'span', 'Nahrung · Wachstum', 'city-menu-stat-label')
+  add(foodStat, 'strong', city.food + ' / ' + foodTarget + ' (' + (growth >= 0 ? '+' : '') + growth + '/R)')
+  addBar(foodStat, city.food, foodTarget, 'progress-food')
+  add(foodStat, 'small', growthTurns === null ? (foodReport?.headline || 'Stagniert') :
+    'Wachstum in ' + growthTurns + 'R')
+
   const factors = workFactors(cityId)
   const breakdown = workBreakdownText(factors)
-  for (const [label, value] of [['Arbeit', income[1]], ['Gold', income[2]], ['Wissen', income[3]]]) {
-    const stat = add(cityStats, 'div', undefined, 'city-menu-stat')
-    add(stat, 'span', label, 'city-menu-stat-label')
-    add(stat, 'strong', '+' + (value || 0) + '/R')
-    if (label === 'Arbeit' && breakdown) {
-      const hint = add(stat, 'small', breakdown, 'city-work-factors')
-      hint.title = workBreakdownTitle(factors)
-    }
+  const workStat = add(cityStats, 'div', undefined, 'city-menu-stat')
+  add(workStat, 'span', 'Produktion', 'city-menu-stat-label')
+  add(workStat, 'strong', '+' + (income[1] || 0) + ' Arbeit/R')
+  if (breakdown) {
+    const hint = add(workStat, 'small', breakdown, 'city-work-factors')
+    hint.title = workBreakdownTitle(factors)
   }
 
-  const supply = state.v.citySupply?.[cityId]
-  if (supply) {
-    const stat = add(cityStats,'div',undefined,'city-menu-stat city-supply')
-    add(stat,'span','Wirtschaft im Umland','city-menu-stat-label')
-    add(stat,'strong',supply.resources.map(resourceName).join(' · ') || 'Keine Rohstoffe erschlossen')
-    if (supply.bonus) add(stat,'small','Wirtschaftsbonus · ' + yields(supply.bonus))
-    add(stat,'small','Nahrung ' + supply.food + ' · Gesundheit ' + (town?.health ?? supply.health))
-      .title='Versorgungsindikator aus erschlossenen Rohstoffen. Die Seuchenlage steht im Stadtmenü auf der Seite Versorgung.'
+  const tradeStat = add(cityStats, 'div', undefined, 'city-menu-stat')
+  add(tradeStat, 'span', 'Handel · Forschung', 'city-menu-stat-label')
+  add(tradeStat, 'strong', '🪙 +' + (income[2] || 0) + ' · 📜 +' + (income[3] || 0))
+  if (supply?.bonus?.some(Boolean)) {
+    add(tradeStat, 'small', 'Rohstoffbonus ' + yields(supply.bonus))
+  } else if (town) {
+    add(tradeStat, 'small', 'Unterhalt ' + town.upkeep + ' G/R · Zufriedenheit ' + (town.happiness > 0 ? '+' : '') + town.happiness)
   }
 
   const active = $('city-menu-active')
   active.replaceChildren()
   if (city.build) {
-    add(active, 'strong', city.build + ' · ' + (city.work || 0) + ' / ' +
-      productionCostValue + ' Arbeit')
-    addBar(active, city.work || 0, productionCostValue, 'progress-work')
-    add(active, 'span',
-      productionTurns === null ? '∞ – keine Produktion pro Runde' :
-        productionTurns === 0 ? 'Diese Runde fertig' :
-          productionTurns + (productionTurns === 1 ? ' Runde verbleibend' : ' Runden verbleibend'),
-      'city-menu-production-turns')
-    if (breakdown) {
-      const hint = add(active, 'small',
-        '+' + workPerTurn + ' Arbeit/Runde: ' + breakdown, 'city-work-factors')
-      hint.title = workBreakdownTitle(factors)
+    const activeIcon = state.units?.[city.build]
+      ? (window.MeridianScreens?.unitIcon(city.build) || '⚔')
+      : (monumentIcon(city.build) || window.MeridianScreens?.buildingIcon(city.build) || '🏛')
+    const headRow = add(active, 'div', undefined, 'city-active-head')
+    add(headRow, 'strong', activeIcon + ' ' + city.build)
+    add(headRow, 'span',
+      productionTurns === null ? '∞' : productionTurns === 0 ? 'fertig' : productionTurns + 'R',
+      'city-active-turns')
+    const gridData = buildProductionProgressGrid(city.work || 0, productionCostValue, 16)
+    const shieldGrid = add(active, 'div', undefined, 'city-shield-grid')
+    shieldGrid.setAttribute('role', 'progressbar')
+    shieldGrid.setAttribute('aria-valuemin', '0')
+    shieldGrid.setAttribute('aria-valuemax', String(productionCostValue))
+    shieldGrid.setAttribute('aria-valuenow', String(city.work || 0))
+    shieldGrid.title = (city.work || 0) + ' / ' + productionCostValue + ' Arbeit (' + gridData.pct + '%)'
+    for (let sIdx = 0; sIdx < gridData.total; sIdx += 1) {
+      add(shieldGrid, 'span', '', 'city-shield-cell' + (sIdx < gridData.filled ? ' is-filled' : ''))
     }
+    const metaRow = add(active, 'div', undefined, 'city-active-meta')
+    add(metaRow, 'span', (city.work || 0) + ' / ' + productionCostValue + ' Arbeit (+' + workPerTurn + '/R)')
     const rushAction = options().find(item => item.type === 'RUSH_BUY' && item.city === cityId)
     if (rushAction) {
       const advisorRow = state.v.economyAdvisor?.cities?.find(row => row.id === cityId)
       const rushCost = advisorRow?.rush_cost ?? Math.ceil(remainingWork / 2)
-      const rush = add(active, 'button', 'Beschleunigen · ' + rushCost + ' Gold')
-      rush.title = 'Restliche ' + (advisorRow?.work_remaining ?? remainingWork) +
-        ' Arbeit mit Gold sofort abschließen'
+      const rush = add(metaRow, 'button', '⚡ ' + rushCost + 'G')
+      rush.type = 'button'
+      rush.title = 'Beschleunigen · Restliche ' + (advisorRow?.work_remaining ?? remainingWork) +
+        ' Arbeit sofort für ' + rushCost + ' Gold abschließen'
       rush.onclick = () => {
         const current = options().find(item => item.type === 'RUSH_BUY' && item.city === cityId)
         if (!current || busy || !atLiveTurn()) {
@@ -1572,13 +1670,13 @@ function renderCityMenu(cityId) {
         dismissCityMenu()
       }
     } else if (deficitInfo.goldLocked && remainingWork > 0) {
-      add(active, 'small', '🔒 Beschleunigen gesperrt (Schatzkammer im Minus · ' + deficitInfo.stageTitle + ')', 'high-alert')
+      add(metaRow, 'small', '🔒 Gold gesperrt', 'high-alert')
     }
   } else {
     add(active, 'strong', 'Produktion frei')
-    if (cityMenuWasQueued && cityMenuId === cityId) {
-      add(active, 'span', 'Der letzte Auftrag wurde fertiggestellt.', 'city-menu-production-turns')
-    }
+    add(active, 'span', cityMenuWasQueued && cityMenuId === cityId
+      ? 'Letzter Auftrag abgeschlossen – unten direkt wählen.'
+      : 'Wähle unten per Klick einen Bauauftrag.', 'city-menu-production-turns')
   }
   renderCityProductionOptions(cityId, city)
 
@@ -1587,15 +1685,41 @@ function renderCityMenu(cityId) {
   if (city.buildings?.length) {
     for (const building of city.buildings) {
       const icon = monumentIcon(building) || window.MeridianScreens?.buildingIcon(building) || '🏛'
-      add(buildings, 'li', icon + ' ' + building)
+      const li = add(buildings, 'li', undefined, 'city-bldg-row')
+      add(li, 'span', icon + ' ' + building, 'city-bldg-name')
+      const eff = state.buildingEffects?.[building]
+      if (eff) add(li, 'small', eff, 'city-bldg-eff')
     }
   } else {
-    add(buildings, 'li', 'Keine Gebäude')
+    add(buildings, 'li', 'Keine Gebäude', 'muted')
   }
   if (city.wonders?.length) {
     for (const wonder of city.wonders) {
       const icon = monumentIcon(wonder) || window.MeridianScreens?.wonderIcon(wonder) || '✦'
-      add(buildings, 'li', icon + ' ' + wonder + ' (Weltwunder)')
+      const li = add(buildings, 'li', undefined, 'city-bldg-row is-wonder')
+      add(li, 'span', icon + ' ' + wonder, 'city-bldg-name')
+      const eff = state.wonderEffects?.[wonder]
+      if (eff) add(li, 'small', eff, 'city-bldg-eff')
+    }
+  }
+
+  const luxuryBox = $('city-menu-luxury')
+  if (luxuryBox) {
+    luxuryBox.replaceChildren()
+    const luxList = headerData.resources.filter(r => r.category === 'luxury')
+    const luxCount = luxList.length
+    if (luxCount) {
+      const chips = add(luxuryBox, 'div', undefined, 'city-lux-chips')
+      for (const r of luxList) {
+        add(chips, 'span', resourceName(r.name), 'city-lux-pill')
+      }
+      add(luxuryBox, 'small', 'Luxus-Zufriedenheit: +' + Math.min(3, luxCount), 'muted')
+    } else {
+      add(luxuryBox, 'small', 'Keine Luxusgüter erschlossen', 'muted')
+    }
+    const activeDeals = (state.v.contracts || []).filter(d => d.active)
+    if (activeDeals.length) {
+      add(luxuryBox, 'small', activeDeals.length + (activeDeals.length === 1 ? ' aktiver Handelsvertrag' : ' aktive Handelsverträge'), 'high-effect')
     }
   }
 
@@ -1605,11 +1729,12 @@ function renderCityMenu(cityId) {
     unit.p === city.p && unit.c === city.c
   )
   if (!units.length) {
-    add(garrison, 'p', 'Keine eigene Einheit in der Stadt.', 'muted')
+    add(garrison, 'p', 'Keine Garnison.', 'muted')
   } else {
     for (const [unitId, unit] of units) {
-      add(garrison, 'p', unit.k + ' ' + unitId + ' · ' + unit.hp + '/' +
-        (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · verschanzt' : ''))
+      const icon = window.MeridianScreens?.unitIcon(unit.k) || '⚔'
+      add(garrison, 'p', icon + ' ' + unit.k + ' (' + unitId + ') · ' + unit.hp + '/' +
+        (unit.maxHp || unitMaxHp(unit.k)) + ' LP' + (unit.fortified ? ' · 🛡' : ''), 'city-garrison-row')
     }
   }
   const healthSection = $('city-menu-health-summary')
@@ -1619,8 +1744,8 @@ function renderCityMenu(cityId) {
     const dState = diseaseState(city)
     if (dState || town) {
       healthSection.hidden = false
-      if (town) add(healthBody, 'p', 'Gesundheit: ' + town.health + ' · Zufriedenheit: ' + (town.happiness > 0 ? '+' : '') + town.happiness)
-      if (dState) add(healthBody, 'p', 'Seuchenlage: ' + phaseText(dState), dState.phase === 'crisis' ? 'high-alert' : 'muted')
+      if (town) add(healthBody, 'small', 'Gesundheit ' + town.health + ' · Stabilität ' + (town.stability > 0 ? '+' : '') + town.stability)
+      if (dState) add(healthBody, 'small', ' · Seuche: ' + phaseText(dState), dState.phase === 'crisis' ? 'high-alert' : 'muted')
     } else {
       healthSection.hidden = true
     }
@@ -1641,8 +1766,8 @@ function openCityMenu(cityId, fromQueue = false) {
     pendingCityMenus = pendingCityMenus.filter(id => id !== cityId)
   }
   cityMenuId = cityId
-  dialog.dataset.page = fromQueue ? 'Produktion' : 'Übersicht'
-  dialog.dataset.group = 'Alle'
+  dialog.dataset.page = 'Übersicht'
+  dialog.dataset.group = 'Verfügbar'
   dialog.querySelector('.city-menu-shell').scrollTop = 0
   cityMenuWasQueued = fromQueue || wasPending
   selected = city.p

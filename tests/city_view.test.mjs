@@ -5,13 +5,16 @@ import {models} from '../ui/world-models.js'
 import {
   adjacentCityId,
   buildCityViewModel,
+  buildProductionProgressGrid,
   describeDeficitStatus,
   explainCityFoodAndGrowth,
+  formatCityHeaderData,
   formatSectorTooltip,
   formatYieldSymbols,
   layoutCitySceneOverlays,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
+  resolveQuickBuildPlan,
 } from '../ui/city-view.mjs'
 
 const sampleCities = {
@@ -311,4 +314,53 @@ test('describeDeficitStatus and explainCityFoodAndGrowth expose locks, bankruptc
   assert.ok(foodReport.deductions.some(d => d.includes('Bevölkerungsbedarf')))
   assert.ok(foodReport.deductions.some(d => d.includes('Überlastung (5/3 Kapazität)')))
   assert.ok(foodReport.deductions.some(d => d.includes('Unruhen-Drossel')))
+})
+
+test('formatCityHeaderData, buildProductionProgressGrid, and resolveQuickBuildPlan power Civ-3 City Screen', () => {
+  const hdr = formatCityHeaderData({
+    city: {culture: 12},
+    town: {culture: 14, rate: 3, nextBorder: 25},
+    citySupply: {resources: ['Eisen', 'Weizen']},
+    empireSupply: {Eisen: 2, Weizen: 1, Gold: 1},
+  })
+  assert.equal(hdr.resources[0].name, 'Eisen')
+  assert.equal(hdr.resources[0].local, true)
+  assert.equal(hdr.resources[0].count, 2)
+  assert.ok(hdr.resources.some(r => r.name === 'Gold' && !r.local && r.category === 'luxury'))
+  assert.equal(hdr.borderTurns, 4)
+
+  const grid = buildProductionProgressGrid(7, 14, 16)
+  assert.equal(grid.pct, 50)
+  assert.equal(grid.total, 14)
+  assert.equal(grid.filled, 7)
+
+  // Empty city -> PRODUCE
+  const produce = {type: 'PRODUCE', city: '37', item: 'Siedler'}
+  assert.equal(resolveQuickBuildPlan({
+    cityId: '37', city: {build: null, queue: []}, item: 'Siedler',
+    options: [produce], planLength: 0, isCultureMode: true,
+  }).kind, 'produce')
+
+  // Active item -> active
+  assert.equal(resolveQuickBuildPlan({
+    cityId: '37', city: {build: 'Wache', queue: []}, item: 'Wache',
+    options: [], planLength: 0, isCultureMode: true,
+  }).kind, 'active')
+
+  // Queued item -> PRIORITY promote
+  const promote = {type: 'PRIORITY', city: '37', index: 1}
+  assert.equal(resolveQuickBuildPlan({
+    cityId: '37', city: {build: 'Wache', queue: ['Markt']}, item: 'Markt',
+    options: [promote], planLength: 0, isCultureMode: true,
+  }).kind, 'promote')
+
+  // Active build switch in culture mode -> QUEUE + PRIORITY preserving previous work
+  const qOpt = {type: 'QUEUE', city: '37', item: 'Kornspeicher'}
+  const switched = resolveQuickBuildPlan({
+    cityId: '37', city: {build: 'Wache', queue: []}, item: 'Kornspeicher',
+    options: [qOpt], planLength: 0, isCultureMode: true,
+  })
+  assert.equal(switched.kind, 'switch')
+  assert.deepEqual(switched.actions, [qOpt, {type: 'PRIORITY', city: '37', index: 1}])
+  assert.deepEqual(switched.queueOnlyAction, qOpt)
 })
