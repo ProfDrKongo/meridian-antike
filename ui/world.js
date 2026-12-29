@@ -5,9 +5,10 @@ import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=6'
 import {motion} from './world-motion.js?v=units3'
 import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=cityscene1'
+import {models} from './world-models.js?v=cityscene2'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
+import {MAP_UNIT_SPRITES, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites1'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -109,6 +110,28 @@ export function createWorld(host, fallback, forceCPU=false) {
   const vegetation = new T.Group(), land = new T.Group(), armies = new T.Group()
   scene.add(land,vegetation,armies)
   let data,cells,ground,flora,actors,forestKey,landKey,armyKey,loop,last=0,dirty=true
+  let spriteRevision=0, loadedSpriteKey=''
+  const spriteCache=new Map()
+  if(typeof Image!=='undefined'){
+    for(const [kind,entry] of Object.entries(MAP_UNIT_SPRITES)){
+      const img=new Image()
+      img.decoding='async'
+      img.onload=()=>{
+        spriteRevision++
+        armyKey=null
+        dirty=true
+      }
+      img.src=entry.src
+      spriteCache.set(kind,{img,entry})
+    }
+  }
+  function readySpriteKinds(){
+    const kinds=new Set()
+    for(const [kind,{img}] of spriteCache){
+      if(img.complete && img.naturalWidth>0) kinds.add(kind)
+    }
+    return kinds
+  }
   let w,h,scale,cx,cz,angle,zoom,grid=false,cursor=-1,hover=-1
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const ray = new T.Raycaster()
@@ -357,6 +380,47 @@ export function createWorld(host, fallback, forceCPU=false) {
       }
     }
     if(cells[hover]) outline(cells[hover],'#fff9de',1.3,.93)
+    const cityCells=new Set(data.pieces.filter(p=>p.k==='Stadt').map(p=>p.p))
+    const spriteStacks=new Map()
+    for(const p of data.pieces){
+      if(!cells[p.p] || p.k==='Stadt') continue
+      if(!spriteStacks.has(p.p)) spriteStacks.set(p.p,[])
+      spriteStacks.get(p.p).push(p)
+    }
+    for(const [cellIdx,stack] of spriteStacks){
+      const c=cells[cellIdx], inside=cityCells.has(cellIdx)
+      const visible=stack.slice(0,5)
+      visible.forEach((p,i)=>{
+        const entry=resolveMapSprite(p.k)
+        const cached=spriteCache.get(p.k)
+        if(!entry || !cached?.img?.complete || !cached.img.naturalWidth) return
+        const slot=unitSpriteSlot(i,visible.length,inside)
+        const shift=shifts?.get(p.id)?.offset
+        const wx=c.x+slot.dx+(shift?.x||0)
+        const wz=c.z+slot.dz+(shift?.z||0)
+        const [sx,sy]=point(wx,wz,.04)
+        const color=data.colors[p.c] || '#eed7a6'
+        const rect=computeSpriteDrawRect({
+          x:sx, y:sy, hexScale:scale,
+          imgWidth:cached.img.naturalWidth, imgHeight:cached.img.naturalHeight,
+          entry, unitScale:slot.unitScale,
+        })
+        ctx.save()
+        ctx.beginPath()
+        ctx.ellipse(sx,sy,Math.max(8,scale*.34*slot.unitScale),Math.max(4,scale*.15*slot.unitScale),0,0,Math.PI*2)
+        ctx.fillStyle='#0a100d88'
+        ctx.fill()
+        ctx.strokeStyle=p.used?'#7a7468':color
+        ctx.lineWidth=p.used?1.2:2
+        ctx.stroke()
+        if(p.used){
+          ctx.globalAlpha=0.72
+          ctx.filter='grayscale(45%) brightness(88%)'
+        }
+        ctx.drawImage(cached.img,rect.dx,rect.dy,rect.dw,rect.dh)
+        ctx.restore()
+      })
+    }
     ctx.textAlign='center'
     ctx.font='bold 13px Georgia'
     for(const p of data.pieces){
@@ -607,11 +671,14 @@ export function createWorld(host, fallback, forceCPU=false) {
         transition=motion(T,effects,before,data,cells,ground.height)
       }
     }
-    const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources])
-    if(armyKey!==units){
+    const readyKinds=readySpriteKinds()
+    const nextSpriteKey=[...readyKinds].sort().join(',')
+    const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources,nextSpriteKey,spriteRevision])
+    if(armyKey!==units || loadedSpriteKey!==nextSpriteKey){
       release(armies)
-      actors=models(T,armies,data,cells,ground.height)
+      actors=models(T,armies,{...data,skipSpriteUnits:readyKinds},cells,ground.height)
       armyKey=units
+      loadedSpriteKey=nextSpriteKey
     }
     if(flight && data.focus === true && cells[data.selected]) stopFlight()
     if(!flight && data.focus && cells[data.selected]){

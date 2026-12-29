@@ -6,6 +6,12 @@ import vm from 'node:vm'
 import {fileURLToPath} from 'node:url'
 import * as T from '../ui/vendor/three.module.js'
 import {models} from '../ui/world-models.js'
+import {
+  MAP_UNIT_SPRITES,
+  computeSpriteDrawRect,
+  resolveMapSprite,
+  unitSpriteSlot,
+} from '../ui/world-sprites.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ALL_UNITS = [
@@ -134,4 +140,38 @@ test('MeridianScreens resolves every catalog unit to an existing painted image a
     assert.equal(resolved.sprite, entry.path)
     assert.equal(resolved.fallback, entry.fallback)
   }
+})
+
+test('world-sprites anchors all 4 webp billboards onto hex footpoints and world-models skips duplicates', () => {
+  for (const [kind, entry] of Object.entries(MAP_UNIT_SPRITES)) {
+    const resolved = resolveMapSprite(kind)
+    assert.deepEqual(resolved, entry)
+    assert.ok(fs.existsSync(path.join(root, entry.src.slice(1))), `missing map sprite ${entry.src}`)
+    const rect = computeSpriteDrawRect({
+      x: 200,
+      y: 300,
+      hexScale: 48,
+      imgWidth: 1024,
+      imgHeight: 1024,
+      entry,
+      unitScale: 1,
+    })
+    assert.equal(Math.round(rect.dw), Math.round(rect.dh), 'square source must keep 1:1 aspect ratio')
+    const footY = rect.dy + rect.dh * entry.footAnchorY
+    assert.ok(Math.abs(footY - 300) < 0.01, `${kind} footpoint must sit exactly on projected hex center`)
+    const slot = unitSpriteSlot(0, 1, false)
+    assert.equal(slot.unitScale, 1)
+  }
+  assert.equal(resolveMapSprite('Unbekannt'), null)
+
+  // Verify world-models.js cleanly skips sprite-backed units when requested (no duplicate 3D figure)
+  const cells = [{x: 0, z: 0, kind: 'Aue'}]
+  const pieces = [{id: 'units:1', k: 'Schütze', c: 'A', p: 0, hp: 8, maxHp: 8}]
+  const fullGroup = new T.Group()
+  models(T, fullGroup, {pieces}, cells, () => 0)
+  const fullCount = fullGroup.children.reduce((s, m) => s + m.count, 0)
+  const skipGroup = new T.Group()
+  models(T, skipGroup, {pieces, skipSpriteUnits: new Set(['Schütze'])}, cells, () => 0)
+  const skipCount = skipGroup.children.reduce((s, m) => s + m.count, 0)
+  assert.ok(fullCount > 20 && skipCount === 0, `expected Schütze 3D figure skipped (${skipCount} vs ${fullCount})`)
 })

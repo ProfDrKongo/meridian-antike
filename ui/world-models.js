@@ -1386,12 +1386,16 @@ export function models(T, group, data, cells, height) {
   const CITY_GARRISON_SLOTS = [
     [.36, .53], [-.36, .53], [.0, .61], [.52, .22], [-.52, .22],
   ]
+  const skipKinds = data.skipSpriteUnits instanceof Set
+    ? data.skipSpriteUnits
+    : Array.isArray(data.skipSpriteUnits) ? new Set(data.skipSpriteUnits) : null
   for(const [p,stack] of stacks) {
     const {x,z}=cells[p], inside=towns.has(p)
     const visible=stack.slice(0,5)
     const n=visible.length
     const unitScale=inside ? (n>2?.56:n>1?.61:.67) : (n===1?1 : n===2?.82 : n===3?.75 : n===4?.70 : .65)
     visible.forEach((piece,i)=>{
+      if(skipKinds?.has(piece.k)) return
       const [dx,dz]=inside ? CITY_GARRISON_SLOTS[i] : STACK_FORMATIONS[n][i]
       unitId=piece.id
       unit(piece,x+dx,z+dz,unitScale)
