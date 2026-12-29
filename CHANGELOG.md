@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## KI-Integrationsprüfung
+
+- Die Strategie-KI kann mehrstufige Forschungsziele über den Technologiebaum verfolgen. Ungültige Stadtaufträge erhalten beim zweiten Versuch den gültigen Nummernbereich.
+- Zehn Runden mit lokalem Ollama und ergänzender F2/F4-Prüfung sind in `reports/ai-live-check.md` dokumentiert.
+
 ## Diplomatie und Rohstoffhandel
 
 - F2 führt die Warenbilanz und den frei handelbaren Bestand. F4 zeigt Erstkontakt, Beziehungen und Verhandlungsstand. Beide öffnen den jeweiligen Hof.

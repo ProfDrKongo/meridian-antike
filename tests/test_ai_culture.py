@@ -73,6 +73,9 @@ class CivicChoices(unittest.IsolatedAsyncioTestCase):
         requests, task = orders(w, "CITY:99999", f"CITY:{number}")
         result, event = await task
         self.assertEqual(len(requests), 2)
+        feedback = requests[1]["messages"][-1]["content"]
+        self.assertIn(f'"CITY:0" bis "CITY:{len(menu)-1}"', feedback)
+        self.assertIn("target null", feedback)
         self.assertIn(f"{number} 37 PRODUCE Brunnen", requests[0]["messages"][0]["content"])
         self.assertEqual(event["source"], "Ollama")
         self.assertEqual(event["actions"], [wanted, END])

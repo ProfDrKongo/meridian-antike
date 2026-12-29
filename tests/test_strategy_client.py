@@ -46,6 +46,26 @@ class StrategyClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(world["plans"]["A"],event["strategy"])
         self.assertEqual(event["strategy"]["expires_turn"], 1+ai.PLAN_ROUNDS)
 
+    async def test_research_target_retry_and_queue(self):
+        world = new_hex(19)
+        answers = iter(["Unbekannt", "Belagerung"])
+        def handler(request):
+            self.assertIn("Belagerung", json.loads(request.content)["messages"][0]["content"])
+            return reply(target=next(answers))
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            after, event = await ai.decide(world, client)
+        self.assertEqual(len(event["attempts"]), 2)
+        ai.check(dict(reason=event["reason"], actions=event["actions"]))
+        self.assertIn(dict(type="RESEARCH_TARGET", tech="Belagerung"), event["actions"])
+        self.assertEqual(after["civs"]["A"]["goal"], "Maurer")
+        self.assertEqual(after["civs"]["A"]["research_target"], "Belagerung")
+        for side in "BCD":
+            after = ActionValidator.run(after, side, [END])
+        _, routine = await ai.decide(after)
+        self.assertEqual(routine["source"], "Engine-Routine")
+        self.assertFalse(any(a["type"].startswith("RESEARCH") for a in routine["actions"]))
+
     async def test_guard_and_fallback(self):
         requests = []
 
@@ -100,7 +120,7 @@ class StrategyClient(unittest.IsolatedAsyncioTestCase):
             calls = []
             def handler(request):
                 calls.append(json.loads(request.content))
-                return reply("RESEARCH", "Archiv")
+                return reply("RESEARCH", None if "Archiv" in world["civs"][actor]["tech"] else "Archiv")
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
                 i = 0
                 while not world["winner"]:

@@ -4,7 +4,7 @@ from copy import deepcopy
 
 from engine import contracts
 from engine.game import (
-    ActionValidator, apply, borders, contacts, distance_on, legal, nearby_on, neighbors,
+    ActionValidator, apply, borders, contacts, distance_on, is_legal_research_target, legal, nearby_on, neighbors,
     owned, pair, sight, passable,
 )
 from rules.antike import SPECIAL
@@ -268,6 +268,14 @@ def expand(w, c, plan):
             options = legal(scratch,c)
     for kind in ("DIPLOMACY", "ATTACK", "FOUND_CITY", "RESEARCH", "PRODUCE", "MOVE"):
         choices = [a for a in options if a["type"] == kind]
+        if kind == "RESEARCH" and mode == "RESEARCH" and target:
+            # Immediate choices live in legal(); multi-step goals use the
+            # same validator as the technology tree, including mid-turn switches.
+            goal = dict(type="RESEARCH_TARGET", tech=target)
+            if (target != scratch["civs"][c]["goal"]
+                    and not any(a["tech"] == target for a in choices)
+                    and is_legal_research_target(scratch, c, goal)):
+                choices = [goal]
         if not choices:
             continue
         action = None

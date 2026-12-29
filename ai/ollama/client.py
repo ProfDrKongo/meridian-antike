@@ -986,6 +986,8 @@ async def _plan(w, c, client, timeout, model):
               "Nur JSON: reason kurz auf Deutsch, mode aus available_modes, target null oder "
               "bekannte Reichs-ID für Diplomatie/Angriff bzw. Forschungsziel. ATTACK kann Krieg auslösen."
               + " " + worker_prompt(w,c,strategy=True) + disease_prompt(w) + difficulty)
+    targets = [k for k in tech_catalog(c) if k not in w["civs"][c]["tech"]]
+    system += " RESEARCH: target null oder exakter Name aus " + compact(targets) + ". Voraussetzungen folgen automatisch."
     if w.get("economy_version") == 6:
         system += (" Prüfe shortages (food: langsame Städte, gold: Defizit), supply und resources. "
                    "Wähle Nahrung, Ausbau, strategische Rohstoffe, Handel oder Infrastruktur. "
@@ -1032,10 +1034,14 @@ async def _plan(w, c, client, timeout, model):
             answer = json.loads(raw)
             STRATEGY_GUARD.validate(answer)
             target = answer["target"]
+            if answer["mode"] == "RESEARCH" and target is not None and target not in targets:
+                raise ValueError("Unbekanntes oder erforschtes Ziel. Wähle eine angebotene Technologie.")
             if target and ":" in target:
                 if target.startswith("CITY:"):
                     if answer["mode"] != "EXPAND" or target not in {f"CITY:{i}" for i in range(len(choices))}:
-                        raise ValueError("Stadtauftrag nur EXPAND mit CITY:Nummer aus der Liste.")
+                        hint = (f'Nur mode EXPAND mit target "CITY:0" bis "CITY:{len(choices)-1}".'
+                                if choices else "Keine Stadtaufträge verfügbar.")
+                        raise ValueError(hint + " Sonst target null.")
                 elif target.startswith("DEAL:"):
                     if answer["mode"] != "DIPLOMACY" or not any(
                             a["type"] in CONTRACT_ACTIONS and deal_target(a) == target for a in legal(w, c)):
