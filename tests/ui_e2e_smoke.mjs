@@ -3,9 +3,13 @@
  * Reproduzierbare Browser-E2E-Smoke-Suite für Meridian – Antike.
  * Keine externen npm-Abhängigkeiten: nutzt Node fetch + WebSocket + Edge/Chrome CDP.
  *
+ * Isoliert sich auf einem eigenen temporären Uvicorn-Port (Standard: 8019) mit
+ * temporärer SQLite-Datenbank (saves/antike.db bleibt unberührt) und beendet
+ * Server- sowie Browser-Prozesse beim Beenden zuverlässig.
+ *
  * Verwendung:
  *   node tests/ui_e2e_smoke.mjs
- *   node tests/ui_e2e_smoke.mjs --port 8000 --cdp 9232 --json
+ *   node tests/ui_e2e_smoke.mjs --port 8019 --cdp 9232 --json
  */
 import {spawn} from 'node:child_process'
 import fs from 'node:fs'
@@ -28,7 +32,7 @@ const EXPECTED_TABS = [
 
 function parseArgs(argv) {
   const opts = {
-    port: Number(process.env.MERIDIAN_PORT || 8000),
+    port: Number(process.env.MERIDIAN_E2E_PORT || 8019),
     cdp: Number(process.env.MERIDIAN_CDP || 9232),
     json: false,
   }
@@ -69,6 +73,17 @@ function findPython() {
   return candidates.find(c => c === 'python' || fs.existsSync(c)) || 'python'
 }
 
+function killTree(proc) {
+  if (!proc || proc.killed || proc.exitCode !== null) return
+  try {
+    if (process.platform === 'win32' && proc.pid) {
+      spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {stdio: 'ignore'})
+    } else {
+      proc.kill('SIGTERM')
+    }
+  } catch {}
+}
+
 async function serverReachable(baseUrl) {
   try {
     const res = await fetch(baseUrl, {signal: AbortSignal.timeout(1500)})
@@ -78,49 +93,113 @@ async function serverReachable(baseUrl) {
   }
 }
 
-async function ensureServer(port) {
+async function startIsolatedServer(port, dbPath) {
   const baseUrl = `http://127.0.0.1:${port}/`
-  if (await serverReachable(baseUrl)) {
-    return {baseUrl, owned: false, stop: async () => {}}
-  }
   const py = findPython()
-  const proc = spawn(py, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(port)], {
-    cwd: repoRoot,
-    stdio: 'ignore',
-  })
-  for (let i = 0; i < 40; i += 1) {
+  const bootstrap = `
+from pathlib import Path
+import uvicorn
+import app
+from engine.game import new_hex, legal
+from rules.catalog import base_terrain
+
+app.DB = Path(${JSON.stringify(dbPath)})
+w = new_hex(19, difficulty="serf")
+w["round"] = 18
+civ = w["civs"]["A"]
+civ.setdefault("deficit_rounds", 0)
+civ.setdefault("bankruptcy_level", 0)
+civ["gold"] = 35
+civ["science"] = 12
+civ["goal"] = "Optik"
+if "Bogen" not in civ["tech"]:
+    civ["tech"].append("Bogen")
+if "Archiv" not in civ["tech"]:
+    civ["tech"].append("Archiv")
+
+# Add two deterministic own cities for Egypt (A) to verify 3+ city HUD & cycling.
+width = int(w["grid"]["width"])
+city_positions = [c["p"] for c in w["cities"].values()]
+extra_names = ["Theben", "Alexandria"]
+used = set(city_positions)
+candidates = []
+for p, t in enumerate(w["tiles"]):
+    terrain = base_terrain(t) if isinstance(t, (list, tuple)) else t
+    if terrain in ("Aue", "Wald", "Fluss", "Wüste") and p not in used:
+        if all(abs((p % width) - (u % width)) + abs((p // width) - (u // width)) >= 3 for u in used):
+            candidates.append(p)
+            used.add(p)
+            if len(candidates) == len(extra_names):
+                break
+for idx, (name, pos) in enumerate(zip(extra_names, candidates)):
+    w["cities"][str(pos)] = {
+        "c": "A",
+        "p": pos,
+        "name": name,
+        "hp": 14,
+        "pop": 2 + idx,
+        "food": 4,
+        "work": 3,
+        "build": None if idx == 0 else "Markt",
+        "buildings": ["Brunnen"] if idx == 0 else [],
+        "wonders": [],
+    }
+w["active"] = "A"
+app.save("e2e-multicity", 0, "human", w, {})
+uvicorn.run(app.app, host="127.0.0.1", port=${port}, log_level="warning")
+`
+  let stderrBuf = ''
+  const proc = spawn(py, ['-c', bootstrap], {cwd: repoRoot, stdio: ['ignore', 'ignore', 'pipe']})
+  proc.stderr.on('data', chunk => { stderrBuf = (stderrBuf + chunk).slice(-1200) })
+  for (let i = 0; i < 60; i += 1) {
     if (proc.exitCode !== null) {
-      throw new Error(`Temporärer Server vorzeitig beendet (Exit ${proc.exitCode})`)
+      throw new Error(`Isolierter E2E-Server vorzeitig beendet (Exit ${proc.exitCode}): ${stderrBuf.trim()}`)
     }
     if (await serverReachable(baseUrl)) {
       return {
         baseUrl,
-        owned: true,
         stop: async () => {
-          proc.kill()
-          await sleep(300)
+          killTree(proc)
+          await sleep(400)
         },
       }
     }
     await sleep(300)
   }
-  proc.kill()
-  throw new Error(`Temporärer Server unter ${baseUrl} wurde nicht rechtzeitig erreichbar.`)
+  killTree(proc)
+  throw new Error(`Isolierter E2E-Server unter ${baseUrl} wurde nicht rechtzeitig erreichbar.`)
 }
 
-async function runViewportChecks(send, width, height, checkDetailToggle) {
+async function dispatchKey(send, key, code, vkCode) {
+  await send('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown',
+    key,
+    code,
+    windowsVirtualKeyCode: vkCode,
+    nativeVirtualKeyCode: vkCode,
+  })
+  await sleep(60)
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key,
+    code,
+    windowsVirtualKeyCode: vkCode,
+    nativeVirtualKeyCode: vkCode,
+  })
+  await sleep(180)
+}
+
+async function runViewportChecks(send, width, height, {expectMultiCity = false, checkKeyboard = false} = {}) {
   await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false})
   await sleep(250)
 
   const evalJson = async expression => {
     const res = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true})
-    if (res.exceptionDetails) {
-      throw new Error(res.exceptionDetails.text || 'CDP evaluate error')
-    }
+    if (res.exceptionDetails) throw new Error(res.exceptionDetails.text || 'CDP evaluate error')
     return res.result?.result?.value
   }
 
-  // Topbar & HUD layout check
+  // Topbar, cities panel & HUD check
   const hud = await evalJson(`(() => {
     const header = document.querySelector('header.masthead');
     const councilBtn = document.getElementById('council-button');
@@ -145,6 +224,7 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
       }
     }
     const tRect = document.getElementById('treasury-button')?.getBoundingClientRect();
+    const mRect = document.querySelector('#map canvas')?.getBoundingClientRect();
     return {
       docOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
       councilInMasthead: Boolean(header && councilBtn && header.contains(councilBtn)),
@@ -155,7 +235,10 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
       scienceInTurnActions: Boolean(turnActions?.querySelector('#science-button')),
       overlaps,
       treasuryPoint: tRect ? {x: Math.round(tRect.left + tRect.width / 2), y: Math.round(tRect.top + tRect.height / 2)} : null,
+      mapPoint: mRect ? {x: Math.round(mRect.left + mRect.width / 2), y: Math.round(mRect.top + mRect.height / 2)} : null,
       cityCount: document.querySelectorAll('#cities .city').length,
+      cityNames: [...document.querySelectorAll('#cities .city strong')].map(el => el.textContent.trim()),
+      msgLive: document.getElementById('msg')?.getAttribute('aria-live') || null,
       unitSprites: [...document.querySelectorAll('#info img.unit-sprite')].map(img => ({
         alt: img.alt || '',
         complete: img.complete,
@@ -164,7 +247,7 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
     };
   })()`)
 
-  // Treasury hover tooltip check with neutral move + polling against flicker
+  // Treasury hover tooltip check (neutral move + polling against flicker)
   await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 8, y: 8, buttons: 0})
   await sleep(120)
   let hover = null
@@ -190,36 +273,103 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
     })()`)
   }
 
-  // City menu open/close check
+  // Map canvas hover tooltip check (only assert output text exists or canvas is interactive)
+  let mapHoverText = ''
+  if (hud.mapPoint) {
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: hud.mapPoint.x, y: hud.mapPoint.y, buttons: 0})
+    await sleep(250)
+    mapHoverText = await evalJson(`(document.querySelector('#map output')?.textContent || '').trim()`)
+  }
+
+  // City menu open, cycle next/prev when multi-city, and close check
   const cityMenu = await evalJson(`(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const trigger = document.querySelector('#cities .city button.city-menu-trigger, #cities .city button');
-    if (!trigger) return {found: false, overflowX: false, buildButtons: 0};
+    if (!trigger) return {found: false, overflowX: false, buildButtons: 0, visited: []};
     trigger.click();
     await wait(450);
     const dlg = document.getElementById('city-menu');
     const shell = dlg?.querySelector('.city-menu-shell');
     const overflowX = shell ? shell.scrollWidth > shell.clientWidth + 2 : false;
     const buildButtons = document.querySelectorAll('#city-menu-options button').length;
+    const visited = [];
+    const readTitle = () => document.getElementById('city-menu-title')?.textContent?.trim() || '';
+    visited.push(readTitle());
+    if (${expectMultiCity ? 'true' : 'false'}) {
+      const nextBtn = document.getElementById('city-next');
+      for (let i = 0; i < 2; i += 1) {
+        if (nextBtn && !nextBtn.disabled) { nextBtn.click(); await wait(300); visited.push(readTitle()); }
+      }
+      const prevBtn = document.getElementById('city-prev');
+      if (prevBtn && !prevBtn.disabled) { prevBtn.click(); await wait(300); }
+      const backTitle = readTitle();
+      if (backTitle !== visited[1]) {
+        return {found: true, overflowX, buildButtons, visited, prevMismatch: [backTitle, visited[1]], closedCleanly: false};
+      }
+    }
     const closeBtn = document.getElementById('city-menu-close');
     if (closeBtn && !closeBtn.disabled) closeBtn.click();
     await wait(250);
-    return {found: true, overflowX, buildButtons, closedCleanly: !dlg?.open};
+    return {found: true, overflowX, buildButtons, visited, closedCleanly: !dlg?.open};
   })()`)
 
-  // Advisor council F1-F7, F6 tech tree, detail panel, and focus return check
+  // Keyboard navigation check for F1-F7, ArrowRight/Left, Home/End, i-detail focus return, and Escape
+  let keyboard = null
+  if (checkKeyboard) {
+    await evalJson(`document.getElementById('council-button')?.blur(); document.body.focus?.();`)
+    await sleep(100)
+    await dispatchKey(send, 'F1', 'F1', 112)
+    const afterF1 = await evalJson(`({open: Boolean(document.getElementById('science-menu')?.open), expanded: document.getElementById('council-button')?.getAttribute('aria-expanded'), activeId: document.activeElement?.id || null})`)
+    await dispatchKey(send, 'ArrowRight', 'ArrowRight', 39)
+    const afterRight = await evalJson(`document.activeElement?.id || null`)
+    await dispatchKey(send, 'ArrowLeft', 'ArrowLeft', 37)
+    const afterLeft = await evalJson(`document.activeElement?.id || null`)
+    await dispatchKey(send, 'End', 'End', 35)
+    const afterEnd = await evalJson(`document.activeElement?.id || null`)
+    await dispatchKey(send, 'Home', 'Home', 36)
+    const afterHome = await evalJson(`document.activeElement?.id || null`)
+    await dispatchKey(send, 'F6', 'F6', 117)
+    const afterF6 = await evalJson(`({activeId: document.activeElement?.id || null, sciVisible: !document.getElementById('science-body')?.hidden})`)
+    // Test i-button open & close focus restoration
+    const detailFocus = await evalJson(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const infoBtn = document.querySelector('#science-body .tech-card[data-tech="Optik"] .tech-info-btn, #science-body button.tech-info-btn');
+      if (!infoBtn) return {found: false};
+      const techName = infoBtn.closest('.tech-card')?.dataset?.tech || '';
+      if (infoBtn.getAttribute('aria-expanded') === 'true') { infoBtn.click(); await wait(200); }
+      const fresh = document.querySelector('#science-body .tech-card[data-tech="' + techName + '"] .tech-info-btn');
+      fresh?.click();
+      await wait(250);
+      const opened = Boolean(document.getElementById('science-detail-panel'));
+      const closeDetail = document.querySelector('#science-detail-panel .science-detail-close');
+      closeDetail?.click();
+      await wait(200);
+      return {
+        found: true,
+        techName,
+        opened,
+        restoredToTech: document.activeElement?.closest?.('.tech-card')?.dataset?.tech || null,
+        restoredIsInfoBtn: Boolean(document.activeElement?.classList?.contains('tech-info-btn')),
+      };
+    })()`)
+    await dispatchKey(send, 'F7', 'F7', 118)
+    const afterF7 = await evalJson(`document.activeElement?.id || null`)
+    await dispatchKey(send, 'Escape', 'Escape', 27)
+    const afterEsc = await evalJson(`({open: Boolean(document.getElementById('science-menu')?.open), expanded: document.getElementById('council-button')?.getAttribute('aria-expanded'), activeId: document.activeElement?.id || null})`)
+    keyboard = {afterF1, afterRight, afterLeft, afterEnd, afterHome, afterF6, detailFocus, afterF7, afterEsc}
+  }
+
+  // Council visual/image/overflow check
   const council = await evalJson(`(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const opener = document.getElementById('council-button');
     opener?.click();
     await wait(450);
-    const dlg = document.getElementById('science-menu');
     const expandedOpen = opener?.getAttribute('aria-expanded') || null;
     const tabs = [...document.querySelectorAll('#council-tabs button')].map(t => ({
       label: t.querySelector('strong')?.textContent?.trim() || '',
       key: t.querySelector('kbd')?.textContent?.trim() || '',
       title: t.getAttribute('title') || '',
-      ariaDisabled: t.getAttribute('aria-disabled'),
       naturalWidth: t.querySelector('img')?.naturalWidth || 0,
     }));
     const gridCols = getComputedStyle(document.getElementById('council-tabs')).gridTemplateColumns.split(' ').length;
@@ -232,23 +382,10 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
     }));
     const shell = document.querySelector('#science-menu .science-shell');
     const sciOverflowX = shell ? shell.scrollWidth > shell.clientWidth + 2 : false;
-    let detailOpened = null;
-    if (${checkDetailToggle ? 'true' : 'false'}) {
-      const infoBtn = document.querySelector('#science-body button.tech-info-btn');
-      if (infoBtn) {
-        const wasExpanded = infoBtn.getAttribute('aria-expanded') === 'true';
-        if (wasExpanded) { infoBtn.click(); await wait(200); }
-        const freshBtn = document.querySelector('#science-body button.tech-info-btn');
-        freshBtn?.click();
-        await wait(250);
-        detailOpened = Boolean(document.getElementById('science-detail-panel'));
-      }
-    }
-    const closeBtn = document.getElementById('science-close');
-    closeBtn?.click();
+    const tipLive = document.querySelector('#science-body .tree-advice p')?.getAttribute('aria-live') || null;
+    document.getElementById('science-close')?.click();
     await wait(250);
     return {
-      opened: Boolean(dlg?.open || expandedOpen === 'true'),
       expandedOpen,
       expandedClosed: opener?.getAttribute('aria-expanded') || null,
       focusedAfterClose: document.activeElement?.id || null,
@@ -259,11 +396,11 @@ async function runViewportChecks(send, width, height, checkDetailToggle) {
       techCardCount: techCards.length,
       brokenTechCards: techCards.filter(c => !c.complete || c.naturalWidth === 0).length,
       sciOverflowX,
-      detailOpened,
+      tipLive,
     };
   })()`)
 
-  return {viewport: `${width}x${height}`, hud, hover, cityMenu, council}
+  return {viewport: `${width}x${height}`, expectMultiCity, hud, hover, mapHoverText, cityMenu, keyboard, council}
 }
 
 function collectFailures(report) {
@@ -274,30 +411,44 @@ function collectFailures(report) {
   if (report.exceptions.length) failures.push(`Uncaught exceptions: ${JSON.stringify(report.exceptions)}`)
 
   for (const vp of report.viewports) {
-    const tag = vp.viewport
+    const tag = `${vp.viewport}${vp.expectMultiCity ? '[multi]' : ''}`
     if (vp.hud.docOverflowX) failures.push(`${tag}: horizontaler Dokument-Überlauf`)
     if (!vp.hud.councilInMasthead || !vp.hud.councilVisible) failures.push(`${tag}: #council-button fehlt in header.masthead`)
     if (vp.hud.expandedInitial !== 'false') failures.push(`${tag}: #council-button aria-expanded initial=${vp.hud.expandedInitial}`)
     if (vp.hud.scienceButtonExists) failures.push(`${tag}: alter #science-button existiert noch`)
     if (vp.hud.councilInTurnActions || vp.hud.scienceInTurnActions) failures.push(`${tag}: Rest-Button in .turn-actions`)
     if (vp.hud.overlaps.length) failures.push(`${tag}: Masthead-Überlappung ${JSON.stringify(vp.hud.overlaps)}`)
-    if (vp.hud.cityCount < 1) failures.push(`${tag}: keine Stadt im #cities-Panel`)
+    if (vp.hud.msgLive !== 'polite') failures.push(`${tag}: #msg fehlt aria-live="polite"`)
+    if (vp.expectMultiCity && vp.hud.cityCount < 3) failures.push(`${tag}: erwartet >=3 Städte, erhalten ${vp.hud.cityCount}`)
+    if (!vp.expectMultiCity && vp.hud.cityCount < 1) failures.push(`${tag}: keine Stadt im #cities-Panel`)
     if (vp.hud.unitSprites.some(s => !s.complete || s.naturalWidth === 0)) failures.push(`${tag}: defektes Einheiten-Sprite in #info`)
 
     if (!vp.hover || vp.hover.visibility !== 'visible' || vp.hover.opacity < 0.9 || vp.hover.textLen === 0 || !vp.hover.inViewport) {
       failures.push(`${tag}: #treasury-tip Hover fehlgeschlagen ${JSON.stringify(vp.hover)}`)
     }
-
     if (!vp.cityMenu.found || vp.cityMenu.overflowX || vp.cityMenu.buildButtons < 1 || !vp.cityMenu.closedCleanly) {
       failures.push(`${tag}: #city-menu Check fehlgeschlagen ${JSON.stringify(vp.cityMenu)}`)
     }
-
-    const c = vp.council
-    if (!c.opened || c.expandedOpen !== 'true' || c.expandedClosed !== 'false') {
-      failures.push(`${tag}: Beraterrat aria-expanded Toggle fehlerhaft ${JSON.stringify({opened: c.opened, open: c.expandedOpen, closed: c.expandedClosed})}`)
+    if (vp.expectMultiCity && new Set(vp.cityMenu.visited).size < 3) {
+      failures.push(`${tag}: #city-next wechselte nicht durch 3 verschiedene Städte ${JSON.stringify(vp.cityMenu.visited)}`)
     }
-    if (c.focusedAfterClose !== 'council-button') {
-      failures.push(`${tag}: Fokus nach Schließen ist '${c.focusedAfterClose}' statt 'council-button'`)
+    if (vp.keyboard) {
+      const k = vp.keyboard
+      if (!k.afterF1.open || k.afterF1.expanded !== 'true' || k.afterF1.activeId !== 'advisor-0') failures.push(`${tag}: F1 fehlerhaft ${JSON.stringify(k.afterF1)}`)
+      if (k.afterRight !== 'advisor-1' || k.afterLeft !== 'advisor-0') failures.push(`${tag}: ArrowRight/Left fehlerhaft (${k.afterRight}/${k.afterLeft})`)
+      if (k.afterEnd !== 'advisor-6' || k.afterHome !== 'advisor-0') failures.push(`${tag}: End/Home fehlerhaft (${k.afterEnd}/${k.afterHome})`)
+      if (k.afterF6.activeId !== 'advisor-5' || !k.afterF6.sciVisible) failures.push(`${tag}: F6 fehlerhaft ${JSON.stringify(k.afterF6)}`)
+      if (!k.detailFocus.found || !k.detailFocus.opened || !k.detailFocus.restoredIsInfoBtn || k.detailFocus.restoredToTech !== k.detailFocus.techName) {
+        failures.push(`${tag}: Tech-Detail Fokus-Rückgabe fehlerhaft ${JSON.stringify(k.detailFocus)}`)
+      }
+      if (k.afterF7 !== 'advisor-6') failures.push(`${tag}: F7 fehlerhaft (${k.afterF7})`)
+      if (k.afterEsc.open || k.afterEsc.expanded !== 'false' || k.afterEsc.activeId !== 'council-button') {
+        failures.push(`${tag}: Escape-Verhalten fehlerhaft ${JSON.stringify(k.afterEsc)}`)
+      }
+    }
+    const c = vp.council
+    if (c.expandedOpen !== 'true' || c.expandedClosed !== 'false' || c.focusedAfterClose !== 'council-button') {
+      failures.push(`${tag}: Beraterrat Toggle/Fokus fehlerhaft ${JSON.stringify({open: c.expandedOpen, closed: c.expandedClosed, focus: c.focusedAfterClose})}`)
     }
     if (c.tabCount !== EXPECTED_TABS.length || c.gridCols !== EXPECTED_TABS.length) {
       failures.push(`${tag}: erwartet ${EXPECTED_TABS.length} Tabs/Spalten, erhalten ${c.tabCount}/${c.gridCols}`)
@@ -309,12 +460,14 @@ function collectFailures(report) {
         failures.push(`${tag}: Tab ${i} fehlerhaft ${JSON.stringify(tab)}`)
       }
     }
-    if (!c.sciBodyVisible || c.techCardCount < 9 || c.brokenTechCards > 0 || c.sciOverflowX) {
-      failures.push(`${tag}: F6 Techbaum fehlerhaft ${JSON.stringify({sciBodyVisible: c.sciBodyVisible, techCardCount: c.techCardCount, brokenTechCards: c.brokenTechCards, sciOverflowX: c.sciOverflowX})}`)
+    if (!c.sciBodyVisible || c.techCardCount < 9 || c.brokenTechCards > 0 || c.sciOverflowX || c.tipLive !== 'polite') {
+      failures.push(`${tag}: F6 Techbaum fehlerhaft ${JSON.stringify({sciBodyVisible: c.sciBodyVisible, techCardCount: c.techCardCount, brokenTechCards: c.brokenTechCards, sciOverflowX: c.sciOverflowX, tipLive: c.tipLive})}`)
     }
-    if (c.detailOpened === false) {
-      failures.push(`${tag}: #science-detail-panel wurde per i-Button nicht geöffnet`)
-    }
+  }
+
+  const se = report.saveError
+  if (!se || !se.startVisible || !se.hasErrorClass || !se.messageText || se.savedKeyStillPresent) {
+    failures.push(`Save-Fehlerzustand fehlerhaft: ${JSON.stringify(se)}`)
   }
   return failures
 }
@@ -327,23 +480,37 @@ async function main() {
     process.exit(2)
   }
 
-  const server = await ensureServer(opts.port)
-  const profile = path.join(os.tmpdir(), `meridian_e2e_${Date.now()}`)
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian_e2e_'))
+  const dbPath = path.join(tempDir, 'e2e.db')
+  const profile = path.join(tempDir, 'profile')
   fs.mkdirSync(profile, {recursive: true})
-  const proc = spawn(browser, [
-    '--headless=new',
-    `--remote-debugging-port=${opts.cdp}`,
-    `--user-data-dir=${profile}`,
-    '--window-size=1440,900',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-gpu',
-    '--disable-extensions',
-    server.baseUrl,
-  ], {stdio: 'ignore'})
 
+  let server = null
+  let proc = null
   let ws = null
+
+  const onSignal = () => {
+    try { ws?.close() } catch {}
+    killTree(proc)
+    server?.stop?.().finally(() => process.exit(130))
+  }
+  process.once('SIGINT', onSignal)
+  process.once('SIGTERM', onSignal)
+
   try {
+    server = await startIsolatedServer(opts.port, dbPath)
+    proc = spawn(browser, [
+      '--headless=new',
+      `--remote-debugging-port=${opts.cdp}`,
+      `--user-data-dir=${profile}`,
+      '--window-size=1440,900',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--disable-extensions',
+      server.baseUrl,
+    ], {stdio: 'ignore'})
+
     let target = null
     for (let i = 0; i < 40 && !target; i += 1) {
       await sleep(400)
@@ -362,6 +529,7 @@ async function main() {
     const consoleErrors = []
     const exceptions = []
     let webpCount = 0
+    let interceptSave500 = false
 
     const send = (method, params = {}) => new Promise(resolve => {
       id += 1
@@ -376,17 +544,29 @@ async function main() {
         pending.delete(msg.id)
         return
       }
+      if (msg.method === 'Fetch.requestPaused' && interceptSave500) {
+        send('Fetch.fulfillRequest', {
+          requestId: msg.params.requestId,
+          responseCode: 500,
+          responseHeaders: [{name: 'Content-Type', value: 'text/plain; charset=utf-8'}],
+          body: Buffer.from('Internal Server Error').toString('base64'),
+        })
+        return
+      }
       if (msg.method === 'Network.responseReceived') {
         const {url, status, mimeType} = msg.params.response
         if (url.startsWith(server.baseUrl) && !url.endsWith('/favicon.ico')) {
-          if (status >= 400) badResponses.push({url, status, mimeType})
+          if (status >= 400 && !(interceptSave500 && url.includes('broken-save-500'))) {
+            badResponses.push({url, status, mimeType})
+          }
           if (url.toLowerCase().includes('.webp')) {
             webpCount += 1
             if (status === 200 && mimeType !== 'image/webp') badMimeWebps.push({url, mimeType})
           }
         }
       } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
-        consoleErrors.push(msg.params.args.map(a => a.value ?? a.description ?? '').join(' '))
+        const text = msg.params.args.map(a => a.value ?? a.description ?? '').join(' ')
+        if (!(interceptSave500 && text.includes('500'))) consoleErrors.push(text)
       } else if (msg.method === 'Runtime.exceptionThrown') {
         exceptions.push(msg.params.exceptionDetails?.text || 'exception')
       }
@@ -396,10 +576,10 @@ async function main() {
     await send('Network.enable')
     await send('Runtime.enable')
     await send('Page.enable')
-    await send('Page.reload', {ignoreCache: true})
-    await sleep(1800)
 
-    // Start new game and unlock Round 1 mandatory modals
+    // 1. Fresh game load & Round 1 mandatory modals at 1440x900
+    await send('Page.reload', {ignoreCache: true})
+    await sleep(1500)
     await send('Runtime.evaluate', {
       awaitPromise: true,
       expression: `(async () => {
@@ -407,56 +587,90 @@ async function main() {
         const $ = id => document.getElementById(id);
         if ($('start-human') && !$('start-screen')?.hidden) $('start-human').click();
         for (let i = 0; i < 80; i += 1) {
-          if ($('game-shell') && !$('game-shell').hidden && $('treasury-button') && !$('treasury-button').disabled && ($('cities')?.children.length || 0) > 0) break;
+          if ($('game-shell') && !$('game-shell').hidden && !$('treasury-button').disabled && ($('cities')?.children.length || 0) > 0) break;
           await wait(300);
         }
         if ($('city-menu')?.open) {
-          const b = $('city-menu-options')?.querySelector('button:not(:disabled)');
-          if (b) { b.click(); await wait(500); }
-          const c = $('city-menu-close');
-          if (c && !c.disabled) { c.click(); await wait(350); }
+          $('city-menu-options')?.querySelector('button:not(:disabled)')?.click();
+          await wait(450);
+          if (!$('city-menu-close').disabled) { $('city-menu-close').click(); await wait(300); }
         }
         if ($('science-menu')?.open) {
-          const t = $('science-body')?.querySelector('button.tech-card-main:not(:disabled)');
-          if (t) { t.click(); await wait(600); }
-          const c = $('science-close');
-          if (c && !c.hidden && $('science-menu')?.open) { c.click(); await wait(350); }
+          $('science-body')?.querySelector('button.tech-card-main:not(:disabled)')?.click();
+          await wait(550);
+          if (!$('science-close').hidden && $('science-menu')?.open) { $('science-close').click(); await wait(300); }
         }
       })()`,
     })
 
     const viewports = [
-      await runViewportChecks(send, 1440, 900, true),
-      await runViewportChecks(send, 1366, 768, true),
+      await runViewportChecks(send, 1440, 900, {expectMultiCity: false, checkKeyboard: true}),
     ]
+
+    // 2. Load deterministic 3-city game (Memphis, Theben, Alexandria) at 1366x768
+    await send('Runtime.evaluate', {expression: `localStorage.antike = 'e2e-multicity'; location.reload();`})
+    await sleep(2000)
+    await send('Runtime.evaluate', {
+      awaitPromise: true,
+      expression: `(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        for (let i = 0; i < 60; i += 1) {
+          if (!document.getElementById('game-shell').hidden && document.querySelectorAll('#cities .city').length >= 3) break;
+          await wait(300);
+        }
+      })()`,
+    })
+    viewports.push(await runViewportChecks(send, 1366, 768, {expectMultiCity: true, checkKeyboard: true}))
+
+    // 3. Verify Save/Load HTTP 500 plain-text error feedback (no silent no-op / SyntaxError)
+    interceptSave500 = true
+    await send('Fetch.enable', {patterns: [{urlPattern: '*frame?game=broken-save-500*'}]})
+    await send('Runtime.evaluate', {expression: `localStorage.antike = 'broken-save-500'; location.reload();`})
+    await sleep(2000)
+    const saveErrorRes = await send('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => {
+        const start = document.getElementById('start-screen');
+        const msg = document.getElementById('start-message');
+        return {
+          startVisible: Boolean(start && !start.hidden),
+          hasErrorClass: Boolean(msg?.classList.contains('is-error')),
+          messageText: (msg?.textContent || '').trim(),
+          savedKeyStillPresent: localStorage.getItem('antike') !== null,
+        };
+      })()`,
+    })
+    const saveError = saveErrorRes.result?.result?.value
 
     const report = {
       baseUrl: server.baseUrl,
-      serverOwned: server.owned,
       webpCount,
       badResponses,
       badMimeWebps,
       consoleErrors,
       exceptions,
       viewports,
+      saveError,
     }
     const failures = collectFailures(report)
 
     if (opts.json) {
       console.log(JSON.stringify({ok: failures.length === 0, failures, report}, null, 2))
     } else if (failures.length === 0) {
-      console.log(`PASS ui_e2e_smoke (${viewports.map(v => v.viewport).join(', ')}) · ${webpCount} WebP-Antworten · 0 Asset-404 · 0 Console-Errors`)
+      console.log(`PASS ui_e2e_smoke (1440x900 + 1366x768[3 Städte], F1–F7/Escape, Save-500) · ${webpCount} WebP-Antworten · 0 Asset-404 · 0 Console-Errors`)
     } else {
       console.error('FAIL ui_e2e_smoke:')
       for (const f of failures) console.error('  -', f)
     }
     process.exitCode = failures.length === 0 ? 0 : 1
   } finally {
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
     try { ws?.close() } catch {}
-    try { proc.kill() } catch {}
-    await server.stop()
+    killTree(proc)
+    await server?.stop?.()
     await sleep(300)
-    try { fs.rmSync(profile, {recursive: true, force: true}) } catch {}
+    try { fs.rmSync(tempDir, {recursive: true, force: true}) } catch {}
   }
 }
 

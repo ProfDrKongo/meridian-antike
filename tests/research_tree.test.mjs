@@ -152,4 +152,7 @@ test('Science menu and F6 council CSS preserve aspect ratio, queue path styling,
   assert.match(councilCss, /scrollbar-width:\s*thin/)
   assert.match(styleCss, /\.tech-card-main:focus-visible\s*\{[^}]*outline:/)
   assert.match(styleCss, /\.tech-info-btn:focus-visible\s*\{[^}]*outline:/)
+  assert.match(styleCss, /\.science-detail-flavor\s*\{[^}]*overflow-wrap:\s*anywhere/)
+  assert.match(styleCss, /\.science-detail-effects\s+li\s*\{[^}]*overflow-wrap:\s*anywhere/)
+  assert.match(councilCss, /\.council\s+\.science-shell\s*\{[^}]*overflow-y:\s*auto/)
 })

@@ -354,6 +354,14 @@ button:disabled, input:disabled { opacity: .46; cursor: default; box-shadow: non
 }
 #stats { white-space: pre-line; font-size: .86rem; color: #ece3cf; margin-top: 9px }
 #msg { color: var(--gold); font-size: .85rem }
+#msg.is-error, #start-message.is-error {
+  padding: 6px 10px;
+  border: 1px solid #d96b59;
+  border-radius: 5px;
+  background: #3a1814;
+  color: #ffe3db;
+  font-weight: 600;
+}
 #msg:empty, #choices:empty, #cities:empty, #special:empty { display: none }
 .command-panel > section, .command-panel > details {
   margin-top: 14px;
@@ -939,7 +947,7 @@ button.tech-card-main:hover:not(:disabled) { background: #fff6da8c; border: 0 }
   background: #23303d; color: #f6dfa8; font-size: .76rem;
 }
 .science-detail-close { width: 30px; min-width: 30px; padding: 1px 0; font-size: 1.2rem; line-height: 1.1 }
-.science-detail-flavor { margin: 0; color: #dfd6c3; font-size: .85rem; font-style: italic }
+.science-detail-flavor { margin: 0; color: #f0e5ce; font-size: .88rem; line-height: 1.48; font-style: italic; overflow-wrap: anywhere }
 .science-detail-relations { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .8rem }
 .science-rel-chip {
   margin: 0 4px 3px 0; padding: 2px 9px; border-radius: 999px; font-size: .75rem;
@@ -952,7 +960,9 @@ button.tech-card-main:hover:not(:disabled) { background: #fff6da8c; border: 0 }
 }
 .science-detail-effects li {
   padding: 5px 9px; border-radius: 5px; background: #0c1620cc; border: 1px solid #3c5063;
+  color: #f3ead6; line-height: 1.45; overflow-wrap: anywhere;
 }
+.science-detail-panel .muted { color: #dfd4be }
 .science-effect-cat {
   display: inline-block; margin-right: 7px; padding: 1px 6px; border-radius: 4px;
   background: #2b2416; border: 1px solid #99793f; color: #f4d692; font-size: .7rem; font-weight: 600;
@@ -979,7 +989,7 @@ button.tech-card-main:hover:not(:disabled) { background: #fff6da8c; border: 0 }
 }
 .tree-advice { grid-area: 2 / 5 / 5 / 6; text-align: center; font: 1rem/1.35 var(--serif); color: #40270f; padding: 0 6px }
 .tree-advice img { display: block; width: 74px; height: 74px; aspect-ratio: 1 / 1; object-fit: cover; object-position: center 22%; border: 3px double #75481b; border-radius: 50%; margin: 0 auto 8px }
-.tree-advice p { margin: 6px auto; font-size: .84rem; line-height: 1.35; max-height: 120px; overflow: auto }
+.tree-advice p { margin: 6px auto; font-size: .84rem; line-height: 1.42; color: #36200b; max-height: 120px; overflow: auto; overflow-wrap: anywhere }
 @media (max-width: 640px) {
   .science-shell { padding: 9px }
   #science-title { font-size: 1rem }

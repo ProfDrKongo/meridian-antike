@@ -253,6 +253,7 @@
     gameShell.hidden = false
     gameShell.inert = false
     message.textContent = ''
+    message.classList?.remove('is-error')
     window.requestAnimationFrame(() => document.getElementById('menu').focus())
   }
 
@@ -287,8 +288,9 @@
     wonderIcon(name) {
       return WONDER_ICONS[name] || '✦'
     },
-    setMessage(text) {
+    setMessage(text, isError = false) {
       message.textContent = text
+      message.classList?.toggle('is-error', Boolean(isError && text))
     },
     mapLabel(size) {
       return Array.from(mapSize.options).find(option => option.value === size)?.dataset.label || 'Mittel'

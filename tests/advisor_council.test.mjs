@@ -144,7 +144,10 @@ test('advisor council sits in masthead with 7 webp tab artworks, science body, a
   assert.match(councilJs, /aria-disabled/)
   assert.match(councilJs, /aria-expanded/)
   assert.match(councilJs, /if\s*\(!state\)\s*return/)
-  assert.match(councilJs, /dialog\.contains\(document\.activeElement\)/)
+  assert.match(councilJs, /!lastOpener\.hidden && !lastOpener\.disabled/)
+  assert.match(html, /id="msg"[^>]*aria-live="polite"/)
+  const gameJs = fs.readFileSync(path.join(root, 'ui', 'game.js'), 'utf8')
+  assert.match(gameJs, /api-errors\.mjs/)
   assert.ok(fs.existsSync(path.join(root, 'tests', 'ui_e2e_smoke.mjs')), 'missing tests/ui_e2e_smoke.mjs')
   const legacyMemphis = new RegExp('memphis\\.' + 'png', 'i')
   for (const cssName of ['high-cultures.css', 'imperium.css']) {

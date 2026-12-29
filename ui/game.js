@@ -1,4 +1,5 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council6'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council7'
+import {formatNetworkError, formatSaveLoadError, parseApiErrorResponse} from './api-errors.mjs?v=err1'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -726,18 +727,28 @@ function setupMusic() {
 }
 
 async function api(url, body) {
-  const response = await fetch('/' + url, body === undefined ? {} : {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Meridian': '1'},
-    body: JSON.stringify(body)
-  })
-  const data = await response.json()
+  let response
+  try {
+    response = await fetch('/' + url, body === undefined ? {} : {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Meridian': '1'},
+      body: JSON.stringify(body)
+    })
+  } catch (err) {
+    throw formatNetworkError(err)
+  }
+  const raw = await response.text()
   if (!response.ok) {
-    const error = Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail))
-    error.status = response.status
+    const info = parseApiErrorResponse(response.status, raw)
+    const error = Error(info.message)
+    error.status = info.status
     throw error
   }
-  return data
+  try {
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    throw Error('Ungültige Serverantwort erhalten (kein gültiges JSON).')
+  }
 }
 
 async function run(fn, routeBatch = false) {
@@ -745,18 +756,21 @@ async function run(fn, routeBatch = false) {
   busy = true
   window.MeridianScreens.setBusy(true)
   controls()
+  $('msg')?.classList.remove('is-error')
   write('msg', 'Zug wird verarbeitet …')
-  if (!$('start-screen').hidden) window.MeridianScreens.setMessage('Partie wird geladen …')
+  if (!$('start-screen').hidden) window.MeridianScreens.setMessage('Partie wird geladen …', false)
   try {
     await fn()
+    $('msg')?.classList.remove('is-error')
     write('msg', '')
   } catch (error) {
     auto = false
     autoBlocked = true
     if (routeBatch) routeBatchBlocked = true
     window.sfx?.play('deny')
+    $('msg')?.classList.add('is-error')
     write('msg', error.message)
-    if (!$('start-screen').hidden) window.MeridianScreens.setMessage(error.message)
+    if (!$('start-screen').hidden) window.MeridianScreens.setMessage(error.message, true)
   } finally {
     busy = false
     window.MeridianScreens.setBusy(false)
@@ -3292,6 +3306,8 @@ function renderScienceMenu() {
   portrait.alt = ''
   add(advice, 'strong', rulerLabel(realm))
   const tip = add(advice, 'p')
+  tip.setAttribute('role', 'status')
+  tip.setAttribute('aria-live', 'polite')
   const intro = required
     ? 'Klicke auf eine Grundlagentechnologie oder wähle direkt ein Fernziel wie Optik – der Pfad wird automatisch geplant.'
     : 'Jede Karte zeigt ihr Artwork und einen [i]-Button für alle Effekte. Auch gesperrte Technologien lassen sich direkt als Forschungsziel wählen.'
@@ -3439,8 +3455,11 @@ function renderScienceMenu() {
     closeInfo.type = 'button'
     closeInfo.setAttribute('aria-label', 'Technologie-Details schließen')
     closeInfo.onclick = () => {
+      const closedTech = info.name
       activeScienceInfoTech = null
       renderScienceMenu()
+      const restore = document.querySelector('#science-body .tech-card[data-tech="' + closedTech.replace(/"/g, '\\"') + '"] .tech-info-btn')
+      restore?.focus?.({preventScroll: true})
     }
 
     add(content, 'p', info.artwork.flavor, 'science-detail-flavor')
@@ -3960,9 +3979,17 @@ if (localStorage.antike) {
       loadUnitRoutes(state.game)
       window.MeridianScreens.showGame()
     } catch (error) {
-      if (error.status !== 404) throw error
-      await newGame('human')
-      window.MeridianScreens.showGame()
+      loadedFromSave = false
+      const info = formatSaveLoadError(error)
+      if (info.shouldClearSave) localStorage.removeItem('antike')
+      window.MeridianScreens.showStart({
+        realm: $('realm').value,
+        seed: $('seed').value,
+        canContinue: false,
+      })
+      window.MeridianScreens.setMessage(info.message, true)
+      $('msg')?.classList.add('is-error')
+      write('msg', info.message)
     }
   })
 } else {

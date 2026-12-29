@@ -244,8 +244,7 @@ export function createCouncil({getState, required = () => false, renderScience =
   dialog.addEventListener('close', () => {
     const trigger = byId('council-button')
     if (trigger) trigger.setAttribute('aria-expanded', 'false')
-    if (lastOpener && !document.querySelector('dialog[open]') &&
-        (!document.activeElement || document.activeElement === document.body || dialog.contains(document.activeElement))) {
+    if (lastOpener && !lastOpener.hidden && !lastOpener.disabled && !document.querySelector('dialog[open]')) {
       lastOpener.focus?.({preventScroll: true})
     }
     lastOpener = null

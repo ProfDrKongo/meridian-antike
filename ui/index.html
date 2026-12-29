@@ -69,7 +69,7 @@
         <button id="start-arena" type="button">KI-Arena</button>
       </div>
       <button id="continue-game" type="button" hidden>Partie fortsetzen</button>
-      <p id="start-message" role="status" aria-live="polite"></p>
+      <p id="start-message" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
   <div id="game-shell" hidden>
@@ -145,7 +145,7 @@
             <input type="checkbox" id="autoki" checked> Auto-KI
           </label>
         </div>
-        <p id="msg" role="status"></p>
+        <p id="msg" role="status" aria-live="polite" aria-atomic="true"></p>
         <section id="round1-hint" class="round1-hint" aria-label="Pflichten in Runde 1" hidden></section>
       </div>
       <details class="music-panel">
