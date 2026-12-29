@@ -1,5 +1,6 @@
 import {stages, monument} from './world-civic.js?v=high7'
 import {visibleResources,visibleRoads} from './resources.mjs'
+import {buildRoadMeshes} from './world-roads.mjs?v=roads1'
 
 // One draw call per shape, including buildings and tiny details across all realms.
 export function models(T, group, data, cells, height) {
@@ -1349,21 +1350,7 @@ export function models(T, group, data, cells, height) {
       box('#af7637',0,.302,.16,.385,.066,.079)
     }
   }
-  for(const cell of roads) {
-    origin(cell.x,cell.z)
-    const links=roads.filter(q=>q!==cell && Math.hypot(q.x-cell.x,q.z-cell.z)<1.76)
-    const angles=links.map(q=>Math.atan2(q.z-cell.z,q.x-cell.x))
-    if(!angles.length) angles.push(0,pi)
-    for(const angle of angles) {
-      for(let j=0;j<7;j++) {
-        const r=(j+.5)*.124
-        const x=Math.cos(angle)*r,z=Math.sin(angle)*r
-        const y=height(ox+x,oz+z)-oy+.042
-        box('#625343',x,y-.025,z,.137,.065,.247,-angle)
-        box(j%2?'#e7d2aa':'#c3ab84',x,y+.016,z,.116,.048,.193,-angle)
-      }
-    }
-  }
+  buildRoadMeshes(T, group, data, cells, height, roads)
 
   const towns=new Set(), stacks=new Map()
   for (const piece of data.pieces) {

@@ -46,3 +46,32 @@ test('Instanced resource models coexist with improvements and independent roads'
   assert.ok(total>scene({improvements}))
   assert.ok(scene({...data,roads:{19:{},20:{}}})>total)
 })
+
+test('Curved dirt and paved Roman roads detect flags and Reichsstraße fallback', async () => {
+  const {isPavedRoad} = await import('../ui/world-roads.mjs')
+  assert.equal(isPavedRoad({civ:'A'}, {me:'A', economy:{tech:[]}}), false)
+  assert.equal(isPavedRoad({civ:'A', road_level:2}, {me:'A', economy:{tech:[]}}), true)
+  assert.equal(isPavedRoad({civ:'A', paved:true}, {me:'A', economy:{tech:[]}}), true)
+  assert.equal(isPavedRoad({civ:'A', roman_road:true}, {me:'A', economy:{tech:[]}}), true)
+  assert.equal(isPavedRoad({civ:'A'}, {me:'A', economy:{tech:['Reichsstraße']}}), true)
+  assert.equal(isPavedRoad({civ:'B'}, {me:'A', economy:{tech:['Reichsstraße']}}), false)
+
+  const cells = [
+    {x:0, z:0, kind:'Aue', city:true},
+    {x:1.73, z:0, kind:'Aue'},
+    {x:3.46, z:0, kind:'Aue'},
+  ]
+  const group = new T.Group()
+  models(T, group, {
+    me:'A', pieces:[], economy:{tech:[]},
+    roads:{1:{civ:'A'}, 2:{civ:'A', road_level:2}},
+  }, cells, ()=>0)
+  const roadMeshes = group.children.filter(m => m.userData?.roadType)
+  assert.equal(roadMeshes.length, 2)
+  for (const mesh of roadMeshes) {
+    assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+    assert.ok(mesh.geometry.attributes.uv.array.every(Number.isFinite))
+    assert.ok(mesh.geometry.index.count > 0)
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
+  }
+})

@@ -2089,6 +2089,9 @@ function showMap(focus = false) {
   if (builds.length) {
     const row = add(info, 'div', undefined, 'action-row')
     add(row, 'strong', 'Gelände ausbauen')
+    if (tile && tile[2] !== viewer()) {
+      add(row, 'small', 'Außerhalb eigener Grenzen: Straßen sind sofort im Netz nutzbar, Erträge/Rohstoffe zählen ab Eingemeindung.', 'stock-note')
+    }
     for (const action of builds) {
       const imp = improvements[action.improvement]
       const keyBadge = imp.key ? ' [' + imp.key + ']' : ''
@@ -2836,7 +2839,7 @@ function showRules() {
   add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Ein Flussdelta bringt zusätzlich 2 Nahrung und 1 Gold. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
-  add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet einmal pro Runde. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk. Ressourcen auf einem Stadtfeld sind automatisch erschlossen; auf Stadtfeldern selbst können Bauarbeiter keine Modernisierungen errichten.')
+  add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet sowie auf neutralen, begehbaren Feldern außerhalb der Grenzen (nicht in fremdem Gebiet und nicht auf Stadtfeldern) einmal pro Runde. Straßen außerhalb der Grenzen sind sofort für Bewegung und Handel nutzbar; Erträge und Rohstoffe anderer Modernisierungen zählen ab Eingemeindung. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk. Ressourcen auf einem Stadtfeld sind automatisch erschlossen; auf Stadtfeldern selbst können Bauarbeiter keine Modernisierungen errichten.')
   const stock = [
     ['Geländeausbau', Object.values(improvements).map(({name,bonus}) => [name, bonus])],
     ['Gelände', Object.entries(state.yields).map(([name, values]) => [name, yields(values)])],

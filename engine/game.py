@@ -1186,8 +1186,26 @@ def is_legal_research_target(w, c, a):
     return chain != current_chain or f.get("research_target") != target
 
 
+def _can_build_on_tile(w, c, p, land):
+    """Allow workers on own tiles and (by default) neutral passable non-city tiles.
+
+    City tiles stay strictly blocked (city-tile resources are auto-developed),
+    and foreign territory stays blocked unless ownership changes.
+    Set ``w["rules"]["allow_outside_borders"] = False`` to restrict builds to
+    own borders again.
+    """
+    if is_city_tile(w, p) or not passable(w, p):
+        return False
+    owner = land.get(p, (None, None))[1]
+    if owner == c:
+        return True
+    if owner is None:
+        return bool(w.get("rules", {}).get("allow_outside_borders", True))
+    return False
+
+
 def buildable(w, p):
-    if is_city_tile(w, p):
+    if is_city_tile(w, p) or not passable(w, p):
         return []
     existing_entry = improvement_entry(w, p)
     existing = improvement_at(w, p)
@@ -1263,7 +1281,7 @@ def legal(w,c):
         remaining = u.get("workshop")
         if (u["k"] in ("Bauarbeiter", "Han-Pionier")
                 and (not UNITS[u["k"]][4] or UNITS[u["k"]][4] in f["tech"])
-                and remaining != "MOVE" and land.get(p, (None, None))[1] == c):
+                and remaining != "MOVE" and _can_build_on_tile(w, c, p, land)):
             for imp in buildable(w, p):
                 opts.append(dict(type="BUILD", unit=i, improvement=imp))
         if remaining != "BUILD":

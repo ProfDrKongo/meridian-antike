@@ -37,13 +37,62 @@ class WorkerTests(unittest.TestCase):
         replaced = play(next_round, build("MINE"))
         self.assertEqual(replaced["improvements"], {1: {"kind": "MINE", "built_round": 2}})
 
-    def test_build_requires_own_border(self):
-        for p in (30, 15):  # neutral, foreign territory
-            with self.subTest(p=p):
-                w = worker_world(p)
-                self.assertFalse(any(a["type"] == "BUILD" for a in legal(w, "A")))
-                with self.assertRaises(ValueError):
-                    play(w, build("MINE"))
+    def test_build_allows_neutral_but_blocks_foreign_city_and_water(self):
+        # Neutral passable tile is allowed by default.
+        neutral = worker_world(30)
+        self.assertTrue(any(a["type"] == "BUILD" and a["improvement"] == "ROAD" for a in legal(neutral, "A")))
+        built = play(neutral, build("ROAD"))
+        self.assertEqual(built["improvements"][30]["kind"], "ROAD")
+
+        # Explicit rule flag can still restrict builds to own borders.
+        restricted = worker_world(30)
+        restricted["rules"]["allow_outside_borders"] = False
+        self.assertFalse(any(a["type"] == "BUILD" for a in legal(restricted, "A")))
+        with self.assertRaises(ValueError):
+            play(restricted, build("ROAD"))
+
+        # Foreign territory remains blocked.
+        foreign = worker_world(15)
+        self.assertFalse(any(a["type"] == "BUILD" for a in legal(foreign, "A")))
+        with self.assertRaises(ValueError):
+            play(foreign, build("MINE"))
+
+        # City tiles and impassable terrain (e.g. Meer/Gebirge) remain blocked.
+        on_city = worker_world(10)
+        self.assertFalse(any(a["type"] == "BUILD" for a in legal(on_city, "A")))
+        with self.assertRaisesRegex(ValueError, "Stadtfeld"):
+            play(on_city, build("FARM"))
+        on_sea = new_hex(19)
+        sea_p = next(p for p, t in enumerate(on_sea["tiles"]) if t == "Meer")
+        on_sea["units"]["A3"]["p"] = sea_p
+        self.assertFalse(any(a["type"] == "BUILD" and a["unit"] == "A3" for a in legal(on_sea, "A")))
+
+    def test_neutral_road_connects_and_ai_worker_sites_stay_domestic(self):
+        from engine.game import borders, road_trade_routes, tile_yields
+        from engine.strategy import worker_sites
+        w = new_hex(19)
+        land = borders(w)
+        neutral_p = next(p for p in range(len(w["tiles"]))
+                         if p not in land and w["tiles"][p] in ("Aue", "Fluss")
+                         and any(w["tiles"][q] in ("Fluss", "Meer") for q in neighbors(w, p)))
+        w["units"]["A3"]["p"] = neutral_p
+        # AI worker_sites intentionally stays restricted to own borders.
+        self.assertNotIn(neutral_p, worker_sites(w, "A"))
+        # Human/legal build works for both ROAD and IRRIGATION on the neutral tile.
+        opts = [a["improvement"] for a in legal(w, "A") if a["type"] == "BUILD" and a["unit"] == "A3"]
+        self.assertIn("ROAD", opts)
+        self.assertIn("IRRIGATION", opts)
+        base_yield = tile_yields(w, neutral_p)
+        base_income = income(w, w["cities"]["37"])
+        after_irr = play(w, build("IRRIGATION"))
+        self.assertEqual(tile_yields(after_irr, neutral_p)[0], base_yield[0] + 2)
+        # Outside borders: city income is unchanged until the tile is annexed.
+        self.assertEqual(income(after_irr, after_irr["cities"]["37"]), base_income)
+        # Neutral road immediately links trade routes when bridging two cities (37 <-> 47).
+        r = new_hex(19)
+        r["roads"] = {str(p): dict(civ="A", built_round=1, pillaged=False)
+                      for p in range(37, 48)}
+        self.assertTrue(road_trade_routes(r, "A"))
 
     def test_farm_income_bonus(self):
         w = new(1)
