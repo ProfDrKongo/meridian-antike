@@ -4385,13 +4385,16 @@ $('continue-game').onclick = () => {
   if (firstResearchRequired()) openScienceMenu()
   flushPendingAutoSelection()
 }
-$('menu').onclick = () => window.MeridianScreens.showStart({
-  realm: $('realm').value,
-  seed: $('seed').value,
-  map_size: state?.map_size,
-  difficulty: $('difficulty')?.value || 'serf',
-  canContinue: !!state,
-})
+$('menu').onclick = () => {
+  auto = false
+  window.MeridianScreens.showStart({
+    realm: $('realm').value,
+    seed: $('seed').value,
+    map_size: state?.map_size,
+    difficulty: $('difficulty')?.value || 'serf',
+    canContinue: !!state,
+  })
+}
 $('go').onclick = handlePrimaryTurnAction
 if ($('end-turn')) $('end-turn').onclick = handleEndTurnNow
 document.addEventListener('keydown', event => {

@@ -240,11 +240,18 @@
         : LOWEST_DIFFICULTY
       updateDifficultyHint()
     }
+    if (gameShell && typeof gameShell.querySelectorAll === 'function') {
+      for (const dlg of gameShell.querySelectorAll('dialog[open]')) {
+        dlg.close?.()
+      }
+    }
     continueButton.hidden = !options.canContinue
     message.textContent = ''
     startScreen.hidden = false
-    gameShell.hidden = !options.canContinue
+    gameShell.hidden = true
     gameShell.inert = true
+    gameShell.setAttribute?.('aria-hidden', 'true')
+    document.body?.classList?.add('is-start-screen')
     realm.focus()
   }
 
@@ -252,9 +259,11 @@
     startScreen.hidden = true
     gameShell.hidden = false
     gameShell.inert = false
+    gameShell.removeAttribute?.('aria-hidden')
+    document.body?.classList?.remove('is-start-screen')
     message.textContent = ''
     message.classList?.remove('is-error')
-    window.requestAnimationFrame(() => document.getElementById('menu').focus())
+    window.requestAnimationFrame?.(() => document.getElementById('menu')?.focus?.())
   }
 
   function setBusy(busy) {

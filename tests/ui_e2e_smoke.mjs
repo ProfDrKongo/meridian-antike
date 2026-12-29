@@ -471,7 +471,35 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     };
   })()`)
 
-  return {viewport: `${width}x${height}`, expectMultiCity, hud, hover, mapHoverText, cityMenu, keyboard, council}
+  // Return-to-start-menu overlay check (masthead/HUD must never cover #start-screen)
+  const startOverlay = await evalJson(`(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const menuBtn = document.getElementById('menu');
+    const startEl = document.getElementById('start-screen');
+    const shell = document.getElementById('game-shell');
+    const masthead = document.querySelector('header.masthead');
+    const contBtn = document.getElementById('continue-game');
+    menuBtn?.click();
+    await wait(120);
+    const topEl = document.elementFromPoint(Math.round(window.innerWidth / 2), 20);
+    const mRect = masthead?.getBoundingClientRect();
+    const onStart = {
+      startVisible: Boolean(startEl && !startEl.hidden),
+      shellHidden: Boolean(shell?.hidden),
+      hasBodyClass: Boolean(document.body.classList.contains('is-start-screen')),
+      mastheadHidden: !mRect || mRect.height === 0,
+      topInsideShell: Boolean(topEl && shell?.contains(topEl)),
+      continueVisible: Boolean(contBtn && !contBtn.hidden),
+    };
+    contBtn?.click();
+    await wait(120);
+    return {
+      ...onStart,
+      restored: Boolean(startEl?.hidden && shell && !shell.hidden && !document.body.classList.contains('is-start-screen')),
+    };
+  })()`)
+
+  return {viewport: `${width}x${height}`, expectMultiCity, hud, hover, mapHoverText, cityMenu, keyboard, council, startOverlay}
 }
 
 function collectFailures(report) {
@@ -539,6 +567,10 @@ function collectFailures(report) {
     }
     if (!c.sciBodyVisible || c.techCardCount < 9 || c.brokenTechCards > 0 || c.sciOverflowX || c.tipLive !== 'polite') {
       failures.push(`${tag}: F6 Techbaum fehlerhaft ${JSON.stringify({sciBodyVisible: c.sciBodyVisible, techCardCount: c.techCardCount, brokenTechCards: c.brokenTechCards, sciOverflowX: c.sciOverflowX, tipLive: c.tipLive})}`)
+    }
+    const so = vp.startOverlay
+    if (!so || !so.startVisible || !so.shellHidden || !so.hasBodyClass || !so.mastheadHidden || so.topInsideShell || !so.continueVisible || !so.restored) {
+      failures.push(`${tag}: Startmenü-Overlay fehlerhaft ${JSON.stringify(so)}`)
     }
   }
 

@@ -1,12 +1,13 @@
 #game-shell[hidden],
-.start-screen[hidden] {
-  display: none;
+.start-screen[hidden],
+body.is-start-screen #game-shell {
+  display: none !important;
 }
 
 .start-screen {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 200;
   display: grid;
   place-items: safe center;
   overflow-x: hidden;
@@ -386,6 +387,18 @@
   border-color: #f4d072;
   background: #332810;
   color: #ffeaab;
+}
+
+.unit-status-pill.is-working {
+  border-color: #d9a04e;
+  background: #342410;
+  color: #ffe0ad;
+}
+
+.unit-status-pill.is-waiting {
+  border-color: #7c98ad;
+  background: #18232d;
+  color: #cadbe8;
 }
 
 .unit-status-pill.is-focused {

@@ -45,3 +45,63 @@ test('start menu map size selector and advisor council tables keep responsive CS
   assert.match(councilCss, /overflow-wrap:\s*anywhere/)
   assert.match(councilCss, /@media\s*\(max-height:\s*820px\)/)
 })
+
+test('showStart hides game-shell and closes open dialogs even when canContinue is true', () => {
+  const screensCss = ui('meridian_screens.css')
+  const styleCss = ui('style.css')
+  const startZ = Number(screensCss.match(/\.start-screen\s*\{[^}]*z-index:\s*(\d+)/)?.[1])
+  const mastheadZ = Number(styleCss.match(/\.masthead\s*\{[^}]*z-index:\s*(\d+)/)?.[1])
+  assert.ok(startZ > mastheadZ, `expected .start-screen z-index (${startZ}) > .masthead (${mastheadZ})`)
+  assert.match(screensCss, /body\.is-start-screen\s+#game-shell\s*\{[^}]*display:\s*none\s*!important/)
+
+  const classes = new Set()
+  const closed = []
+  const openDialog = {close() { closed.push('city-menu') }}
+  const attrs = new Map()
+  const nodes = {
+    'start-screen': {hidden: true},
+    'game-shell': {
+      hidden: false,
+      inert: false,
+      querySelectorAll(sel) { return sel === 'dialog[open]' ? [openDialog] : [] },
+      setAttribute(k, v) { attrs.set(k, v) },
+      removeAttribute(k) { attrs.delete(k) },
+    },
+    'start-realm': {value: 'A', focus() {}, addEventListener() {}},
+    'start-map-size': {value: 'medium', options: []},
+    'start-seed': {value: '19'},
+    'continue-game': {hidden: true},
+    'start-message': {textContent: '', classList: {toggle() {}, remove() {}}},
+    'start-human': {disabled: false},
+    'start-arena': {disabled: false},
+    menu: {focus() {}},
+  }
+  const document = {
+    body: {
+      classList: {
+        add(c) { classes.add(c) },
+        remove(c) { classes.delete(c) },
+      },
+    },
+    getElementById(id) { return nodes[id] ?? null },
+  }
+  const window = {requestAnimationFrame(fn) { fn() }}
+  runInNewContext(ui('meridian_screens.js'), {document, window})
+  const screens = window.MeridianScreens
+
+  screens.showStart({canContinue: true, realm: 'A', seed: 19, map_size: 'medium'})
+  assert.equal(nodes['start-screen'].hidden, false)
+  assert.equal(nodes['game-shell'].hidden, true)
+  assert.equal(nodes['game-shell'].inert, true)
+  assert.equal(attrs.get('aria-hidden'), 'true')
+  assert.equal(nodes['continue-game'].hidden, false)
+  assert.ok(classes.has('is-start-screen'))
+  assert.deepEqual(closed, ['city-menu'])
+
+  screens.showGame()
+  assert.equal(nodes['start-screen'].hidden, true)
+  assert.equal(nodes['game-shell'].hidden, false)
+  assert.equal(nodes['game-shell'].inert, false)
+  assert.equal(attrs.has('aria-hidden'), false)
+  assert.ok(!classes.has('is-start-screen'))
+})
