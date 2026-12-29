@@ -1,8 +1,9 @@
 """Translate an Ollama strategy into reproducible, legal engine actions."""
+from collections import deque
 from copy import deepcopy
 
 from engine.game import (
-    ActionValidator, apply, borders, contacts, distance_on, legal, nearby_on,
+    ActionValidator, apply, borders, contacts, distance_on, legal, nearby_on, neighbors,
     owned, pair, sight, passable,
 )
 from rules.antike import SPECIAL
@@ -82,6 +83,21 @@ def _production(w, c, mode, options):
                key=lambda a: (items.index(a["item"]), a["city"]), default=None)
 
 
+def _settlement_distances(w, c, visible, land):
+    """Shortest paths through own territory to visible, vacant founding sites."""
+    occupied = {u["p"] for u in w["units"].values() if u["p"] in visible}
+    steps = {p: 0 for p in visible if p not in land and p not in occupied and passable(w, p)}
+    frontier = deque(steps)
+    while frontier:
+        p = frontier.popleft()
+        for q in neighbors(w, p):
+            if (q in visible and q not in steps and land.get(q, (None, None))[1] == c
+                    and passable(w, q)):
+                steps[q] = steps[p] + 1
+                frontier.append(q)
+    return steps
+
+
 def _move(w, c, mode, target, moves):
     """Choose one step with stable tie-breaking, using only the civ's own view."""
     visible = sight(w, c)
@@ -95,18 +111,27 @@ def _move(w, c, mode, target, moves):
     def distance(p, points):
         return min((distance_on(w, p, q) for q in points), default=0)
 
+    settlement = None
     ranked = []
     for move in moves:
         unit = w["units"][move["unit"]]
         start, dest = unit["p"], move["to"]
         scout = unit["k"] == "Bote"
+        spread = 0
 
         if unit["k"] == "Bauarbeiter":
             continue  # Only an explicit infrastructure order may move an engineer.
         if unit["k"] == "Siedler":
             if mode != "EXPAND":
                 continue
-            score = 100 * (dest not in land) + distance(dest, towns)
+            if settlement is None:
+                settlement = _settlement_distances(w, c, visible, land)
+            # Distance from town alone can oscillate between two border cells.
+            if dest in settlement:
+                score = 100 - settlement[dest]
+                spread = distance(dest, towns)
+            else:
+                score = distance(dest, towns)
         elif mode in ("ATTACK", "DEFEND") and goals and not scout:
             gain = distance(start, goals) - distance(dest, goals)
             if gain <= 0 or (mode == "DEFEND" and distance(dest, towns) > 2):
@@ -123,7 +148,7 @@ def _move(w, c, mode, target, moves):
             score = 3 * frontier + distance(dest, towns) + (10 if scout else 0)
         else:
             continue
-        ranked.append((-score, move["unit"], dest, move))
+        ranked.append((-score, -spread, move["unit"], dest, move))
     return min(ranked)[-1] if ranked else None
 
 

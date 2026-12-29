@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## KI-Expansion und Kartenbalance
+
+- Bei EXPAND steuern Siedler sichtbare freie Gründungsfelder über das eigene Gebiet an. Im Kartenvergleich erreichen damit alle 36 Reiche die dritte Stadt bis Runde 40.
+- Reproduzierbare Messung mit `balance_maps.py` und [Auswertung](reports/map-balance.md).
+
 ## Kartengrößen
 
 - Klein, Mittel und Groß im Startmenü und über `/new?map_size=small|medium|large`. Mittel bleibt die Vorgabe. Der Spielstand speichert die Größe.
