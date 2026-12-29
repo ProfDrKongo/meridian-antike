@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Asset-Prüfung
+
+- Der Server liefert WebP-Dateien auch bei fehlender Windows-MIME-Zuordnung als `image/webp` aus.
+
+- `tools/audit_images.py` prüft Bildpfade und schreibt die Funde als JSON auf die Standardausgabe. Die Sprite-CLI validiert Parameter und löscht Quellen erst nach erfolgreichem Verarbeitungslauf einschließlich angeforderter Tests.
+
 ## KI-Integrationsprüfung
 
 - Die Strategie-KI kann mehrstufige Forschungsziele über den Technologiebaum verfolgen. Ungültige Stadtaufträge erhalten beim zweiten Versuch den gültigen Nummernbereich.

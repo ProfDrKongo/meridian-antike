@@ -128,21 +128,19 @@ def register_in_manifest(
         "file": rel_filename,
         "footAnchorY": foot_anchor_y,
     }
-    if "sprites" in manifest and isinstance(manifest["sprites"], dict):
-        manifest["sprites"][key] = entry
-    elif "units" in manifest and isinstance(manifest["units"], dict):
-        manifest["units"][key] = entry
-    else:
-        manifest.setdefault("images", {})
-        manifest["images"][key] = entry
+    # Protect faction mappings, labels and fallback URLs.
+    section = next((k for k in ("images", "sprites", "units") if k in manifest), "images")
+    record = manifest.setdefault(section, {}).setdefault(key, {})
+    if record.get("file", rel_filename) != rel_filename or "civs" in record:
+        raise ValueError(f"Namenskonflikt im Manifest: {key}")
+    record.update(entry)
 
 
 def process_inbox(
     canvas_size: int,
     bottom_margin: float,
     quality: int,
-    delete_source: bool,
-) -> int:
+) -> list[Path]:
     INBOX_DIR.mkdir(parents=True, exist_ok=True)
     candidates = sorted(
         p
@@ -151,9 +149,12 @@ def process_inbox(
     )
     if not candidates:
         print(f"Keine neuen Dateien in {INBOX_DIR} gefunden.")
-        return 0
+        return []
 
     manifest = load_manifest(MANIFEST_PATH)
+    keys = [normalize_stem(src.stem) for src in candidates]
+    if not all(keys) or len(set(keys)) != len(keys):
+        raise ValueError("Leere oder doppelte Sprite-Namen")
     processed = 0
 
     for src in candidates:
@@ -168,18 +169,14 @@ def process_inbox(
                 canvas_size=canvas_size,
                 bottom_margin=bottom_margin,
             )
+            register_in_manifest(manifest, key, out_name, foot_anchor_y)
             final_img.save(out_path, format="WEBP", quality=quality, method=6)
-
-        register_in_manifest(manifest, key, out_name, foot_anchor_y)
         print(f"OK: {src.name} -> {out_name} (footAnchorY={foot_anchor_y})")
         processed += 1
 
-        if delete_source:
-            src.unlink()
-
     save_manifest(MANIFEST_PATH, manifest)
     print(f"\n{processed} Sprite(s) verarbeitet und in {MANIFEST_PATH.name} aktualisiert.")
-    return processed
+    return candidates
 
 
 def run_js_tests() -> int:
@@ -209,20 +206,30 @@ def main() -> int:
         "--test", action="store_true", help="Danach node --test tests/unit_graphics.test.mjs ausführen"
     )
     args = parser.parse_args()
+    if not 2 <= args.size <= 16383:
+        parser.error("--size muss zwischen 2 und 16383 liegen (WebP)")
+    if not 0 <= args.bottom_margin < 0.94 or int(args.size * (0.94 - args.bottom_margin)) < 1:
+        parser.error("--bottom-margin muss Platz für mindestens eine Pixelzeile lassen")
+    if not 1 <= args.quality <= 100:
+        parser.error("--quality muss zwischen 1 und 100 liegen")
 
     try:
-        process_inbox(
+        sources = process_inbox(
             canvas_size=args.size,
             bottom_margin=args.bottom_margin,
             quality=args.quality,
-            delete_source=args.delete_source,
         )
+        if args.test:
+            status = run_js_tests()
+            if status:
+                return status
+        if args.delete_source:
+            for src in sources:
+                src.unlink()
     except Exception as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 
-    if args.test:
-        return run_js_tests()
     return 0
 
 

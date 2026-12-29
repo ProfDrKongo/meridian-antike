@@ -2,12 +2,12 @@ import {phaseText, riskText} from './seuchen.mjs?v=seuchen2'
 import {terms} from './resources.mjs'
 
 export const advisors = [
-  ['Inland', 'Perser-Siedler'],
-  ['Handel', 'Perser-Koenigsbote'],
-  ['Militär', 'Perser-Unsterbliche'],
-  ['Ausland', 'China-Bote'],
-  ['Kultur', 'Tech-Archiv'],
-  ['Gesundheit', 'China-Bauarbeiter'],
+  ['Inland', 'perser-siedler.webp'],
+  ['Handel', 'perser-koenigsbote.webp'],
+  ['Militär', 'perser-unsterbliche.webp'],
+  ['Ausland', 'china-bote.webp'],
+  ['Kultur', 'Tech-Archiv.jpeg'],
+  ['Gesundheit', 'china-bauarbeiter.webp'],
 ]
 
 export function advisorKey(event, active, inTabs = false) {
@@ -226,7 +226,7 @@ export function createCouncil({getState, navigate, policy, status}) {
     button.setAttribute('aria-keyshortcuts', 'F' + (index + 1))
     const image = element(button, 'img')
     image.alt = ''
-    image.src = '/assets/images/' + encodeURIComponent(art) + '.jpeg'
+    image.src = '/assets/images/' + encodeURIComponent(art)
     element(button, 'kbd', 'F' + (index + 1))
     element(button, 'strong', name)
     element(button, 'small')

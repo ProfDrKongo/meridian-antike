@@ -18,32 +18,32 @@ from rules.catalog import END
 class HexAPI(unittest.TestCase):
     def test_leader_artwork_is_served(self):
         images = (
-            "Panorama-Startbildschirm.jpeg",
-            "Pharao (Memphis).jpeg",
-            "Schah (Susa).jpeg",
-            "Han-Kaiser (Chang'an).jpeg",
-            "König Salomo (Jerusalem).jpeg",
+            "panorama-startbildschirm.webp",
+            "pharao-memphis.webp",
+            "schah-susa.webp",
+            "han-kaiser-chang-an.webp",
+            "koenig-salomo-jerusalem.webp",
         )
         with TestClient(app.app) as client:
             for image in images:
                 with self.subTest(image=image):
                     response = client.get("/assets/images/" + quote(image, safe=""))
                     self.assertEqual(response.status_code, 200)
-                    self.assertEqual(response.headers["content-type"], "image/jpeg")
+                    self.assertEqual(response.headers["content-type"], "image/webp")
                     self.assertTrue(response.content)
 
     def test_unit_sprites_are_served(self):
         sprites = (
-            "siedler.png", "bauarbeiter.png", "wache.png", "bote.png",
-            "Perser-Siedler.jpeg", "Perser-Bauarbeiter.jpeg", "Perser-Wache.jpeg", "Perser-Bote.jpeg",
-            "China-Siedler.jpeg", "China-Bauarbeiter.jpeg", "China-Wache.jpeg", "China-Bote.jpeg",
+            "siedler.webp", "bauarbeiter.webp", "wache.webp", "bote.webp",
+            "perser-siedler.webp", "perser-bauarbeiter.webp", "perser-wache.webp", "perser-bote.webp",
+            "china-siedler.webp", "china-bauarbeiter.webp", "china-wache.webp", "china-bote.webp",
         )
         with TestClient(app.app) as client:
             for sprite in sprites:
                 with self.subTest(sprite=sprite):
                     response = client.get("/assets/images/" + quote(sprite, safe=""))
                     self.assertEqual(response.status_code, 200)
-                    self.assertIn(response.headers["content-type"], ("image/png", "image/jpeg"))
+                    self.assertEqual(response.headers["content-type"], "image/webp")
                     self.assertTrue(response.content)
 
     def test_start_menu_is_connected_to_the_live_ui(self):

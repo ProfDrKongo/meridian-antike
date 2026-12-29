@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
+import {fileURLToPath} from 'node:url'
 import {advisors, advisorHighlights, advisorKey, advisorReport} from '../ui/advisor-council.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const state = {
   player:'A', profiles:{A:{name:'Ägypten'}, B:{name:'Persien'}, C:{name:'China'}},
@@ -111,4 +116,21 @@ test('F4 preserves a known ruler outside sight and separates first contacts', ()
   assert.deepEqual(known.rows[0].slice(1,4), ['Krieg',-15,'Runde 2'])
   assert.match(known.rows[0][4], /Tribut.*3 Gold.*Frieden angefragt/)
   assert.equal(unseen.rows[0][0].id, 'C')
+})
+
+test('advisor council sits in masthead with 6 existing tab artworks and no science button', () => {
+  for (const [name, file] of advisors) {
+    const diskPath = path.join(root, 'assets', 'images', file)
+    assert.ok(fs.existsSync(diskPath), `missing advisor artwork for ${name}: ${diskPath}`)
+  }
+  const html = fs.readFileSync(path.join(root, 'ui', 'index.html'), 'utf8')
+  const mastheadMatch = html.match(/<header class="masthead">([\s\S]*?)<\/header>/)
+  assert.ok(mastheadMatch, 'masthead header missing')
+  assert.match(mastheadMatch[1], /id="council-button"/)
+  assert.doesNotMatch(html, /id="science-button"/)
+  const turnActionsMatch = html.match(/<div class="row turn-actions">([\s\S]*?)<\/div>/)
+  assert.ok(turnActionsMatch, 'turn-actions row missing')
+  assert.doesNotMatch(turnActionsMatch[1], /id="council-button"|id="science-button"/)
+  const councilCss = fs.readFileSync(path.join(root, 'ui', 'advisor-council.css'), 'utf8')
+  assert.match(councilCss, /#council-tabs\s*\{[^}]*repeat\(6,/)
 })

@@ -132,12 +132,12 @@ class IsraelCivilizationTests(unittest.TestCase):
                 self.assertIn('value="D">Salomon · Israel (Jerusalem)</option>', html.text)
 
                 for asset in (
-                    "König Salomo (Jerusalem).jpeg",
-                    "Israel-Siedler.jpeg",
-                    "Israel-Bauarbeiter.jpeg",
-                    "Israel-Wache.jpeg",
-                    "Israel-Bote.jpeg",
-                    "Israel-Schleuderer.jpeg",
+                    "koenig-salomo-jerusalem.webp",
+                    "israel-siedler.webp",
+                    "israel-bauarbeiter.webp",
+                    "israel-wache.webp",
+                    "israel-bote.webp",
+                    "israel-schleuderer.webp",
                 ):
                     res = client.get("/assets/images/" + quote(asset, safe=""))
                     self.assertEqual(res.status_code, 200, asset)

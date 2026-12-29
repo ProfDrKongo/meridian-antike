@@ -6,6 +6,7 @@ from rules.antike import (
 from starlette.responses import Response
 import asyncio
 import json
+import mimetypes
 import sqlite3
 import uuid
 from contextlib import closing
@@ -405,5 +406,7 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
         save(game,n+1,mode,result,event)
         return view(game,n+1,mode,result,event)
 
+# Windows and Python 3.11 may lack a system mapping for WebP.
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/assets",StaticFiles(directory=ROOT/"assets"),name="assets")
 app.mount("/",StaticFiles(directory=ROOT/"ui",html=True))
