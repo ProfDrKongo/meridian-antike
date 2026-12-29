@@ -4,6 +4,7 @@ import os
 import re
 import time
 from pathlib import Path
+from typing import Any, NotRequired, TypedDict
 import httpx
 from jsonschema import Draft202012Validator, ValidationError
 from ai.state import StateSerializer, city_disease, shortages
@@ -367,7 +368,7 @@ async def decide_actions(w,client,timeout=TIMEOUT,last_reason=None,model_name=No
                     dict(role="user",content=request_snapshot)]
         if feedback:
             messages.append(dict(role="user",content="Korrektur: "+feedback))
-        record = dict(attempt=attempt+1,model=model_name)
+        record: dict[str, Any] = dict(attempt=attempt+1,model=model_name)
         if difficulty_weights:
             record["difficulty_weights"] = difficulty_weights
         if os.getenv("LOG_PROMPTS")=="1":
@@ -472,7 +473,24 @@ async def prewarm(client, model_name=MODEL):
             response.raise_for_status()
 
 
-def economy_report(w, c):
+class EconomyReport(TypedDict):
+    resources: dict[int, str]
+    supply: dict[str, int]
+    netGold: int
+    shortages: dict
+    roads: NotRequired[list[int]]
+    improvements: NotRequired[dict[int, str]]
+    strategic: NotRequired[dict]
+    contracts: NotRequired[list[list]]
+    manage: NotRequired[list[str]]
+    build: NotRequired[dict[str, list[str]]]
+    accept: NotRequired[list[str]]
+    sell: NotRequired[list[str]]
+    goods: NotRequired[list[str]]
+    payments: NotRequired[list[str]]
+
+
+def economy_report(w, c) -> EconomyReport:
     """Keep strategy input small and confined to the same visibility as the UI."""
     from engine.contracts import supply
     from engine.resources import resource, STRATEGIC
@@ -482,7 +500,7 @@ def economy_report(w, c):
     balance = economy_summary(w, c)
     towns = {key: dict(pop=t["pop"], income=income(w, t))
              for key, t in owned(w, c, "cities").items()}
-    report = dict(resources=deposits, supply=supply(w, c),
+    report = EconomyReport(resources=deposits, supply=supply(w, c),
                   netGold=balance["net_per_turn"], shortages=shortages(towns, balance))
     roads = sorted(int(p) for p in w.get("roads", {}) if int(p) in visible)
     if roads:
@@ -583,11 +601,21 @@ def civic_prompt(state, choices):
     )
 
 
-def strategy_report(w, c, culture_state=None):
+class StrategyReport(TypedDict):
+    me: str
+    round: int
+    economy: dict[str, Any]
+    cities_summary: dict[str, Any]
+    neighbors: list[dict]
+    in_war: bool
+    available_modes: list[str]
+
+
+def strategy_report(w, c, culture_state=None) -> StrategyReport:
     civ = w["civs"][c]
     towns = list(owned(w, c, "cities").values())
     units = list(owned(w, c, "units").values())
-    summary = dict(count=len(towns), population=sum(t["pop"] for t in towns),
+    summary: dict[str, Any] = dict(count=len(towns), population=sum(t["pop"] for t in towns),
                    building=sum(bool(t["build"]) for t in towns))
     if w.get("culture_version") == 7:
         from engine.culture import view
@@ -600,7 +628,7 @@ def strategy_report(w, c, culture_state=None):
                 grouped.setdefault(kind, []).append(p)
         sites = grouped
     summary.update(sites=sites, workers=[u["p"] for u in units if u["k"] in ("Bauarbeiter", "Han-Pionier")])
-    return dict(
+    return StrategyReport(
         me=c, round=w["round"],
         economy={**(economy_report(w, c) if w.get("economy_version") == 6 else {}),
                  **{key: civ[key] for key in ("gold", "science", "goal", "tech")},
@@ -1011,7 +1039,7 @@ async def _plan(w, c, client, timeout, model):
         limit = _num_predict(model, attempt)
         if limit is not None:
             options["num_predict"] = limit
-        record = dict(attempt=attempt+1, model=model, num_predict=limit)
+        record: dict[str, Any] = dict(attempt=attempt+1, model=model, num_predict=limit)
         if weights:
             record["difficulty_weights"] = weights
         if os.getenv("LOG_PROMPTS") == "1":

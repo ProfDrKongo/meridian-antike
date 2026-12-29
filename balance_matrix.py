@@ -46,7 +46,7 @@ def strategy(w, c, profile):
     return dict(mode=mode, target=target, expires_turn=w["round"] + 1)
 
 
-def simulate(job) -> dict:
+def simulate(job, *, policy=None, observe=None) -> dict:
     size, seed, order, offset, equal, horizon = job
     profiles = {c: MODES[(i + offset) % 4] for i, c in enumerate(REALMS)}
     w = game.new_hex(seed, map_size=size, human_player=None, difficulty="knight",
@@ -75,7 +75,7 @@ def simulate(job) -> dict:
             stack.enter_context(patch.object(game, "_signal_victory", lambda faction: False))
         while not w["winner"]:
             turn, c = w["round"], w["active"]
-            plan = strategy(w, c, profiles[c])
+            plan = (policy or strategy)(w, c, profiles[c])
             actions = expand(w, c, plan)
             modes[c][plan["mode"]] += 1
             # EXPAND can found a city AND immediately order another settler.
@@ -84,6 +84,8 @@ def simulate(job) -> dict:
                 actions = [a for a in actions if not (
                     a["type"] == "PRODUCE" and a["item"] == "Siedler")]
             w = apply_plan(w, c, plan, actions)
+            if observe:
+                observe(w, c, turn, actions)
             events.update(a["type"] for a in actions)
             row = stats[c]
             f = w["civs"][c]
@@ -101,7 +103,7 @@ def simulate(job) -> dict:
         cities = game.owned(w, c, "cities")
         row.update(cities=len(cities), gold=w["civs"][c]["gold"],
                    crises=sum(t["disease"]["crises"] for t in cities.values()))
-    if (not horizon or horizon >= 150) and any(
+    if policy is None and (not horizon or horizon >= 150) and any(
             not modes[c][profiles[c]] for c in REALMS):
         raise AssertionError((job, modes))
     winner = w["winner"]

@@ -1,5 +1,6 @@
 """High cultures. All mutation happens through validated orders and turn resolution."""
 from collections import Counter
+from typing import Literal, NotRequired, TypedDict, overload
 from engine import contracts, resources, disease as sickness
 from rules.high_cultures import (
     BUILDINGS, EFFECTS, GOVERNMENTS, MONUMENTS, PROJECTS, REQUIRES, ROLES,
@@ -86,7 +87,18 @@ def slots(t):
                t["pop"] - 1)
 
 
-def civic(w, t, food, effects_):
+class Progress(TypedDict):
+    health: int
+    capacity: int
+    stability: int
+    happiness: int
+    growth: int
+    rate: int
+    causes: dict[str, int]
+    lostWork: NotRequired[int]
+
+
+def civic(w, t, food, effects_) -> Progress:
     c = t["c"]
     f = w["civs"][c]
     g = government(w, c)
@@ -118,8 +130,16 @@ def civic(w, t, food, effects_):
     growth = max(0, food - max(0, pop - 2) - stress + min(health, 3))
     if stability < 0:
         growth //= 2
-    return dict(health=health, capacity=capacity, stability=stability, happiness=happiness,
+    return Progress(health=health, capacity=capacity, stability=stability, happiness=happiness,
                 growth=growth, rate=rate, causes={k: v for k, v in factors.items() if v})
+
+
+@overload
+def adjust(w, t, base, details: Literal[False] = False) -> list[int]: ...
+
+
+@overload
+def adjust(w, t, base, details: Literal[True]) -> tuple[list[int], Progress]: ...
 
 
 def adjust(w, t, base, details=False):
@@ -261,7 +281,8 @@ def view(w, c):
     for key, t in w["cities"].items():
         if t["c"] != c:
             continue
-        _, data = adjust(w, t, income(w, t, base=True), True)
+        _, progress = adjust(w, t, income(w, t, base=True), True)
+        data = dict(progress)
         scale = _rule_value(w, "upkeep_mult") if _rule_value(w, "upkeep_enabled") else 0
         data.update(stage=stage(t), culture=t.get("culture", 0), slots=slots(t),
                     queueWork=t.get("queueWork", []), threshold=12*t["pop"],

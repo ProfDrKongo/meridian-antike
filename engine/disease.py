@@ -199,10 +199,10 @@ def refresh(s):
         s["phase"] = level(s["risk"][s["focus"]])
 
 
-def changes(s, inputs):
+def changes(s, inputs) -> dict[str, int]:
     """Vorzeichenrichtige Änderung je Leiste für diesen Zug, ohne Mutation."""
     if s["grace"] or s["recovery"] or s["remaining"]:
-        return dict.fromkeys(rules.KEYS, 0)
+        return {key: 0 for key in rules.KEYS}
     old = s["risk"]
     proposed = {key: clamp(old[key] + (inputs[key] if inputs[key] and not s["shield"][key]
                                        else -rules.STEP))

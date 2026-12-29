@@ -1,0 +1,876 @@
+[
+  {
+    "adaptive": false,
+    "builds": {
+      "Siedler": 9,
+      "Wache": 3,
+      "Schütze": 5,
+      "Lehrhaus": 3,
+      "Nilometer": 5,
+      "Akademie": 3,
+      "Satrapenpalast": 2,
+      "Armbrustschütze": 14
+    },
+    "activity": {
+      "visible_lead": 65,
+      "pass": 134,
+      "shock_debt": 8,
+      "later_orders": 14,
+      "non_move_turns": 14,
+      "other_debt": 8
+    },
+    "size": "small",
+    "seed": 19,
+    "order": "ABCD",
+    "offset": 0,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 44,
+      "MOVE": 570,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 3
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 23,
+        "RESEARCH": 157
+      },
+      "B": {
+        "EXPAND": 3,
+        "RESEARCH": 177
+      },
+      "C": {
+        "EXPAND": 8,
+        "DEFEND": 172
+      },
+      "D": {
+        "EXPAND": 8,
+        "DIPLOMACY": 172
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "EXPAND",
+        "founded": 5,
+        "signal": 19,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 2113,
+        "crises": 51
+      },
+      "B": {
+        "profile": "RESEARCH",
+        "founded": 3,
+        "signal": 22,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1828,
+        "crises": 32
+      },
+      "C": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 19,
+        "deficit": 16,
+        "bankruptcy": 13,
+        "cities": 3,
+        "gold": 556,
+        "crises": 24
+      },
+      "D": {
+        "profile": "DIPLOMACY",
+        "founded": 5,
+        "signal": 16,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 2515,
+        "crises": 42
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          803,
+          608,
+          169,
+          617
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          657,
+          590,
+          113,
+          696
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          1569,
+          1364,
+          391,
+          1785
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          2113,
+          1828,
+          556,
+          2515
+        ]
+      }
+    ]
+  },
+  {
+    "adaptive": true,
+    "builds": {
+      "Siedler": 9,
+      "Brunnen": 13,
+      "Wache": 2,
+      "Große Bibliothek": 2,
+      "Festplatz": 13,
+      "Markt": 10,
+      "Schütze": 6,
+      "Bibliothek": 4,
+      "Großer Leuchtturm": 3,
+      "Archiv": 1,
+      "Karawanserei": 6,
+      "Schreibschule": 1,
+      "Lehrhaus": 3,
+      "Satrapenpalast": 2,
+      "Nilometer": 5,
+      "Große Pyramiden": 2,
+      "Akademie": 3,
+      "Rathaus": 3,
+      "Münzstätte": 1,
+      "Werkstatt": 3,
+      "Armbrustschütze": 7
+    },
+    "activity": {
+      "visible_lead": 35,
+      "later_orders": 22,
+      "non_move_turns": 22,
+      "pass": 50,
+      "shock_debt": 10,
+      "other_debt": 3
+    },
+    "size": "small",
+    "seed": 19,
+    "order": "ABCD",
+    "offset": 0,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 99,
+      "MOVE": 669,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 3
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 25,
+        "RESEARCH": 155
+      },
+      "B": {
+        "EXPAND": 3,
+        "RESEARCH": 177
+      },
+      "C": {
+        "EXPAND": 8,
+        "DEFEND": 172
+      },
+      "D": {
+        "EXPAND": 8,
+        "DIPLOMACY": 172
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "EXPAND",
+        "founded": 5,
+        "signal": 19,
+        "deficit": 2,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 2763,
+        "crises": 41
+      },
+      "B": {
+        "profile": "RESEARCH",
+        "founded": 3,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1644,
+        "crises": 30
+      },
+      "C": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 20,
+        "deficit": 11,
+        "bankruptcy": 8,
+        "cities": 3,
+        "gold": 1306,
+        "crises": 17
+      },
+      "D": {
+        "profile": "DIPLOMACY",
+        "founded": 5,
+        "signal": 16,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 4136,
+        "crises": 35
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          1022,
+          599,
+          199,
+          1082
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          816,
+          486,
+          379,
+          1224
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          2034,
+          1209,
+          960,
+          3047
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          2763,
+          1644,
+          1306,
+          4136
+        ]
+      }
+    ]
+  },
+  {
+    "adaptive": false,
+    "builds": {
+      "Siedler": 9,
+      "Wache": 3,
+      "Schütze": 6,
+      "Akademie": 3,
+      "Satrapenpalast": 3,
+      "Lehrhaus": 5,
+      "Nilometer": 2,
+      "Unsterbliche": 1
+    },
+    "activity": {
+      "visible_lead": 8,
+      "shock_debt": 5,
+      "later_orders": 1,
+      "non_move_turns": 1
+    },
+    "size": "medium",
+    "seed": 19,
+    "order": "BCDA",
+    "offset": 1,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 32,
+      "MOVE": 720,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 3
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 4,
+        "RESEARCH": 176
+      },
+      "B": {
+        "EXPAND": 7,
+        "DEFEND": 173
+      },
+      "C": {
+        "EXPAND": 7,
+        "DIPLOMACY": 173
+      },
+      "D": {
+        "EXPAND": 23,
+        "RESEARCH": 157
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "RESEARCH",
+        "founded": 4,
+        "signal": 21,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1590,
+        "crises": 34
+      },
+      "B": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 19,
+        "deficit": 5,
+        "bankruptcy": 2,
+        "cities": 3,
+        "gold": 2401,
+        "crises": 40
+      },
+      "C": {
+        "profile": "DIPLOMACY",
+        "founded": 4,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 2902,
+        "crises": 48
+      },
+      "D": {
+        "profile": "EXPAND",
+        "founded": 4,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 4681,
+        "crises": 64
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          392,
+          502,
+          839,
+          1356
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          446,
+          704,
+          879,
+          1485
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          1154,
+          1767,
+          2146,
+          3480
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          1590,
+          2401,
+          2902,
+          4681
+        ]
+      }
+    ]
+  },
+  {
+    "adaptive": true,
+    "builds": {
+      "Siedler": 9,
+      "Brunnen": 13,
+      "Wache": 2,
+      "Große Bibliothek": 2,
+      "Festplatz": 13,
+      "Markt": 6,
+      "Großer Leuchtturm": 1,
+      "Schütze": 6,
+      "Bibliothek": 7,
+      "Karawanserei": 5,
+      "Rathaus": 5,
+      "Archiv": 4,
+      "Nilometer": 2,
+      "Akademie": 3,
+      "Lehrhaus": 5,
+      "Große Pyramiden": 2,
+      "Satrapenpalast": 3,
+      "Werkstatt": 3,
+      "Münzstätte": 1
+    },
+    "activity": {
+      "visible_lead": 22,
+      "later_orders": 16,
+      "non_move_turns": 16,
+      "pass": 7,
+      "shock_debt": 2
+    },
+    "size": "medium",
+    "seed": 19,
+    "order": "BCDA",
+    "offset": 1,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 92,
+      "MOVE": 712,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 3
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 4,
+        "RESEARCH": 176
+      },
+      "B": {
+        "EXPAND": 8,
+        "DEFEND": 172
+      },
+      "C": {
+        "EXPAND": 8,
+        "DIPLOMACY": 172
+      },
+      "D": {
+        "EXPAND": 23,
+        "RESEARCH": 157
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "RESEARCH",
+        "founded": 4,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1423,
+        "crises": 33
+      },
+      "B": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 20,
+        "deficit": 2,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 2634,
+        "crises": 35
+      },
+      "C": {
+        "profile": "DIPLOMACY",
+        "founded": 4,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 4014,
+        "crises": 43
+      },
+      "D": {
+        "profile": "EXPAND",
+        "founded": 4,
+        "signal": 18,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 4636,
+        "crises": 55
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          418,
+          632,
+          1018,
+          1547
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          419,
+          773,
+          1184,
+          1356
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          1047,
+          1934,
+          2954,
+          3409
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          1423,
+          2634,
+          4014,
+          4636
+        ]
+      }
+    ]
+  },
+  {
+    "adaptive": false,
+    "builds": {
+      "Siedler": 9,
+      "Wache": 2,
+      "Schütze": 6,
+      "Nilometer": 3,
+      "Satrapenpalast": 3,
+      "Akademie": 5,
+      "Lehrhaus": 2
+    },
+    "activity": {
+      "visible_lead": 4,
+      "non_move_turns": 1,
+      "pass": 134,
+      "shock_debt": 2
+    },
+    "size": "large",
+    "seed": 19,
+    "order": "CDAB",
+    "offset": 2,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 30,
+      "MOVE": 586,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 2
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 8,
+        "DEFEND": 172
+      },
+      "B": {
+        "EXPAND": 6,
+        "DIPLOMACY": 174
+      },
+      "C": {
+        "EXPAND": 24,
+        "RESEARCH": 156
+      },
+      "D": {
+        "EXPAND": 4,
+        "RESEARCH": 176
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 19,
+        "deficit": 2,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 2884,
+        "crises": 48
+      },
+      "B": {
+        "profile": "DIPLOMACY",
+        "founded": 3,
+        "signal": 19,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 4001,
+        "crises": 24
+      },
+      "C": {
+        "profile": "EXPAND",
+        "founded": 5,
+        "signal": 19,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 3246,
+        "crises": 74
+      },
+      "D": {
+        "profile": "RESEARCH",
+        "founded": 4,
+        "signal": 20,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1439,
+        "crises": 34
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          689,
+          1005,
+          772,
+          425
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          808,
+          1238,
+          799,
+          387
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          2068,
+          2967,
+          2297,
+          1033
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          2884,
+          4001,
+          3246,
+          1439
+        ]
+      }
+    ]
+  },
+  {
+    "adaptive": true,
+    "builds": {
+      "Siedler": 9,
+      "Brunnen": 13,
+      "Wache": 2,
+      "Schütze": 6,
+      "Große Bibliothek": 2,
+      "Festplatz": 13,
+      "Markt": 9,
+      "Großer Leuchtturm": 1,
+      "Karawanserei": 6,
+      "Bibliothek": 10,
+      "Münzstätte": 3,
+      "Rathaus": 3,
+      "Archiv": 2,
+      "Satrapenpalast": 3,
+      "Nilometer": 3,
+      "Akademie": 5,
+      "Lehrhaus": 2,
+      "Große Pyramiden": 3,
+      "Werkstatt": 2
+    },
+    "activity": {
+      "visible_lead": 4,
+      "later_orders": 15,
+      "non_move_turns": 15,
+      "pass": 227,
+      "shock_debt": 4
+    },
+    "size": "large",
+    "seed": 19,
+    "order": "CDAB",
+    "offset": 2,
+    "equal": false,
+    "horizon": 180,
+    "turn": 180,
+    "winner": null,
+    "reason": "stress",
+    "events": {
+      "RESEARCH": 32,
+      "PRODUCE": 97,
+      "MOVE": 488,
+      "END_TURN": 720,
+      "FOUND_CITY": 9,
+      "RESEARCH_TARGET": 1,
+      "DIPLOMACY": 3
+    },
+    "modes": {
+      "A": {
+        "EXPAND": 8,
+        "DEFEND": 172
+      },
+      "B": {
+        "EXPAND": 6,
+        "DIPLOMACY": 174
+      },
+      "C": {
+        "EXPAND": 24,
+        "RESEARCH": 156
+      },
+      "D": {
+        "EXPAND": 4,
+        "RESEARCH": 176
+      }
+    },
+    "realms": {
+      "A": {
+        "profile": "DEFEND",
+        "founded": 4,
+        "signal": 19,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 3311,
+        "crises": 46
+      },
+      "B": {
+        "profile": "DIPLOMACY",
+        "founded": 3,
+        "signal": 17,
+        "deficit": 0,
+        "bankruptcy": 0,
+        "cities": 3,
+        "gold": 5784,
+        "crises": 23
+      },
+      "C": {
+        "profile": "EXPAND",
+        "founded": 5,
+        "signal": 19,
+        "deficit": 2,
+        "bankruptcy": 0,
+        "cities": 5,
+        "gold": 4100,
+        "crises": 64
+      },
+      "D": {
+        "profile": "RESEARCH",
+        "founded": 4,
+        "signal": 19,
+        "deficit": 2,
+        "bankruptcy": 0,
+        "cities": 2,
+        "gold": 1538,
+        "crises": 33
+      }
+    },
+    "checkpoints": [
+      {
+        "turn": 50,
+        "cities": 13,
+        "gold": [
+          792,
+          1636,
+          1071,
+          446
+        ]
+      },
+      {
+        "turn": 100,
+        "cities": 13,
+        "gold": [
+          970,
+          1664,
+          1155,
+          454
+        ]
+      },
+      {
+        "turn": 150,
+        "cities": 13,
+        "gold": [
+          2433,
+          4240,
+          2995,
+          1130
+        ]
+      },
+      {
+        "turn": 180,
+        "cities": 13,
+        "gold": [
+          3311,
+          5784,
+          4100,
+          1538
+        ]
+      }
+    ]
+  }
+]

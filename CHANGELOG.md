@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## KI-Produktion und Balanceanalyse
+
+- Die KI prüft Einnahmen und Unterhalt vor dem Stadtausbau und reagiert auf sichtbare Stadtvorsprünge. Siedlerpreise und Forschungskosten bleiben unverändert.
+- 352 Vergleichspartien und sechs Belastungsläufe sind in [der Faktorenanalyse](reports/balance-factors.md) dokumentiert. Die Seuchenstatistik summiert Verluste jetzt über alle Seeds.
+
 ## Gemischte Strategien und Langläufe
 
 - Die neue Strategiematrix vergleicht Siedlerkosten bei rotierten Startplätzen und vier Profilen. Separate Belastungsläufe prüfen 240 Runden pro Kartengröße.

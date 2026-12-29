@@ -24,6 +24,7 @@ def measure(w,c):
                 break
     tech=iter(["Archiv","Bogen","Gilde","Optik","Signal"])
     start=income(w,t)
+    pop=None
     for r in range(1,61):
         w["round"]=r
         if not f["goal"]:
@@ -32,7 +33,7 @@ def measure(w,c):
         if r==12:
             pop=t["pop"]
         if w["winner"]:
-            return start,times,pop,r
+            return start,times,pop if pop is not None else t["pop"],r
     raise AssertionError("Signal fehlt")
 
 def expansion_benchmark(c, seed=19, starts=None, world=None):

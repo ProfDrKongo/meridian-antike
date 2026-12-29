@@ -7,6 +7,7 @@ from starlette.responses import Response
 import asyncio
 import json
 import mimetypes
+from typing import Any, TypedDict
 import sqlite3
 import uuid
 from contextlib import closing
@@ -113,10 +114,42 @@ def council_data(w, viewer, snapshot):
                 civilians=sorted(CIVILIAN_UNITS), visibleCulture=visible_culture)
 
 
-def view(game,n,mode,w,event):
+class Frame(TypedDict):
+    map_size: str
+    grid: dict
+    game: str
+    player: str | None
+    n: int
+    mode: str
+    active: str
+    round: int
+    difficulty: str
+    winner: str | None
+    event: dict
+    v: dict[str, Any]
+    profiles: dict
+    model: str
+    tech: dict
+    catalogs: dict
+    special: dict
+    buildings: dict
+    basicBuildings: dict
+    uniqueBuildings: dict
+    buildingEffects: dict
+    unitEffects: dict
+    wonders: dict
+    wonderEffects: dict
+    wondersBuilt: dict
+    victoryReason: str | None
+    units: dict
+    yields: dict
+
+
+def view(game,n,mode,w,event) -> Frame:
     player = w.get("player","A")
     human = mode=="human"
     viewer = player if human else w["active"]
+    v: dict[str, Any]
     if human and event.get("actor")!=player:
         event = {k:event[k] for k in ("actor","source") if k in event}
     if human:
@@ -169,7 +202,7 @@ def view(game,n,mode,w,event):
             if "supply" in v:
                 v["tradeBalance"] = contracts.trade_balance(w, viewer)
     catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
-    return dict(map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
+    return Frame(map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
@@ -383,6 +416,7 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
         if idx!=n or w["winner"] or (mode=="human" and w.get("player","A") not in w["civs"]):
             raise HTTPException(409,"Partie beendet oder veralteter Zug")
         c = w["active"]
+        event: dict[str, Any]
         if mode=="human" and c==w.get("player","A"):
             plan = dict(reason="Manuelle Befehle",actions=actions+[END])
             try:

@@ -1,3 +1,5 @@
+from typing import Any, NotRequired, TypedDict
+
 from engine.game import (
     sight, borders, owned, contacts, legal, income, build_cost, tile_yields, terrain_features,
     diplomacy_view, city_max_hp, economy_summary,
@@ -36,7 +38,24 @@ def disease_chronicle(w, c, limit=12):
     return visible[-limit:]
 
 
-def city_disease(w, t):
+class DiseaseView(TypedDict):
+    phase: str
+    focus: str
+    risk: dict[str, int]
+    triggers: dict[str, int]
+    change: dict[str, int]
+    loss: list[int]
+    remaining: int
+    recovery: int
+    grace: int
+    shield: dict[str, int]
+    paused: bool
+    helped: bool
+    measure: str | None
+    variant: NotRequired[dict]
+
+
+def city_disease(w, t) -> DiseaseView:
     """Gefilterte Seuchenlage einer eigenen Stadt fuer Modell und Oberflaeche.
 
     Sichtbar sind Phase, Leisten, Ausloeser, Prognose, Ertragsabzug, Restzuege
@@ -46,7 +65,7 @@ def city_disease(w, t):
     from engine import disease
     state = disease.state(t)
     triggers = disease.triggers(w, t)
-    result = dict(
+    result = DiseaseView(
         phase=state["phase"], focus=state["focus"],
         risk=dict(state["risk"]), triggers=dict(triggers),
         change=disease.changes(state, triggers),
@@ -64,13 +83,13 @@ def city_disease(w, t):
 
 class StateSerializer:
     @staticmethod
-    def snapshot(w,c,last_reason=None):
+    def snapshot(w,c,last_reason=None) -> dict[str, Any]:
         visible = sight(w,c)
         land = borders(w)
         improvements = {int(p): imp for p, imp in w.get("improvements", {}).items() if int(p) in visible}
         cities = {}
         for i, t in owned(w, c, "cities").items():
-            town = dict(
+            town: dict[str, Any] = dict(
                 t,
                 income=income(w,t),
                 maxHp=city_max_hp(w,t),
@@ -96,6 +115,7 @@ class StateSerializer:
         }
         diplomacy, diplomacy_queue = diplomacy_view(w, c)
         balance = economy_summary(w, c)
+        details: dict[str, Any]
         if w.get("economy_version") == 6:
             from engine.resources import view
             details = view(w, c, visible)

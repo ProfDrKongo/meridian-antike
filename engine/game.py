@@ -1106,7 +1106,7 @@ def stack_move_destinations(w, c, unit_ids):
         common = dests if common is None else (common & dests)
         if not common:
             return []
-    return sorted(common)
+    return sorted(common) if common else []
 
 
 def is_legal_move_stack(w, c, a):

@@ -14,7 +14,7 @@ def base_terrain(terrain):
     return "Aue" if kind == "Ruinen" else kind
 
 
-def canonical_terrain(terrain):
+def canonical_terrain(terrain: str) -> str:
     return LEGACY_TERRAIN_ALIASES.get(terrain, terrain)
 
 

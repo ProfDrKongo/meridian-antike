@@ -27,6 +27,7 @@ import argparse
 import json
 import statistics
 from collections import Counter
+from typing import NotRequired, TypedDict
 
 from engine import disease as sickness
 from engine.game import ActionValidator, income, legal, new_hex
@@ -112,10 +113,61 @@ def plan(w, c, policy="umsichtig"):
     return actions
 
 
-def empty_stats(w):
-    return dict(city_turns=0, crisis_turns=0, loss=dict.fromkeys(LEVELS, 0),
-                deduction=dict.fromkeys(LEVELS, 0), measures=Counter(),
-                by_civ={c: dict(city_turns=0, crisis_turns=0) for c in w["civs"]})
+class Turns(TypedDict):
+    city_turns: int
+    crisis_turns: int
+
+
+class Counts(Turns):
+    loss: dict[str, int]
+    deduction: dict[str, int]
+    measures: Counter[str]
+    by_civ: dict[str, Turns]
+
+
+class GameStats(Counts):
+    rounds: int
+    winner: str | None
+    crises: int
+    built: Counter[str]
+    crises_by_civ: Counter[str]
+    variant_uses: Counter[str]
+
+
+class Variant(Turns):
+    realm: str
+    building: str
+    variant: str
+    crises: int
+    variant_uses: int
+    rate: NotRequired[float]
+    crises_rate: NotRequired[float]
+    crises_in_corridor: NotRequired[bool]
+
+
+class Summary(Turns):
+    loss: Counter[str]
+    deduction: Counter[str]
+    measures: Counter[str]
+    built: Counter[str]
+    crises: int
+    rounds: list[int]
+    winners: Counter[str | None]
+    per_seed: list[float]
+    scenario: str
+    policy: str
+    rate: NotRequired[float]
+    crises_rate: NotRequired[float]
+    crises_in_corridor: NotRequired[bool]
+    by_civ: NotRequired[dict[str, dict]]
+    rounds_median: NotRequired[float]
+    in_corridor: NotRequired[bool]
+
+
+def empty_stats(w) -> Counts:
+    return Counts(city_turns=0, crisis_turns=0, loss={key: 0 for key in LEVELS},
+                  deduction={key: 0 for key in LEVELS}, measures=Counter(),
+                  by_civ={c: Turns(city_turns=0, crisis_turns=0) for c in w["civs"]})
 
 
 def tally(w, c, actions, stats):
@@ -166,17 +218,14 @@ def play(seed, scenario="base", policy="umsichtig", *, grant_variants=False):
         after_used = w.get("disease_variant_used", {})
         if after_used.get(actor) != before_used.get(actor):
             variant_uses[actor] += 1
-    stats["rounds"] = w["round"]
-    stats["winner"] = w["winner"]
-    stats["built"] = Counter(
+    built = Counter(
         name for town in w["cities"].values() for name in town.get("buildings", ())
         if name in rules.BUILDINGS)
-    stats["crises"] = sum(sickness.state(town)["crises"] for town in w["cities"].values())
-    stats["crises_by_civ"] = Counter()
+    crises = Counter()
     for town in w["cities"].values():
-        stats["crises_by_civ"][town["c"]] += sickness.state(town)["crises"]
-    stats["variant_uses"] = variant_uses
-    return w, stats
+        crises[town["c"]] += sickness.state(town)["crises"]
+    return w, GameStats(**stats, rounds=w["round"], winner=w["winner"], built=built,
+                        crises=sum(crises.values()), crises_by_civ=crises, variant_uses=variant_uses)
 
 
 def variant_comparison(seeds):
@@ -184,7 +233,7 @@ def variant_comparison(seeds):
     names = {"A": "Ägypten (Echnaton)", "B": "Persien (Xerxes)",
              "C": "China (Sunzi)", "D": "Israel (Salomon)"}
     by_civ = {
-        c: dict(
+        c: Variant(
             realm=names[c],
             building=rules.REALM_VARIANTS[c]["building"],
             variant=rules.REALM_VARIANTS[c]["id"],
@@ -212,17 +261,20 @@ def variant_comparison(seeds):
 
 def search(seeds, scenario, policy="umsichtig"):
     """Fasst die Messwerte über alle Seeds zusammen."""
-    total = dict(city_turns=0, crisis_turns=0, loss=dict.fromkeys(LEVELS, 0),
-                 deduction=dict.fromkeys(LEVELS, 0), measures=Counter(), built=Counter(),
+    total = Summary(city_turns=0, crisis_turns=0, loss=Counter({k: 0 for k in LEVELS}),
+                 deduction=Counter({k: 0 for k in LEVELS}), measures=Counter(), built=Counter(),
                  crises=0, rounds=[], winners=Counter(), per_seed=[], scenario=scenario,
                  policy=policy)
     by_civ = {}
     for seed in seeds:
         _, stats = play(seed, scenario, policy)
-        for key in ("city_turns", "crisis_turns", "crises"):
-            total[key] += stats[key]
-        for key in ("loss", "deduction", "measures", "built"):
-            total[key].update(stats[key])
+        total["city_turns"] += stats["city_turns"]
+        total["crisis_turns"] += stats["crisis_turns"]
+        total["crises"] += stats["crises"]
+        total["loss"].update(stats["loss"])
+        total["deduction"].update(stats["deduction"])
+        total["measures"].update(stats["measures"])
+        total["built"].update(stats["built"])
         total["rounds"].append(stats["rounds"])
         total["winners"][stats["winner"]] += 1
         rate = 100.0 * stats["crisis_turns"] / stats["city_turns"] if stats["city_turns"] else 0.0

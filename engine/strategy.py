@@ -5,9 +5,10 @@ from copy import deepcopy
 from engine import contracts
 from engine.game import (
     ActionValidator, apply, borders, contacts, distance_on, is_legal_research_target, legal, nearby_on, neighbors,
-    owned, pair, sight, passable,
+    owned, pair, sight, passable, economy_summary,
 )
-from rules.antike import SPECIAL
+from rules.antike import SPECIAL, WONDERS
+from rules.high_cultures import PROJECTS
 from rules.catalog import END
 
 MODES = ("EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE")
@@ -69,7 +70,7 @@ def _diplomacy(w, c, mode, target, options):
                    default=None)
 
 
-def _production(w, c, mode, options):
+def _basic_production(w, c, mode, options):
     special = SPECIAL[c]
     units = owned(w, c, "units").values()
     towns = owned(w, c, "cities").values()
@@ -82,6 +83,66 @@ def _production(w, c, mode, options):
     items.append(special["building"])
     return min((a for a in options if a["item"] in items),
                key=lambda a: (items.index(a["item"]), a["city"]), default=None)
+
+
+def _visible_leader(w, c):
+    """Only count rival cities in current sight. A tie is not a lead."""
+    visible = sight(w, c)
+    counts = {}
+    for town in w["cities"].values():
+        owner = town["c"]
+        if owner != c and owner in w["civs"] and town["p"] in visible:
+            counts[owner] = counts.get(owner, 0) + 1
+    ahead = [side for side in counts if counts[side] > len(owned(w, c, "cities"))]
+    return min(ahead, key=lambda side: (-counts[side], side), default=None)
+
+
+def _production(w, c, mode, options):
+    """Choose one legal order without changing the model's war or diplomacy mandate."""
+    basic = _basic_production(w, c, mode, options)
+    towns = owned(w, c, "cities")
+    ledger = economy_summary(w, c)
+    receipts = w.get("economy_events", {}).get(c, {})
+    margin = ledger["net_per_turn"] - receipts.get("trade", 0) - receipts.get("loot", 0)
+    reserve = ledger["treasury"]
+    strained = reserve < 0 or margin < 0 or (margin == 0 and reserve < 3)
+    revenue = ["Markt", "Karawanserei", "Münzstätte", "Rathaus"]
+    if c == "B":
+        revenue.insert(0, "Satrapenpalast")
+    # A new building must keep its maintenance affordable even when income dips.
+    # Include buildings under construction; their costs are absent from the ledger.
+    def upkeep(item):
+        return PROJECTS[item][2] if item in PROJECTS else int(item not in WONDERS)
+
+    pending = sum(upkeep(t["build"]) for t in towns.values() if t["build"])
+    headroom = margin - 2 * ledger["upkeep"]["total"] - 3 * pending
+    if strained:
+        # Prefer income or zero upkeep to further recruitment and new fixed costs.
+        scale = w.get("rules", {}).get("upkeep_mult", 1)
+        priorities = [item for item in revenue if (
+            PROJECTS[item][-1]["gold"] if item in PROJECTS else 2) > scale * upkeep(item)]
+        priorities.extend(["Brunnen", "Festplatz"])
+    else:
+        leader = _visible_leader(w, c)
+        at_war = leader and pair(c, leader) in w["wars"]
+        priorities = []
+        if at_war and mode == "DEFEND":
+            priorities.extend(["Stadtmauer", "Wachturm"])
+        if basic:
+            priorities.append(basic["item"])
+        if len(towns) > 1 or leader:
+            if leader or mode == "RESEARCH":
+                priorities.extend(["Bibliothek", "Archiv", "Schreibschule"])
+            upgrades = ["Brunnen", "Große Bibliothek", "Große Pyramiden", "Großer Leuchtturm",
+                        "Werkstatt", "Heilhaus", "Bibliothek", "Archiv", "Schreibschule",
+                        "Aquädukt", "Badeanlage", "Theater", "Festplatz"]
+            priorities.extend(revenue + upgrades)
+            priorities = [item for item in priorities if not upkeep(item)
+                          or headroom >= 3 * upkeep(item)
+                          or (basic and item == basic["item"])
+                          or (at_war and item in ("Stadtmauer", "Wachturm"))]
+    return min((a for a in options if a["item"] in priorities),
+               key=lambda a: (priorities.index(a["item"]), a["city"]), default=None)
 
 
 def _settlement_distances(w, c, visible, land):

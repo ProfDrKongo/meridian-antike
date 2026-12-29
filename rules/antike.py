@@ -1,17 +1,27 @@
 """Reichsspezifische Werte. Die Engine wertet keine Persona-Gewichte aus."""
+from typing import TypedDict
+
 from rules.catalog import TECH, UNITS
 
-SPECIAL = {
-    "A": dict(tech="Wagenbau", unit="Streitwagen", units=["Streitwagen", "Nil-Bote"],
+class RealmSpecial(TypedDict):
+    tech: str
+    unit: str
+    units: list[str]
+    building: str
+    effect: str
+
+
+SPECIAL: dict[str, RealmSpecial] = {
+    "A": RealmSpecial(tech="Wagenbau", unit="Streitwagen", units=["Streitwagen", "Nil-Bote"],
               building="Nilometer",
               effect="+2 Arbeit & +1 Wissen mit Aue oder Fluss im Stadtgebiet"),
-    "B": dict(tech="Reichsstraße", unit="Unsterbliche", units=["Unsterbliche", "Königsbote"],
+    "B": RealmSpecial(tech="Reichsstraße", unit="Unsterbliche", units=["Unsterbliche", "Königsbote"],
               building="Satrapenpalast",
               effect="+2 Gold pro Runde"),
-    "C": dict(tech="Mechanik", unit="Armbrustschütze", units=["Armbrustschütze", "Han-Pionier"],
+    "C": RealmSpecial(tech="Mechanik", unit="Armbrustschütze", units=["Armbrustschütze", "Han-Pionier"],
               building="Akademie",
               effect="+1 Wissen pro Runde"),
-    "D": dict(tech="Schriftrollen", unit="Schleuderer", units=["Schleuderer", "Makkabäer"],
+    "D": RealmSpecial(tech="Schriftrollen", unit="Schleuderer", units=["Schleuderer", "Makkabäer"],
               building="Lehrhaus",
               effect="+1 Wissen & +1 Gold (+1 Arbeit mit Hügel oder Gebirge im Stadtgebiet)"),
 }
