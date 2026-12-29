@@ -97,6 +97,16 @@ export function isUnitQueueAction(action) {
   return Boolean(action && UNIT_QUEUE_ACTION_TYPES.has(action.type))
 }
 
+export function targetsUncommittedCity(actions = [], persistedCityIds = null, plan = []) {
+  const list = Array.isArray(actions) ? actions : []
+  const cityActions = list.filter(a => a && a.city !== undefined && a.city !== null && String(a.city) !== '')
+  if (!cityActions.length) return false
+  if (persistedCityIds && persistedCityIds.size > 0) {
+    return cityActions.some(a => !persistedCityIds.has(String(a.city)))
+  }
+  return Array.isArray(plan) && plan.some(a => a && (a.type === 'FOUND_CITY' || a.type === 'ATTACK'))
+}
+
 export function reconcileDraftPlan(plan = [], {
   prevTurnKey = null,
   nextTurnKey = null,

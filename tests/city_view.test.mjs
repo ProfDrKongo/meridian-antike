@@ -5,6 +5,7 @@ import {models} from '../ui/world-models.js'
 import {
   adjacentCityId,
   buildCityViewModel,
+  buildingBlockReasons,
   buildProductionProgressGrid,
   canManageOwnCity,
   computeScrollOverflowState,
@@ -426,5 +427,62 @@ test('computeScrollOverflowState tracks top/bottom overflow cues accurately', ()
   assert.deepEqual(
     computeScrollOverflowState({scrollTop: 220, clientHeight: 200, scrollHeight: 420, hiddenAboveCount: 5}),
     {hasOverflow: true, canScrollUp: true, canScrollDown: false, upLabel: '↑ +5 oben', downLabel: 'Weitere Aufträge ↓'}
+  )
+})
+
+test('buildingBlockReasons mirrors engine prerequisites for culture, disease, harbor, palace, and wonders', () => {
+  const baseCity = {c: 'A', name: 'Memphis', buildings: [], build: null, queue: [], culture: 0}
+  const otherCity = {c: 'A', name: 'Theben', buildings: ['Palast'], build: 'Große Bibliothek', queue: []}
+  const allCities = {'37': baseCity, '70': otherCity}
+
+  // Prerequisite buildings
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Abwasserkanal', kind: 'Gebäude', city: baseCity, isDiseaseMode: true}),
+    ['Benötigt Brunnen']
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Abwasserkanal', kind: 'Gebäude', city: {...baseCity, buildings: ['Brunnen']}, isDiseaseMode: true}),
+    []
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Tempel', kind: 'Gebäude', city: baseCity, isCultureMode: true}),
+    ['Benötigt Heiligtum']
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Arsenal', kind: 'Gebäude', city: baseCity, isCultureMode: true}),
+    ['Benötigt Kaserne']
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Badeanlage', kind: 'Gebäude', city: baseCity, isCultureMode: true}),
+    ['Benötigt Brunnen']
+  )
+  // Harbor needs river/sea neighbor
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Hafenlager', kind: 'Gebäude', city: baseCity, neighborTerrains: ['Aue', 'Wald'], isCultureMode: true}),
+    ['Benötigt Fluss oder Küste']
+  )
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Hafenlager', kind: 'Gebäude', city: baseCity, neighborTerrains: ['Aue', 'Fluss'], isCultureMode: true}),
+    []
+  )
+  // Palace needs 30 culture & once per realm
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Palast', kind: 'Gebäude', city: baseCity, allCities, isCultureMode: true}),
+    ['Benötigt 30 Kultur', 'Einmal pro Reich']
+  )
+  // Monuments need 25 culture + required building
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Tempel von Karnak', kind: 'Weltwunder', city: baseCity, isCultureMode: true}),
+    ['Benötigt Tempel', 'Benötigt 25 Kultur']
+  )
+  // Wonder already in progress in another own city
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Große Bibliothek', kind: 'Weltwunder', city: baseCity, allCities, isCultureMode: true}),
+    ['Im Bau in Theben']
+  )
+  // Regular building with no hidden prerequisite stays unblocked
+  assert.deepEqual(
+    buildingBlockReasons({item: 'Kaserne', kind: 'Gebäude', city: baseCity, allCities, isCultureMode: true, isDiseaseMode: true}),
+    []
   )
 })

@@ -6,6 +6,7 @@ import {
   isUnitQueueAction,
   parseApiErrorResponse,
   reconcileDraftPlan,
+  targetsUncommittedCity,
 } from '../ui/api-errors.mjs'
 
 test('parseApiErrorResponse handles plain-text 500, JSON details, 404, and 503 cleanly', () => {
@@ -96,4 +97,18 @@ test('isUnitQueueAction and reconcileDraftPlan discard stale MOVE drafts on 409,
   assert.equal(conflict.dropped, true)
   assert.equal(conflict.reason, 'conflict_409')
   assert.deepEqual(conflict.plan, [])
+})
+
+test('targetsUncommittedCity keeps newly founded draft cities on preview instead of /api/manage', () => {
+  const persisted = new Set(['37'])
+  const draftProduce = [{type: 'PRODUCE', city: '70', item: 'Heilhaus'}]
+  const existingProduce = [{type: 'PRODUCE', city: '37', item: 'Heilhaus'}]
+  const research = [{type: 'RESEARCH', tech: 'Optik'}]
+
+  assert.equal(targetsUncommittedCity(draftProduce, persisted, [{type: 'FOUND_CITY', unit: 'A2'}]), true)
+  assert.equal(targetsUncommittedCity(existingProduce, persisted, [{type: 'FOUND_CITY', unit: 'A2'}]), false)
+  assert.equal(targetsUncommittedCity(research, persisted, [{type: 'FOUND_CITY', unit: 'A2'}]), false)
+  assert.equal(targetsUncommittedCity(draftProduce, new Set(), [{type: 'FOUND_CITY', unit: 'A2'}]), true)
+  assert.equal(targetsUncommittedCity(draftProduce, new Set(), [{type: 'ATTACK', unit: 'A2', target: 'cities:70'}]), true)
+  assert.equal(targetsUncommittedCity(draftProduce, new Set(), [{type: 'MOVE', unit: 'A1', to: 70}]), false)
 })

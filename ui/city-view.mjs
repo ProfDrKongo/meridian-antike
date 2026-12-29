@@ -1113,6 +1113,83 @@ export function canManageOwnCity({
   return {allowed: true, reason: null}
 }
 
+const CULTURE_REQUIRES = Object.freeze({
+  Tempel: 'Heiligtum',
+  Arsenal: 'Kaserne',
+  Badeanlage: 'Brunnen',
+  'Tempel von Karnak': 'Tempel',
+  'Tempel von Jerusalem': 'Tempel',
+  'Monumentales Wasserwerk': 'Zisterne',
+  'Kaiserliches Observatorium': 'Bibliothek',
+  'Königlicher Garten': 'Brunnen',
+})
+
+const DISEASE_REQUIRES = Object.freeze({
+  Abwasserkanal: 'Brunnen',
+})
+
+const CULTURE_MONUMENTS = new Set([
+  'Tempel von Karnak',
+  'Königlicher Garten',
+  'Kaiserliches Observatorium',
+  'Tempel von Jerusalem',
+  'Monumentales Wasserwerk',
+])
+
+export function buildingBlockReasons({
+  item,
+  kind,
+  city = null,
+  town = null,
+  allCities = {},
+  neighborTerrains = [],
+  isCultureMode = false,
+  isDiseaseMode = false,
+} = {}) {
+  if (!item || !city) return []
+  const reasons = []
+  const built = Array.isArray(city.buildings) ? city.buildings : []
+  const culture = Number(town?.culture ?? city.culture ?? 0)
+
+  if (isCultureMode && CULTURE_REQUIRES[item] && !built.includes(CULTURE_REQUIRES[item])) {
+    reasons.push('Benötigt ' + CULTURE_REQUIRES[item])
+  }
+  if (isDiseaseMode && DISEASE_REQUIRES[item] && !built.includes(DISEASE_REQUIRES[item])) {
+    const req = DISEASE_REQUIRES[item]
+    if (!reasons.includes('Benötigt ' + req)) reasons.push('Benötigt ' + req)
+  }
+  if (isCultureMode && item === 'Hafenlager') {
+    const hasWater = neighborTerrains.some(t => t === 'Meer' || t === 'Fluss')
+    if (!hasWater) reasons.push('Benötigt Fluss oder Küste')
+  }
+  if (isCultureMode && item === 'Palast') {
+    if (culture < 30) reasons.push('Benötigt 30 Kultur')
+    const existsInRealm = Object.values(allCities || {}).some(other =>
+      other && other.c === city.c && (
+        other.buildings?.includes('Palast') ||
+        other.build === 'Palast' ||
+        other.queue?.includes('Palast')
+      )
+    )
+    if (existsInRealm && city.build !== 'Palast') {
+      reasons.push('Einmal pro Reich')
+    }
+  }
+  if (isCultureMode && CULTURE_MONUMENTS.has(item) && culture < 25) {
+    reasons.push('Benötigt 25 Kultur')
+  }
+  if (kind === 'Weltwunder') {
+    const otherCity = Object.values(allCities || {}).find(other =>
+      other && other.c === city.c && other !== city &&
+      (other.build === item || other.queue?.includes(item))
+    )
+    if (otherCity) {
+      reasons.push('Im Bau in ' + (otherCity.name || 'anderer Stadt'))
+    }
+  }
+  return reasons
+}
+
 export function resolveQuickBuildPlan({
   cityId,
   city,

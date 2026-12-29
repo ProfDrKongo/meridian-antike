@@ -2277,6 +2277,21 @@ def execute_civic_management(world, player, actions):
                 raise ValueError(f"Aktion {idx} ist im Verwaltungsmodus nicht erlaubt: {a!r}")
             if any(type(a[key]) is not int for key in ("index", "delta") if key in a):
                 raise ValueError("Ganzzahl erwartet")
+            if a["type"] == "PRODUCE":
+                cid = a.get("city")
+                item = a.get("item")
+                own_cities = owned(w, player, "cities")
+                if cid in own_cities:
+                    town = own_cities[cid]
+                    if town.get("build") == item:
+                        # Idempotent re-selection of the already active persisted build.
+                        continue
+                    queued = list(town.get("queue", ()))
+                    if civic.enabled(w) and item in queued:
+                        promote = dict(type="PRIORITY", city=cid, index=queued.index(item) + 1)
+                        if promote in legal_admin(w, player):
+                            apply(w, player, promote)
+                            continue
             if a not in legal_admin(w, player) and not _is_legal_research_target_for_civ(w, player, a):
                 raise ValueError(f"Verwaltungsaktion {idx} {a!s} illegal."[:240])
             if a["type"] == "PRODUCE":

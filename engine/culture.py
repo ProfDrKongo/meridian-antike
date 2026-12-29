@@ -246,6 +246,8 @@ def apply(w, c, a):
         return
     items = [t["build"], *t.get("queue", ())]
     work = [t["work"], *t.get("queueWork", ())]
+    while len(work) < len(items):
+        work.append(0)
     if kind == "QUEUE":
         items.append(a["item"])
         work.append(0)

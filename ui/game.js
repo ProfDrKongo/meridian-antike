@@ -5,7 +5,8 @@ import {
   isUnitQueueAction,
   parseApiErrorResponse,
   reconcileDraftPlan,
-} from './api-errors.mjs?v=err2'
+  targetsUncommittedCity,
+} from './api-errors.mjs?v=err3'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -40,6 +41,7 @@ import {
 import {
   adjacentCityId,
   buildCityViewModel,
+  buildingBlockReasons,
   buildProductionProgressGrid,
   canManageOwnCity,
   computeScrollOverflowState,
@@ -53,7 +55,7 @@ import {
   renderCityDioramaSvg,
   requiresFirstCityProduction,
   resolveQuickBuildPlan,
-} from './city-view.mjs?v=civ5'
+} from './city-view.mjs?v=civ6'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -653,12 +655,25 @@ function syncDraftPlanWithState(conflictStatus = 0) {
   return res
 }
 
+let persistedCityIds = new Set()
+
+function syncPersistedCityIds(frame) {
+  const owner = frame?.player ?? frame?.active
+  const entries = Object.entries(frame?.v?.cities || {})
+  persistedCityIds = new Set(
+    entries
+      .filter(([, city]) => !owner || !city || city.c === owner)
+      .map(([id]) => String(id))
+  )
+}
+
 async function resyncLatestFrame(notice = '') {
   if (!state?.game || resyncBusy) return
   resyncBusy = true
   try {
     const fresh = await api('frame?game=' + state.game)
     state = fresh
+    syncPersistedCityIds(fresh)
     head = fresh.n
     plan = []
     planTurnKey = null
@@ -1063,6 +1078,7 @@ async function newGame(mode, mapSize = state?.map_size || 'medium') {
     {}
   )
   localStorage.antike = state.game
+  syncPersistedCityIds(state)
   if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty
   loadUnitRoutes(state.game, true)
   head = 0
@@ -1086,6 +1102,7 @@ function seek(n) {
   if (target < head) autoBlocked = true
   run(async () => {
     state = await api('frame?game=' + state.game + '&n=' + target)
+    syncPersistedCityIds(state)
     plan = []
     planTurnKey = null
     cityMenuNotice = ''
@@ -1113,6 +1130,7 @@ function step({manualEndTurn = false} = {}) {
     const next = await api('step?game=' + state.game + '&n=' + head, plan)
     if (next.n < head) return
     state = next
+    syncPersistedCityIds(next)
     head = state.n
     plan = []
     planTurnKey = null
@@ -1190,6 +1208,7 @@ async function dispatchAdminActions(actions, {fromCityMenu = false} = {}) {
     const next = await api('api/manage', {game: state.game, actions: payloadActions})
     if (next.n >= head) {
       state = next
+      syncPersistedCityIds(next)
       head = state.n
     }
     if (hadDraft.length) {
@@ -1225,11 +1244,28 @@ async function dispatchAdminActions(actions, {fromCityMenu = false} = {}) {
 
 function executeCivicActions(actions, {fromCityMenu = false} = {}) {
   if (!actions?.length) return
-  if (isForeignTurn() || busy) {
+  const draftCityTarget = targetsUncommittedCity(actions, persistedCityIds, plan)
+  if (isForeignTurn()) {
+    dispatchAdminActions(actions, {fromCityMenu})
+    return
+  }
+  if (busy) {
+    if (draftCityTarget) return
     dispatchAdminActions(actions, {fromCityMenu})
     return
   }
   if (atLiveTurn()) {
+    if (draftCityTarget) {
+      if (plan.length + actions.length > 8) {
+        cityMenuNotice = 'Die neu gegründete Stadt ist noch im vollen Zugplan (8/8). Bitte zuerst „Zug beenden“ klicken und danach den Bauauftrag wählen.'
+        if (fromCityMenu && cityMenuId) renderCityMenu(cityMenuId)
+        else write('msg', cityMenuNotice)
+        return
+      }
+      if (fromCityMenu) cityMenuNotice = ''
+      preview([...plan, ...actions])
+      return
+    }
     const isQueuePromotePair = (
       actions.length === 2 &&
       actions[0]?.type === 'QUEUE' &&
@@ -1624,6 +1660,15 @@ function renderCityProductionOptions(cityId, city) {
   ]
 
   const allOpts = adminOptions()
+  const hasServerAdminOpts = Array.isArray(state.v.adminOptions)
+  const isDiseaseMode = Boolean(state.v.disease?.enabled)
+  const town = state.v.culture?.towns?.[cityId] || null
+  const neighborTerrains = state.grid && Number.isInteger(city.p)
+    ? adjacentCells(state.grid, city.p).map(q => {
+      const tile = state.v.tiles?.[q]
+      return Array.isArray(tile) ? tile[0] : tile
+    }).filter(Boolean)
+    : []
   const manageGate = canManageOwnCity({
     mode: state.mode,
     winner: state.winner,
@@ -1660,6 +1705,20 @@ function renderCityProductionOptions(cityId, city) {
       if (entry.requiredTech && !techs.includes(entry.requiredTech)) {
         reasons.push('Benötigt ' + entry.requiredTech)
       }
+      if (entry.kind === 'Gebäude' || entry.kind === 'Sondergebäude' || entry.kind === 'Weltwunder') {
+        for (const r of buildingBlockReasons({
+          item: entry.item,
+          kind: entry.kind,
+          city,
+          town,
+          allCities: state.v.cities || {},
+          neighborTerrains,
+          isCultureMode,
+          isDiseaseMode,
+        })) {
+          if (!reasons.includes(r)) reasons.push(r)
+        }
+      }
       if (!allowManage && manageGate.reason) {
         reasons.push(manageGate.reason)
       }
@@ -1668,9 +1727,8 @@ function renderCityProductionOptions(cityId, city) {
         cityId, city, item: entry.item, options: allOpts,
         planLength: effectivePlanLen, isCultureMode,
       })
-      // Fallback: never falsely block an unlocked own-city item just because adminOptions
-      // was omitted from a snapshot; /api/manage validates authoritatively on the server.
-      if (allowManage && resolved.kind === 'blocked' && !reasons.length) {
+      // Fallback only if snapshot literally omitted adminOptions (legacy/mock frame).
+      if (allowManage && !hasServerAdminOpts && resolved.kind === 'blocked' && !reasons.length) {
         resolved = {
           kind: city.build ? 'switch' : 'produce',
           actions: [{type: 'PRODUCE', city: cityId, item: entry.item}],
@@ -1678,6 +1736,9 @@ function renderCityProductionOptions(cityId, city) {
         }
       }
       if (resolved.kind === 'active') reasons.push('Aktiv')
+      else if (allowManage && resolved.kind === 'blocked' && !reasons.length) {
+        reasons.push('Voraussetzung nicht erfüllt')
+      }
 
       const isAvailable = resolved.actions.length > 0 || resolved.kind === 'active'
       if (isAvailable) groupHasAvailable = true
@@ -1734,7 +1795,7 @@ function renderCityProductionOptions(cityId, city) {
           cityId, city, item: entry.item, options: adminOptions(),
           planLength: foreignNow ? 0 : plan.length, isCultureMode,
         })
-        if (liveResolved.kind === 'blocked' && !reasons.length) {
+        if (!hasServerAdminOpts && liveResolved.kind === 'blocked' && !reasons.length) {
           liveResolved = {
             kind: city.build ? 'switch' : 'produce',
             actions: [{type: 'PRODUCE', city: cityId, item: entry.item}],
@@ -4605,6 +4666,7 @@ if (localStorage.antike) {
     try {
       loadedFromSave = true
       state = await api('frame?game=' + localStorage.antike)
+      syncPersistedCityIds(state)
       head = state.n
       $('realm').value = state.player
       if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty

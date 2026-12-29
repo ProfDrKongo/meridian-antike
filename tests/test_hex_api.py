@@ -313,6 +313,53 @@ class HexAPI(unittest.TestCase):
                 self.assertEqual(data["active"], "B")
                 self.assertEqual(verify("manual_end_open"), data["n"])
 
+    def test_all_buildings_units_wonders_manage_and_idempotent_produce(self):
+        from engine.game import legal_admin, tech_catalog
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
+            with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                for civ_id in ("A", "B", "C", "D"):
+                    with self.subTest(civ=civ_id):
+                        w = new_hex(19, culture=True, disease=True)
+                        w["player"] = civ_id
+                        w["active"] = civ_id
+                        w["civs"][civ_id]["tech"] = list(tech_catalog(civ_id).keys())
+                        cid, city = next((k, v) for k, v in w["cities"].items() if v["c"] == civ_id)
+                        city["build"] = None
+                        city["culture"] = 35
+                        city["buildings"] = ["Brunnen", "Kaserne", "Heiligtum", "Tempel", "Zisterne", "Bibliothek"]
+                        # Guarantee every legal_admin PRODUCE item executes cleanly via /api/manage
+                        gid = f"all_prod_{civ_id}"
+                        app.save(gid, 0, "human", w, {})
+                        adm = [a for a in legal_admin(w, civ_id) if a["type"] == "PRODUCE" and a["city"] == cid]
+                        self.assertGreater(len(adm), 20)
+                        for action in adm:
+                            r = client.post("/api/manage", json={"game": gid, "actions": [action]})
+                            self.assertEqual(r.status_code, 200, f"{action} failed: {r.text}")
+                # Check idempotent PRODUCE, queued-item PRODUCE promotion, and strict 422 on locked prereqs
+                w2 = new_hex(19, culture=True, disease=True)
+                w2["player"] = "A"
+                w2["active"] = "A"
+                w2["civs"]["A"]["tech"] = list(tech_catalog("A").keys())
+                cid2 = next(k for k, v in w2["cities"].items() if v["c"] == "A")
+                w2["cities"][cid2]["build"] = "Kaserne"
+                w2["cities"][cid2]["queue"] = ["Heilhaus"]
+                w2["cities"][cid2]["queueWork"] = [0]
+                w2["cities"][cid2]["culture"] = 0
+                w2["cities"][cid2]["buildings"] = []
+                app.save("idemp_prod", 0, "human", w2, {})
+                # Re-selecting active build is idempotent (200)
+                same = client.post("/api/manage", json={"game": "idemp_prod", "actions": [{"type": "PRODUCE", "city": cid2, "item": "Kaserne"}]})
+                self.assertEqual(same.status_code, 200)
+                # Selecting a queued item promotes it (200)
+                prom = client.post("/api/manage", json={"game": "idemp_prod", "actions": [{"type": "PRODUCE", "city": cid2, "item": "Heilhaus"}]})
+                self.assertEqual(prom.status_code, 200)
+                self.assertEqual(prom.json()["v"]["cities"][cid2]["build"], "Heilhaus")
+                # Missing prereq buildings / culture still strictly return 422
+                for bad_item in ("Abwasserkanal", "Tempel", "Palast"):
+                    resp = client.post("/api/manage", json={"game": "idemp_prod", "actions": [{"type": "PRODUCE", "city": cid2, "item": bad_item}]})
+                    self.assertEqual(resp.status_code, 422, f"expected 422 for {bad_item}")
+                self.assertEqual(verify("idemp_prod"), prom.json()["n"])
+
     def test_start_menu_defaults_and_music_controls(self):
         with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
             html = client.get("/").text
