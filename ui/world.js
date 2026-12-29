@@ -610,6 +610,7 @@ export function createWorld(host, fallback, forceCPU=false) {
       actors=models(T,armies,data,cells,ground.height)
       armyKey=units
     }
+    if(flight && data.focus === true && cells[data.selected]) stopFlight()
     if(!flight && data.focus && cells[data.selected]){
       const cell=cells[data.selected]
       if(data.focus==='soft'){
@@ -635,6 +636,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         }
       }else{
         softPan=null
+        cursor=data.selected
         cx=cell.x;cz=cell.z;zoom=Math.max(2,zoom)
       }
     }

@@ -6,6 +6,8 @@ import {
   createUnitCycleState,
   describeUnitVisualState,
   openManualUnits,
+  nextOpenUnit,
+  unitTabDirection,
   primaryTurnButtonState,
   skipSelectedUnit,
 } from '../ui/unit-cycle.mjs'
@@ -312,4 +314,40 @@ test('describeUnitVisualState and shared-tile cycling distinguish active, stacke
   })
   assert.equal(doneVis.isExhausted, true)
   assert.ok(doneVis.badges.some(b => b.kind === 'done'))
+})
+
+test('Tab and Shift+Tab wrap in numeric order and handle a closed or absent selection', () => {
+  const open = [['A2', {}], ['A10', {}], ['A11', {}]]
+  assert.equal(nextOpenUnit(open, 'A2')[0], 'A10')
+  assert.equal(nextOpenUnit(open, 'A11')[0], 'A2')
+  assert.equal(nextOpenUnit(open, 'A2', -1)[0], 'A11')
+  assert.equal(nextOpenUnit(open, 'A11', -1)[0], 'A10')
+  assert.equal(nextOpenUnit(open, 'A7', -1)[0], 'A2')
+  assert.equal(nextOpenUnit(open, null, -1)[0], 'A11')
+  assert.equal(nextOpenUnit([], null, -1), null)
+})
+
+test('Tab only cycles available own units and Space respects the chosen stack member', () => {
+  const units = makeUnits()
+  units.A2.p = units.A1.p
+  const options = [...makeOptions(units), {type: 'MOVE', unit: 'B1'}]
+  units.A3.used = true
+  const ctx = {units, options, player: 'A', unitRoutes: {A5: {paused: false}}}
+  const cycle = createUnitCycleState()
+  const open = openManualUnits(ctx)
+  assert.deepEqual(open.map(([id]) => id), ['A1', 'A2'])
+  cycle.selectedUnitId = nextOpenUnit(open, 'A1')[0]
+  assert.equal(skipSelectedUnit(cycle, {...ctx, selected: units.A1.p}).skipped, 'A2')
+  cycle.skippedUnits.add('A1')
+  cycle.actedUnits.add('A2')
+  assert.deepEqual(openManualUnits({...ctx, ...cycle}), [])
+})
+
+test('modal dialogs keep native Tab navigation in both directions', () => {
+  for (const shiftKey of [false, true]) {
+    const event = {key: 'Tab', shiftKey}
+    assert.equal(unitTabDirection(event, false), shiftKey ? -1 : 1)
+    assert.equal(unitTabDirection(event, true), 0)
+    assert.equal(unitTabDirection({...event, ctrlKey: true}, false), 0)
+  }
 })

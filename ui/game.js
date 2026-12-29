@@ -17,10 +17,11 @@ import {
   describeUnitVisualState,
   isUnitOpenForManualControl,
   nextOpenUnit,
+  unitTabDirection,
   openManualUnits,
   primaryTurnButtonState,
   skipSelectedUnit,
-} from './unit-cycle.mjs?v=polish1'
+} from './unit-cycle.mjs?v=tab1'
 import {
   createRound1Gate,
   markRound1MenuOpened,
@@ -53,7 +54,7 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=polish1'
+import {createWorld} from './world.js?v=tab1'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -191,14 +192,15 @@ function selectUnitById(unitId, softFocus = true) {
   return true
 }
 
-function focusNextOpenUnit() {
+function focusNextOpenUnit(direction = 1, center = false) {
   if (!state || !atLiveTurn() || busy) return false
   const open = freeManualUnits()
-  if (!open.length) return false
-  const picked = nextOpenUnit(open, unitCycle.selectedUnitId)
+  const picked = nextOpenUnit(open, unitCycle.selectedUnitId, direction)
   if (!picked) return false
-  selectUnitById(picked[0], true)
-  render()
+  if (center) unitStack = []
+  selectUnitById(picked[0], !center)
+  render(center)
+  if (center) $('map').scrollIntoView({block: 'nearest'})
   return true
 }
 
@@ -1703,7 +1705,8 @@ function showMap(focus = false) {
       }
     }
     if (action.unit && ['MOVE', 'ATTACK', 'FOUND_CITY'].includes(action.type) && v.units?.[action.unit]) {
-      draggableCells.add(v.units[action.unit].p)
+      if (unit.p === selected && unitCycle.selectedUnitId && action.unit !== unitCycle.selectedUnitId) continue
+      draggableCells.add(unit.p)
       draggableUnits.set(v.units[action.unit].p, {
         cell: v.units[action.unit].p,
         id: action.unit,
@@ -1847,7 +1850,7 @@ function showMap(focus = false) {
   info.replaceChildren()
   if (selected === null) {
     add(info, 'p', canCommand
-      ? 'Einheit anklicken/ziehen (Stapel bis 5 Einheiten). Tastatur: Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F Befestigen (−1 Feld / −2 Stadt), Leertaste (Space) überspringt die Einheit, X Auflösen, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, E Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
+      ? 'Einheit anklicken/ziehen (Stapel bis 5 Einheiten). Tastatur: Tab nächste freie Einheit, Shift+Tab vorherige (jeweils zentrieren), Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F Befestigen (−1 Feld / −2 Stadt), Leertaste (Space) überspringt die Einheit, X Auflösen, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, E Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
       : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
@@ -2074,6 +2077,7 @@ function showTerrainLegend() {
     item.append(terrain)
     if (terrainNotes[terrain]) item.title = terrainNotes[terrain]
   }
+  if (atLiveTurn()) add(legend, 'span', 'Tab / Shift+Tab · Freie Einheit vor / zurück', 'terrain-key')
 }
 
 function showSpecial() {
@@ -3467,12 +3471,12 @@ function renderScienceMenu() {
 }
 
 
-function render() {
+function render(center = false) {
   observeCityProduction()
   loadDiplomacySession(state.game)
   reconcileUnitRoutes()
   syncAutoUnitSelection()
-  const focusMode = pendingSoftFocus ? 'soft' : false
+  const focusMode = center ? true : pendingSoftFocus ? 'soft' : false
   pendingSoftFocus = false
   const {event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
@@ -3661,6 +3665,21 @@ $('menu').onclick = () => window.MeridianScreens.showStart({
   canContinue: !!state,
 })
 $('go').onclick = handlePrimaryTurnAction
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Tab' || !state || $('game-shell').hidden || !atLiveTurn() || busy || auto) return
+  const direction = unitTabDirection(event, hasOpenModal())
+  if (!direction) return
+  event.preventDefault()
+  if (event.repeat) return
+  if (!focusNextOpenUnit(direction, true)) {
+    const message = 'Keine freie Einheit mehr in dieser Runde.'
+    write('msg', message)
+    setTimeout(() => {
+      if ($('msg').textContent === message) write('msg', '')
+    }, 2200)
+  }
+}, true)
+
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.repeat || event.isComposing) return

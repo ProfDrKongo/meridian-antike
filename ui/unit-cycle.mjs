@@ -59,8 +59,20 @@ export function openManualUnits(ctx) {
     .sort(([a], [b]) => compareUnitIds(a, b))
 }
 
-export function nextOpenUnit(openUnits, afterUnitId = null) {
+export function unitTabDirection(event, modalOpen) {
+  if (modalOpen || event.key !== 'Tab' || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey) return 0
+  return event.shiftKey ? -1 : 1
+}
+
+export function nextOpenUnit(openUnits, afterUnitId = null, direction = 1) {
   if (!openUnits.length) return null
+  if (direction < 0) {
+    for (let i = openUnits.length - 1; i >= 0; i--) {
+      if (!afterUnitId || compareUnitIds(openUnits[i][0], afterUnitId) < 0) return openUnits[i]
+    }
+    return openUnits.at(-1)
+  }
   if (!afterUnitId) return openUnits[0]
   const next = openUnits.find(([id]) => compareUnitIds(id, afterUnitId) > 0)
   return next || openUnits[0]
@@ -88,7 +100,8 @@ export function skipSelectedUnit(cycle, {
     actedUnits: cycle.actedUnits,
     unitRoutes,
   })
-  const entry = open.find(([, unit]) => unit.p === selected)
+  const entry = open.find(([id, unit]) => id === cycle.selectedUnitId && unit.p === selected)
+    ?? open.find(([, unit]) => unit.p === selected)
   if (!entry) return null
   const [unitId] = entry
   const skippedUnits = new Set(cycle.skippedUnits)
