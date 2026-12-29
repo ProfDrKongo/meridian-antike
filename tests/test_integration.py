@@ -60,24 +60,14 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(first)["options"], options)
         self.assertEqual(len(json.loads(retry)["options"]), len(options))
 
-    def test_pre_02_save_and_audit(self):
+    def test_settler_save_and_audit(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"saves/game.db"):
             w = new(19)
-            # Reconstruct a pre-worker save with the historical serials.
-            for c, faction in w["civs"].items():
-                del w["units"][c + "3"]
-                faction["serial"] = 2
             spawn(w, "A", 29, "Siedler")
-            for t in w["cities"].values():
-                t.pop("buildings")
-            app.save("legacy", 0, "human", w, {})
+            app.save("settler", 0, "human", w, {})
             with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
-                r = client.post("/step?game=legacy&n=0", json=[dict(type="FOUND_CITY",unit="A3")])
+                r = client.post("/step?game=settler&n=0", json=[dict(type="FOUND_CITY",unit="A4")])
                 self.assertEqual(r.status_code, 200)
                 self.assertIn("Wagenbau", r.json()["tech"])
                 self.assertNotIn("Mechanik", r.json()["tech"])
-            _, _, past, event = app.load("legacy")
-            past["cities"]["29"].pop("buildings")
-            app.save("archive", 0, "human", w, {})
-            app.save("archive", 1, "human", past, event)
-            self.assertEqual(verify("archive"), 1)
+            self.assertEqual(verify("settler"), 1)

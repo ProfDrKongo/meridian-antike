@@ -35,10 +35,9 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(report["upkeep"]["total"], 1)
         self.assertEqual(sum(row["upkeep"] for row in report["top_cost_units"]), 1)
         self.assertEqual(economy_advisor(w, "A")["cities"][0]["upkeep"], 0)
-        w.pop("upkeep_version")
-        w["civs"]["A"].update(gold=0, bankruptcy_level=0)
-        legacy = economy_summary(w, "A")["upkeep"]
-        self.assertEqual((legacy["units_overseas"], legacy["units_civil"]), (3, 1))
+        w["civs"]["A"]["gold"] = 0
+        restored = economy_summary(w, "A")["upkeep"]
+        self.assertEqual(restored, costs)
 
     def test_bankruptcy_replay_protects_each_city_and_breaks_ties_by_id(self):
         w = new_hex(19, difficulty="serf")

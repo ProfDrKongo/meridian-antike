@@ -115,18 +115,14 @@ class Resources(unittest.TestCase):
             w["roads"][str(p)] = dict(pillaged=False)
             self.assertEqual(res.bonus(w, t)[field], 1 + int(good in res.FOOD))
 
-    def test_unversioned_saves_keep_original_road_replacement_rule(self):
-        for w in (new(19), new_hex(19)):
-            for key in ("economy_version", "resources", "contracts", "roads"):
-                w.pop(key, None)
-            p = next(iter(w["cities"].values()))["p"]
-            w["civs"]["A"]["tech"].append("Maurer")
-            w["units"]["A3"]["p"] = p
-            w["improvements"][p] = dict(kind="FARM")
-            after = ActionValidator.run(w, "A", [build("ROAD"), END])
-            self.assertEqual(after["improvements"][p]["kind"], "ROAD")
-            self.assertNotIn("economy_version", after)
-            self.assertNotIn("resources", StateSerializer.snapshot(after, "A"))
+    def test_road_preserves_farm(self):
+        w = new_hex(19)
+        p = w["units"]["A3"]["p"]
+        w["civs"]["A"]["tech"].append("Maurer")
+        w["improvements"][p] = dict(kind="FARM")
+        after = ActionValidator.run(w, "A", [build("ROAD"), END])
+        self.assertEqual(after["improvements"][p]["kind"], "FARM")
+        self.assertEqual(after["roads"][str(p)]["civ"], "A")
 
     def test_serf_start_gold_balance_and_scout_overseas_upkeep(self):
         """Diagnostic invariance test for Round 1-5 start gold on Knecht (serf)."""

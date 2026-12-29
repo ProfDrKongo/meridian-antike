@@ -221,14 +221,13 @@ class EmpireFeatures(unittest.TestCase):
         world["civs"]["A"]["gold"] = 100
         capital = world["cities"]["10"]
         capital["work"] = BUILDINGS["Nilometer"][0]
-        del capital["buildings"]  # An older frame carries no building field.
         action = production("10", "Nilometer")
 
         with TemporaryDirectory() as directory:
             with patch.object(app, "DB", Path(directory) / "test.db"):
-                app.save("legacy", 0, "human", world, {})
+                app.save("building", 0, "human", world, {})
                 with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
-                    base_url = "?game=legacy&n=0"
+                    base_url = "?game=building&n=0"
                     original = client.get("/frame" + base_url).json()
                     self.assertIn(action, original["v"]["options"])
                     preview = client.post("/step" + base_url + "&preview=true", json=[action])
@@ -238,7 +237,7 @@ class EmpireFeatures(unittest.TestCase):
                     committed = client.post("/step" + base_url, json=[action])
                     self.assertEqual(committed.status_code, 200)
                     self.assertEqual(committed.json()["v"]["cities"]["10"]["buildings"], ["Nilometer"])
-                    self.assertEqual(client.get("/frame?game=legacy&n=1").json(), committed.json())
+                    self.assertEqual(client.get("/frame?game=building&n=1").json(), committed.json())
 
     def test_plan_schema_accepts_new_actions_and_rejects_malformed_actions(self):
         for city_id, tech, unit, building in EMPIRES.values():

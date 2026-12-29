@@ -27,19 +27,16 @@ class Cities(unittest.TestCase):
         self.w = new_hex(19, culture=True)
         self.t = self.w["cities"]["37"]
 
-    def test_replay_without_inactive_bankruptcy_fields(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "old.db"):
-            w = new(19)
-            w.pop("upkeep_version", None)
+    def test_replay_checks_bankruptcy_level(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "current.db"):
+            w = new_hex(19, difficulty="serf", culture=True)
             after = ActionValidator.run(w, "A", [END])
-            for key in ("bankruptcy_level", "deficit_rounds", "last_bankruptcy_action"):
-                after["civs"]["A"].pop(key)
-            for name in ("old", "altered"):
+            for name in ("current", "altered"):
                 app.save(name, 0, "human", w, {})
                 if name == "altered":
                     after["civs"]["A"]["bankruptcy_level"] = 2
                 app.save(name, 1, "human", after, dict(actor="A", actions=[END]))
-            self.assertEqual(verify("old"), 1)
+            self.assertEqual(verify("current"), 1)
             with self.assertRaises(ValueError):
                 verify("altered")
 
@@ -116,9 +113,9 @@ class Cities(unittest.TestCase):
             with self.assertRaises(ValueError):
                 play(w, a)
 
-    def test_legacy_and_v7_replay(self):
+    def test_replay_with_and_without_culture(self):
         with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"cities.db"):
-            for name, w in (("hex", new_hex(19)), ("square",new(19)), ("modern",self.w)):
+            for name, w in (("hex", new_hex(19)), ("modern",self.w)):
                 actions = [END]
                 if name == "modern":
                     actions = [order("PRODUCE",item="Brunnen"),order("QUEUE",item="Wache"), END]

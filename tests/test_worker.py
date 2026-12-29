@@ -205,10 +205,6 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(build("ROAD"), legal(w, "A"))
         play(w, build("ROAD"))
 
-    def test_legacy_frame_without_improvements(self):
-        w = new(1)
-        legacy = dict(w)
-        del legacy["improvements"]
-        self.assertEqual(legal(w, "A"), legal(legacy, "A"))
-        self.assertEqual(income(w, w["cities"]["10"]), income(legacy, legacy["cities"]["10"]))
-        self.assertEqual(StateSerializer.snapshot(legacy, "A")["improvements"], {})
+    def test_initial_improvements_snapshot(self):
+        w = new_hex(1)
+        self.assertEqual(StateSerializer.snapshot(w, "A")["improvements"], {})

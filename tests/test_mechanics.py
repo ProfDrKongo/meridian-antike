@@ -32,27 +32,12 @@ from rules.catalog import END, YIELDS
 
 
 class MechanicsTests(unittest.TestCase):
-    def test_default_rules_preserve_pre_mechanics_turns(self):
-        for seed in range(3):
-            with self.subTest(seed=seed):
-                legacy = new(seed)
-                for key in ("rules", "barb_serial", "war_peace"):
-                    del legacy[key]
-                current = new(seed)
-
-                for _ in range(180):
-                    actor = legacy["active"]
-                    self.assertEqual(actor, current["active"])
-                    legacy = ActionValidator.run(legacy, actor, [END])
-                    current = ActionValidator.run(current, actor, [END])
-                    projected = {
-                        key: value for key, value in current.items()
-                        if key not in ("rules", "barb_serial", "war_peace")
-                    }
-                    self.assertEqual(projected, legacy)
-                    if legacy["winner"]:
-                        break
-                self.assertEqual(legacy["winner"], "Remis")
+    def test_default_turns_are_deterministic(self):
+        left, right = new_hex(19), new_hex(19)
+        for _ in range(9):
+            left = ActionValidator.run(left, left["active"], [END])
+            right = ActionValidator.run(right, right["active"], [END])
+            self.assertEqual(left, right)
 
     def test_default_rules_are_independent_and_cover_both_map_types(self):
         square = new(1)
@@ -64,7 +49,7 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(new(1)["rules"], DEFAULT_RULES)
         json.dumps(hex_world)
 
-    def test_terrain_renames_keep_legacy_saves_replayable(self):
+    def test_terrain_and_ruin_overlay_replay(self):
         self.assertNotIn("Ruinen", YIELDS)
         self.assertEqual(YIELDS["Salzpfanne"], [1, 1, 2, 0])
         self.assertNotIn("Glas", YIELDS)
@@ -75,21 +60,11 @@ class MechanicsTests(unittest.TestCase):
             self.assertNotIn("Ruinen", world["tiles"])
             self.assertIn("Salzpfanne", world["tiles"])
 
-        legacy = new_hex(19)
-        legacy.pop("delta")
-        legacy.pop("ruins")
-        legacy["tiles"][37] = "Ruinen"
-        modern = copy.deepcopy(legacy)
-        for position, terrain in enumerate(legacy["tiles"]):
-            if terrain == "Ruinen":
-                legacy["tiles"][position] = "Glas"
-            elif terrain == "Salzpfanne":
-                legacy["tiles"][position] = "Salz"
-
-        town_key = next(key for key, town in legacy["cities"].items() if town["c"] == "A")
-        self.assertEqual(income(legacy, legacy["cities"][town_key]),
-                         income(modern, modern["cities"][town_key]))
-        snapshot = StateSerializer.snapshot(legacy, "A")
+        world = new_hex(19)
+        world["tiles"][37] = "Aue"
+        if 37 not in world["ruins"]:
+            world["ruins"].append(37)
+        snapshot = StateSerializer.snapshot(world, "A")
         shown_terrains = [tile[1] for tile in snapshot["tiles"] + snapshot["exploredTiles"]]
         self.assertNotIn("Ruinen", shown_terrains)
         self.assertIn(37, snapshot["ruins"])
@@ -97,19 +72,19 @@ class MechanicsTests(unittest.TestCase):
         self.assertIn("Salzpfanne", shown_terrains)
         self.assertNotIn("Glas", shown_terrains)
         self.assertNotIn("Salz", shown_terrains)
-        arena_view = app.view("legacy-terrains", 0, "arena", legacy, {})
+        arena_view = app.view("terrains", 0, "arena", world, {})
         self.assertNotIn("Glas", [tile[1] for tile in arena_view["v"]["tiles"]])
         self.assertNotIn("Salz", [tile[1] for tile in arena_view["v"]["tiles"]])
 
         actions = [END]
-        result = ActionValidator.run(legacy, "A", actions)
+        result = ActionValidator.run(world, "A", actions)
         with tempfile.TemporaryDirectory() as tmp, patch.object(
-            app, "DB", Path(tmp) / "saves/legacy-terrains.db"
+            app, "DB", Path(tmp) / "saves/terrains.db"
         ):
-            app.save("legacy-terrains", 0, "arena", legacy, {})
-            app.save("legacy-terrains", 1, "arena", result,
+            app.save("terrains", 0, "arena", world, {})
+            app.save("terrains", 1, "arena", result,
                      dict(actor="A", actions=actions))
-            self.assertEqual(verify("legacy-terrains"), 1)
+            self.assertEqual(verify("terrains"), 1)
 
     def test_upkeep_is_charged_once_per_turn_and_can_create_debt(self):
         baseline = new(1)

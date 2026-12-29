@@ -10,25 +10,6 @@ from engine.strategy import apply_plan
 _MISSING = object()
 
 
-def normalize(state):
-    # Backfill fields omitted by pre-0.2 / pre-0.4 / pre-expansion frames for deterministic comparisons.
-    state.setdefault("trades", {})
-    state.setdefault("wonders_built", {})
-    for town in state["cities"].values():
-        town.setdefault("buildings", [])
-        town.setdefault("wonders", [])
-    for faction in state.get("civs", {}).values():
-        faction.setdefault("lastActions", [])
-        faction.setdefault("explored", [])
-        # Earlier frames did not serialize the inactive bankruptcy state.
-        # Never infer a penalty level or overwrite a recorded value.
-        if "upkeep_version" not in state and not faction.get("deficit_streak", 0):
-            faction.setdefault("deficit_rounds", 0)
-            faction.setdefault("bankruptcy_level", 0)
-            faction.setdefault("last_bankruptcy_action", "")
-    return state
-
-
 def _first_difference(left, right, path):
     if left is _MISSING or right is _MISSING:
         return path
@@ -80,7 +61,7 @@ def _check_difficulty_snapshot(initial, frame, turn):
 
 def verify(game):
     head = load(game)[0]
-    state = normalize(load(game,0)[2])
+    state = load(game,0)[2]
     initial = state
     _check_difficulty_snapshot(initial, state, 0)
     for i in range(1,head+1):
@@ -110,7 +91,6 @@ def verify(game):
             )
         else:
             state = ActionValidator.run(state, actor, event["actions"])
-        expected = normalize(expected)
         _check_difficulty_snapshot(initial, state, i)
         _check_difficulty_snapshot(initial, expected, i)
         if state!=expected:

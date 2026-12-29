@@ -170,7 +170,7 @@ Bei negativem Bestand sind Schnellkauf, Spionage und die Annahme eines Vertrags 
 | 2–3 | 50 % | Ab der nächsten Abrechnung ruhen Gebäudeunterhalt und Auslandszuschläge |
 | ab 4 | 50 % | Zusätzlich entfällt je Zug höchstens eine überzählige Militäreinheit |
 
-Die Auswahl bevorzugt Ferntruppen, dann höhere Grundkosten und Einheiten außerhalb der Städte. Bei Gleichstand entscheidet die Einheiten-ID aufsteigend. Die letzte Garnison jeder Stadt, die letzte Militäreinheit des Reichs und alle Zivilisten sind geschützt. Ab 0 Gold werden Zähler, Stufe und Meldung zurückgesetzt, auch bei einer Zahlung zwischen den Zügen. Ältere Spielstände ohne Versionsfeld behalten ihre bisherigen Unterhaltssätze, Entfernungsregeln, reichsweiten Garnisonsschutz und den Reset am Zugende.
+Die Auswahl bevorzugt Ferntruppen, dann höhere Grundkosten und Einheiten außerhalb der Städte. Bei Gleichstand entscheidet die Einheiten-ID aufsteigend. Die letzte Garnison jeder Stadt, die letzte Militäreinheit des Reichs und alle Zivilisten sind geschützt. Ab 0 Gold werden Zähler, Stufe und Meldung zurückgesetzt, auch bei einer Zahlung zwischen den Zügen. In der Testphase gilt die Replay-Prüfung nur für neu gestartete Partien.
 
 
 ## Reichsspezifische Regeln

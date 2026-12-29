@@ -16,7 +16,6 @@ HEX_GRID = {"width": 17, "height": 13, "layout": "odd-r"}
 MAX_HP = 8
 BASE_HEAL = 1
 UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0}
-LEGACY_UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 2}
 OVERSEAS_FREE_RADIUS = 2
 DIPLOMACY_ACTION_TYPES = frozenset({
     "DEAL", "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
@@ -145,7 +144,7 @@ def city_work_remaining(w, c, town):
     return max(0, build_cost(w, c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles):
-    return dict(seed=seed,tiles=tiles,round=1,active="A",upkeep_version=2,
+    return dict(seed=seed,tiles=tiles,round=1,active="A",
              units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
              rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
              diplomacy={},diplomacy_queue=[],diplomacy_event_serial=0,wonders_built={},
@@ -179,7 +178,8 @@ def place_civilization(w, c, p, scout):
     w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[],
                         lastActions=[],explored=[],economy_policy="BALANCED",
                         economy_policy_changed_round=0,
-                        deficit_streak=0,economy_notice="")
+                        deficit_streak=0, deficit_rounds=0, bankruptcy_level=0,
+                        last_bankruptcy_action="", economy_notice="")
     w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
     city(w,c,p)
     spawn(w,c,p,"Wache")
@@ -995,7 +995,7 @@ def _destinations(w, c, unit, occupied):
     first = [q for q in neighbors(w, start) if open_tile(q)]
     kind = unit.get("k")
     terrain = canonical_terrain(w["tiles"][start])
-    on_road = unit.get("started_road", road_at(w, start) if w.get("economy_version") == 6 else improvement_at(w, start) == "ROAD")
+    on_road = unit.get("started_road", road_at(w, start))
     fast = (
         on_road
         or kind in ("Reiter", "Königsbote", "Han-Pionier")
@@ -1389,8 +1389,6 @@ def work_breakdown(w, t):
 def _overseas(w, c, unit, territory, cities):
     if territory.get(unit["p"], (None, None))[1] == c:
         return False
-    if w.get("upkeep_version") != 2:
-        return True
     return unit["k"] not in CIVILIAN_UNITS and all(
         distance_on(w, unit["p"], town["p"]) > OVERSEAS_FREE_RADIUS
         for town in cities.values()
@@ -1402,17 +1400,15 @@ def _economy_upkeep(w, c):
     policy = civ.get("economy_policy", "BALANCED")
     cities = owned(w, c, "cities")
     territory = borders(w)
-    modern = w.get("upkeep_version") == 2
-    suspended = civ.get("bankruptcy_level", 0) >= 2 and (not modern or civ["gold"] < 0)
+    suspended = civ.get("bankruptcy_level", 0) >= 2 and civ["gold"] < 0
     buildings = 0 if suspended else sum(civic.upkeep(w, t) for t in cities.values())
-    rates = UPKEEP if modern else LEGACY_UPKEEP
     scale = _rule_value(w, "upkeep_mult") if _rule_value(w, "upkeep_enabled") else 0
     units_civil = 0
     units_military = 0
     units_overseas = 0
     top_units = []
     for unit_id, unit in owned(w, c, "units").items():
-        base = rates.get(unit["k"], 1)
+        base = UPKEEP.get(unit["k"], 1)
         if unit["k"] in CIVILIAN_UNITS:
             units_civil += base
         else:
@@ -1503,7 +1499,7 @@ def economy_summary(w, c):
         top_cost_cities=top_cities[:5],
         top_cost_units=top_units[:5],
         deficit_streak=int(civ.get("deficit_streak", 0)),
-        deficit_rounds=int(civ.get("deficit_rounds", civ.get("deficit_streak", 0))),
+        deficit_rounds=int(civ["deficit_rounds"]),
         bankruptcy_level=int(civ.get("bankruptcy_level", 0)),
         last_bankruptcy_action=civ.get("last_bankruptcy_action", ""),
         gold_locked=int(civ.get("gold", 0)) < 0,
@@ -1529,12 +1525,10 @@ def _bankruptcy_disband_candidate(w, c):
         # Letzte eigene Verteidigungseinheit niemals automatisch auflösen.
         return None
     defenders = Counter(u["p"] for _, u in military if u["p"] in city_tiles)
-    legacy_total = sum(defenders.values())
-    for_city = w.get("upkeep_version") == 2
     candidates = []
     for uid, u in military:
         in_city = u["p"] in city_tiles
-        if in_city and (defenders[u["p"]] if for_city else legacy_total) <= 1:
+        if in_city and defenders[u["p"]] <= 1:
             continue
         overseas = _overseas(w, c, u, territory, cities)
         cost = UPKEEP.get(u["k"], 1) + overseas
@@ -1589,7 +1583,7 @@ def _reset_deficit(faction):
 
 def _recover_if_solvent(w, c):
     faction = w["civs"][c]
-    if w.get("upkeep_version") == 2 and faction["gold"] >= 0 and (
+    if faction["gold"] >= 0 and (
             faction.get("bankruptcy_level") or faction.get("deficit_streak") or faction.get("deficit_rounds")):
         _reset_deficit(faction)
 
@@ -1714,7 +1708,7 @@ def finish(w,c):
     if c == "C" and w["round"] % 4 == 0:
         science_earned += 1
     if f["gold"] < 0:
-        deficit_rounds = int(f.get("deficit_rounds", f.get("deficit_streak", 0))) + 1
+        deficit_rounds = int(f["deficit_rounds"]) + 1
         f["deficit_rounds"] = deficit_rounds
         f["deficit_streak"] = deficit_rounds
         if deficit_rounds == 1:

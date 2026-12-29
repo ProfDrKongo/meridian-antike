@@ -106,22 +106,20 @@ class GarrisonTests(unittest.TestCase):
             )
             self.assertEqual(verify("garrison"), 1)
 
-    def test_legacy_frames_replay_with_unfortified_defaults(self):
+    def test_replay_unfortified_move(self):
         world = new_hex(19)
-        for unit in world["units"].values():
-            unit.pop("fortified")
         move = next(action for action in legal(world, "A")
                     if action.get("unit") == "A1" and action["type"] == "MOVE")
         result = ActionValidator.run(world, "A", [move, END])
 
-        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "legacy.db"):
-            app.save("legacy", 0, "arena", world, {})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "movement.db"):
+            app.save("movement", 0, "arena", world, {})
             app.save(
-                "legacy", 1, "arena", result,
+                "movement", 1, "arena", result,
                 {"actor": "A", "actions": [move, END]},
             )
-            self.assertEqual(app.load("legacy", 0)[2]["units"]["A1"]["fortified"], False)
-            self.assertEqual(verify("legacy"), 1)
+            self.assertEqual(app.load("movement", 0)[2]["units"]["A1"]["fortified"], False)
+            self.assertEqual(verify("movement"), 1)
 
 
 if __name__ == "__main__":
