@@ -135,3 +135,14 @@ test('describeTechDetails reports all 5 statuses, prerequisites, follow-ups, and
   assert.ok(optikInfo.effects.some(e => e.category === 'Gebäude' && e.label === 'Hafenlager'))
   assert.ok(optikInfo.effects.some(e => e.category === 'Weltwunder' && e.label === 'Großer Leuchtturm'))
 })
+
+test('Science menu and F6 council CSS preserve aspect ratio, queue path styling, and laptop height breakpoints', () => {
+  const styleCss = fs.readFileSync(path.join(root, 'ui', 'style.css'), 'utf8')
+  const councilCss = fs.readFileSync(path.join(root, 'ui', 'advisor-council.css'), 'utf8')
+  assert.match(styleCss, /\.tech-art\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1[^}]*object-fit:\s*cover/)
+  assert.match(styleCss, /\.science-detail-art\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1[^}]*object-fit:\s*cover/)
+  assert.match(styleCss, /\.tech-tree\s+\.queued-path\s*\{[^}]*stroke-dasharray:/)
+  assert.match(styleCss, /@media\s*\(max-height:\s*820px\)/)
+  assert.match(councilCss, /@media\s*\(max-height:\s*820px\)/)
+  assert.match(councilCss, /scrollbar-width:\s*thin/)
+})
