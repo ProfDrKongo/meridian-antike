@@ -121,14 +121,14 @@
 
 .start-setup {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, .55fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, .52fr);
+  gap: 11px 12px;
   margin-bottom: 1rem;
   text-align: left;
 }
 
 .start-setup label {
-  color: #b8aa92;
+  color: #c9baa0;
   font-size: .82rem;
 }
 
@@ -142,17 +142,38 @@
 .start-map-field,
 .start-difficulty-field {
   grid-column: 1 / -1;
+  padding: 9px 11px 10px;
+  border: 1px solid #c9a2524a;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1b1812b8, #12100dd9);
 }
 
-#start-map-size { border-color: #b99451; color: #fee5ac; background: #142334 }
-#start-map-size:focus-visible { outline: 2px solid #ffda84; outline-offset: 3px }
+#start-map-size,
+#start-difficulty {
+  border-color: #b99451;
+  color: #fee5ac;
+  background: #142334;
+}
+
+#start-map-size:hover,
+#start-difficulty:hover {
+  border-color: #ebc574;
+}
+
+#start-map-size:focus-visible,
+#start-difficulty:focus-visible {
+  outline: 2px solid #ffda84;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #ffda842e;
+}
+
 #start-map-hint,
 .start-difficulty-hint {
   display: block;
   margin-top: 6px;
-  color: #d8c6a3;
+  color: #dfd0b2;
   font-size: .78rem;
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .start-actions {

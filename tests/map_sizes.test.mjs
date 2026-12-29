@@ -34,3 +34,14 @@ test('human and arena starts send map_size and display the returned grid', () =>
   assert.match(game, /mapLabel\(state\.map_size\)/)
   assert.match(game, /write\('status'.*state\.grid\.width.*state\.grid\.height/)
 })
+
+test('start menu map size selector and advisor council tables keep responsive CSS polish', () => {
+  const screensCss = ui('meridian_screens.css')
+  const councilCss = ui('advisor-council.css')
+  assert.match(screensCss, /\.start-map-field,\s*\.start-difficulty-field\s*\{[^}]*border:/)
+  assert.match(screensCss, /#start-map-size:focus-visible/)
+  assert.match(councilCss, /position:\s*sticky/)
+  assert.match(councilCss, /font-variant-numeric:\s*tabular-nums/)
+  assert.match(councilCss, /overflow-wrap:\s*anywhere/)
+  assert.match(councilCss, /@media\s*\(max-height:\s*820px\)/)
+})
