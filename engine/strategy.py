@@ -2,14 +2,17 @@
 from collections import deque
 from copy import deepcopy
 
-from engine import contracts, resources
+from engine import contracts, disease, resources
+from engine.ai_roads import WORKERS, worker_action
+from engine.ai_sites import settler_action
+from engine.ai_tactics import tactical_action, threatened
 from engine.game import (
     ActionValidator, apply, borders, contacts, distance_on, is_city_tile, is_legal_research_target,
     legal, nearby_on, neighbors, owned, pair, sight, passable, economy_summary,
 )
 from rules.antike import SPECIAL, WONDERS
 from rules.high_cultures import MONUMENTS, PROJECTS
-from rules.catalog import END
+from rules.catalog import END, UNITS
 
 MODES = ("EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE")
 SCOUTS = ("Bote", "Nil-Bote", "Königsbote")
@@ -72,10 +75,24 @@ def apply_plan(w, c, plan, actions):
     return result
 
 
+def _aggression(w, c):
+    return w.get("civ_rules", {}).get(c, {}).get("ai", {}).get("aggression_weight", 0.5)
+
+
+def _city_goal(w, c):
+    base = {"small": 2, "medium": 3, "large": 4}.get(w.get("map_size"), 2)
+    aggression = _aggression(w, c)
+    return base + int(aggression >= 0.5) + int(aggression >= 0.6)
+
+
 def _diplomacy(w, c, mode, target, options):
     if mode == "ATTACK":
         # Do not open an unrelated front or declare war without an explicit target.
         return next((a for a in options if a["other"] == target and a["mode"] == "WAR"), None)
+    if mode == "DEFEND" and _aggression(w, c) < 0.4:
+        # Accept a pending trade offer without starting unsolicited negotiations.
+        return next((a for a in options if a["mode"] == "TRADE"
+                     and [a["other"], "TRADE"] in _incoming(w, c)), None)
     if mode == "DIPLOMACY":
         incoming = _incoming(w, c)
         return min((a for a in options if a["mode"] in ("PEACE", "TRADE")),
@@ -111,6 +128,24 @@ def _visible_leader(w, c):
     return min(ahead, key=lambda side: (-counts[side], side), default=None)
 
 
+def _local_projects(w, town):
+    """Match protection to the actual exposure of this city."""
+    items = []
+    if disease.enabled(w):
+        risk = disease.state(town)["risk"]
+        if risk["cholera"] >= 40 or disease.hygiene(town, 1) < 50:
+            items.extend(["Brunnen", "Abwasserkanal"])
+        if risk["malaria"] >= 40 and disease.swamp_tiles(w, town):
+            items.append("Entwässerung")
+        if risk["pest"] >= 40 and disease.pasture_tiles(w, town):
+            items.append("Speicherhof")
+    if w.get("culture_victory"):
+        items.extend(["Theater", "Festplatz", "Heiligtum", "Tempel"])
+    if town["pop"] < 5:
+        items.append("Kornspeicher")
+    return items
+
+
 def _production(w, c, mode, options):
     """Choose one legal order without changing the model's war or diplomacy mandate."""
     basic = _basic_production(w, c, mode, options)
@@ -143,19 +178,40 @@ def _production(w, c, mode, options):
         cost = shock_cost(item)
         return cost == 0 or headroom >= cost
 
+    units = list(owned(w, c, "units").values())
+    builds = [item for town in towns.values() for item in [town["build"], *town.get("queue", ())]]
+    kinds = [u["k"] for u in units] + builds
+    aggression = _aggression(w, c)
+    army = sum(k in UNITS and k not in SCOUTS and UNITS[k][2] > 0 for k in kinds)
+    cap = len(towns) + (2 if aggression >= 0.6 else 1)
+    if aggression < 0.4:
+        cap = len(towns)
+    if basic and basic["item"] in UNITS and basic["item"] != "Siedler" and army >= cap:
+        basic = None
+    local = {key: _local_projects(w, city) for key, city in towns.items()}
+    visible = sight(w, c)
+    danger = {key for key, town in towns.items() if threatened(w, c, town["p"], visible)}
+    at_war = False
     if strained:
         # Prefer income or zero upkeep to further recruitment and new fixed costs.
         priorities = [item for item in revenue if gold_yield(item) > scale * upkeep(item)]
         priorities.extend(["Brunnen", "Festplatz"])
     else:
         leader = _visible_leader(w, c)
-        at_war = leader and pair(c, leader) in w["wars"]
+        at_war = bool(leader and pair(c, leader) in w["wars"])
         priorities = []
         if at_war and mode == "DEFEND":
             priorities.extend(["Stadtmauer", "Wachturm"])
-        if basic:
+        if danger and army < cap:
+            priorities.extend(["Schütze", "Wache"])
+        if (mode == "EXPAND" and "Siedler" not in kinds and len(towns) < _city_goal(w, c)
+                and (not danger or len(towns) > len(danger))):
+            priorities.append("Siedler")
+        if not any(k in WORKERS for k in kinds) and w.get("economy_version") == 6:
+            priorities.extend(["Han-Pionier", "Bauarbeiter"])
+        if basic and basic["item"] != "Siedler":
             priorities.append(basic["item"])
-        if len(towns) > 1 or leader:
+        if len(towns) > 1 or leader or w["round"] > 2:
             if leader or mode == "RESEARCH":
                 priorities.extend(["Bibliothek", "Archiv", "Schreibschule"])
             priorities.extend(revenue + list(LARGE_MAP_UPGRADES))
@@ -164,19 +220,44 @@ def _production(w, c, mode, options):
                              if any(a["item"] == s for a in options)]
             if scout_options and not any(t["build"] in SCOUTS for t in towns.values()):
                 explored = set(w["civs"][c].get("explored", ())) | sight(w, c)
-                has_unexplored = any(passable(w, p) and p not in explored
-                                     for p in range(len(w["tiles"])))
+                has_unexplored = len(explored) < len(w["tiles"])
                 if has_unexplored:
                     scout_ids = {i for i, u in owned(w, c, "units").items() if u["k"] in SCOUTS}
                     mobile = any(a["type"] == "MOVE" and a["unit"] in scout_ids for a in legal(w, c))
                     if not mobile and shock_safe("Bote"):
                         priorities.extend(scout_options)
             priorities = [item for item in priorities
-                          if shock_safe(item)
+                          if shock_safe(item) or item in ("Siedler", *WORKERS)
                           or (basic and item == basic["item"])
                           or (at_war and item in ("Stadtmauer", "Wachturm"))]
-    return min((a for a in options if a["item"] in priorities),
-               key=lambda a: (priorities.index(a["item"]), a["city"]), default=None)
+    ranked = []
+    for a in options:
+        item, key = a["item"], a["city"]
+        if item == "Siedler" and key in danger:
+            continue
+        if item in priorities:
+            rank = priorities.index(item) + 10
+        else:
+            rank = None
+        # A solvent city may still invest from reserves when the permanent
+        # triple-upkeep stress test rules out every ordinary project.
+        affordable = reserve >= 15 and margin >= pending_shock + scale * upkeep(item) + 1
+        if not strained and item in local[key] and (shock_safe(item) or affordable):
+            rank = 5 + local[key].index(item)
+        elif rank is None and not strained and affordable and item in LARGE_MAP_UPGRADES:
+            rank = 100 + LARGE_MAP_UPGRADES.index(item)
+        if rank is None:
+            continue
+        wall = at_war and mode == "DEFEND" and item in ("Stadtmauer", "Wachturm")
+        urgent = key in danger and item in ("Stadtmauer", "Wachturm", "Wache", "Schütze")
+        if (wall or urgent) and item in priorities:
+            rank = priorities.index(item)
+        elif item == "Siedler":
+            rank = 1
+        elif basic and item == basic["item"] and item in UNITS:
+            rank = 2
+        ranked.append((rank, key, item, a))
+    return min(ranked)[-1] if ranked else None
 
 
 def _settlement_distances(w, c, visible, land):
@@ -204,11 +285,8 @@ def _can_traverse(w, c, p, land):
 
 
 def _unexplored_distances(w, c, explored, land):
-    """Shortest passable distance through neutral/open tiles to any unexplored land tile."""
-    steps = {}
-    for p in range(len(w["tiles"])):
-        if p not in explored and _can_traverse(w, c, p, land):
-            steps[p] = 0
+    """Distance to the frontier, without consulting terrain behind the fog."""
+    steps = {p: 0 for p in range(len(w["tiles"])) if p not in explored}
     frontier = deque(steps)
     while frontier:
         p = frontier.popleft()
@@ -275,10 +353,9 @@ def _move(w, c, mode, target, moves):
             elif scout:
                 if unexplored is None:
                     unexplored = _unexplored_distances(w, c, explored, land)
-                if dest in unexplored:
-                    score = max(1, 50 - unexplored[dest])
-                else:
-                    score = distance(dest, towns) + 10
+                if dest not in unexplored or unexplored[dest] >= unexplored.get(start, len(w["tiles"])):
+                    continue
+                score = max(1, 50 - unexplored[dest])
             else:
                 score = distance(dest, towns)
         else:
@@ -405,7 +482,50 @@ def expand(w, c, plan):
         if actions:
             scratch = ActionValidator.run(w,c,actions,False)
             options = legal(scratch,c)
-    for kind in ("DIPLOMACY", "ATTACK", "FOUND_CITY", "RESEARCH", "PRODUCE", "MOVE"):
+
+    def commit(action):
+        actions.append(action)
+        apply(scratch, c, action)
+        return legal(scratch, c)
+
+    # Re-evaluate tactical choices after every move. Reserve room for civic orders
+    # and the health routine run by the strategy client.
+    limit = 7 if disease.enabled(w) else 8
+    for kind in ("DIPLOMACY", "SETTLE", "TACTICS", "RESEARCH", "PRODUCE", "WORK", "SCOUT", "PRODUCE"):
+        if len(actions) >= limit or len(scratch["civs"]) == 1:
+            break
+        if kind == "SETTLE":
+            # A trained settler can finish its expedition even if the next
+            # plan switches to research. Only EXPAND recruits new settlers.
+            if not order:
+                action = settler_action(scratch, c, options)
+                if action:
+                    options = commit(action)
+            continue
+        if kind == "TACTICS":
+            budget = 3 if _aggression(w, c) >= 0.6 else 2
+            for _ in range(min(budget, limit - len(actions))):
+                action = tactical_action(scratch, c, mode, target, options)
+                if not action:
+                    break
+                options = commit(action)
+            continue
+        if kind == "WORK":
+            if not order:
+                for _ in range(min(2, limit - len(actions))):
+                    action = worker_action(scratch, c, options)
+                    if not action:
+                        break
+                    options = commit(action)
+            continue
+        if kind == "SCOUT":
+            moves = [a for a in options if a["type"] == "MOVE"
+                     and scratch["units"][a["unit"]]["k"] in SCOUTS]
+            if moves:
+                action = _move(scratch, c, mode, target, moves)
+                if action:
+                    options = commit(action)
+            continue
         choices = [a for a in options if a["type"] == kind]
         if kind == "RESEARCH" and mode == "RESEARCH" and target:
             # Immediate choices live in legal(); multi-step goals use the
@@ -420,14 +540,6 @@ def expand(w, c, plan):
         action = None
         if kind == "DIPLOMACY":
             action = _diplomacy(scratch, c, mode, target, choices)
-        elif kind == "ATTACK" and mode in ("ATTACK", "DEFEND"):
-            def priority(a):
-                key, uid = a["target"].split(":")
-                enemy = scratch[key][uid]
-                return (enemy["c"] != target, enemy["hp"], a["target"], a["unit"])
-            action = min(choices, key=priority)
-        elif kind == "FOUND_CITY" and mode == "EXPAND":
-            action = min(choices, key=lambda a: a["unit"])
         elif kind == "RESEARCH":
             preferred = target if mode == "RESEARCH" else None
             research_order = [
@@ -435,14 +547,11 @@ def expand(w, c, plan):
                 SPECIAL[c]["tech"], "Maurer", "Wagenbau", "Reichsstraße",
                 "Mechanik", "Reiterei", "Belagerung",
             ]
+            if _aggression(w, c) >= 0.6 and mode in ("ATTACK", "DEFEND"):
+                research_order[1:1] = ["Bogen", SPECIAL[c]["tech"]]
             action = min(choices, key=lambda a: research_order.index(a["tech"]))
         elif kind == "PRODUCE" and not order:
             action = _production(scratch, c, mode, choices)
-        elif kind == "MOVE":
-            action = _move(scratch, c, mode, target, choices)
         if action:
-            actions.append(action)
-            if kind != "MOVE":
-                apply(scratch, c, action)
-                options = legal(scratch, c)
+            options = commit(action)
     return actions + [END.copy()]
