@@ -52,18 +52,18 @@ export function techIcon(name) {
 
 // Painted technology illustrations in /assets/images/ with rich multi-tone SVG fallback.
 export const TECH_IMAGES = Object.freeze({
-  Bogen: '/assets/images/Tech-Bogen.jpeg',
-  Archiv: '/assets/images/Tech-Archiv.jpeg',
-  Gilde: '/assets/images/Tech-Gilde.jpeg',
+  Bogen: '/assets/images/tech-bogen.webp',
+  Archiv: '/assets/images/tech-archiv.webp',
+  Gilde: '/assets/images/tech-gilde.webp',
   Maurer: '/assets/images/israel-bauarbeiter.webp',
-  Wagenbau: '/assets/images/Tech-Wagenbau.jpeg',
-  Reichsstraße: '/assets/images/Tech-Reichsstrasse.jpeg',
+  Wagenbau: '/assets/images/tech-wagenbau.webp',
+  Reichsstraße: '/assets/images/tech-reichsstrasse.webp',
   Mechanik: '/assets/images/china-han-pionier.webp',
-  Schriftrollen: '/assets/images/Tech-Schriftrollen.jpeg',
-  Reiterei: '/assets/images/Tech-Reiterei.jpeg',
-  Optik: '/assets/images/Tech-Optik.jpeg',
-  Belagerung: '/assets/images/Tech-Belagerung.jpeg',
-  Signal: '/assets/images/Tech-Signal.jpeg',
+  Schriftrollen: '/assets/images/tech-schriftrollen.webp',
+  Reiterei: '/assets/images/tech-reiterei.webp',
+  Optik: '/assets/images/tech-optik.webp',
+  Belagerung: '/assets/images/tech-belagerung.webp',
+  Signal: '/assets/images/tech-signal.webp',
 })
 
 const TECH_THEMES = Object.freeze({

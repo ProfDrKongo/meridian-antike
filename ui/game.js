@@ -1,4 +1,4 @@
-import {createCouncil} from './advisor-council.mjs?v=council3'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council4'
 import {
   activeResearchChain,
   describeTechDetails,
@@ -353,6 +353,11 @@ function renderRound1Hint() {
     const button = add(row, 'button', 'Baumenü der ersten Stadt öffnen')
     button.type = 'button'
     button.onclick = () => openCityMenu(status.cityId, true)
+  }
+  if (status.missing.includes('tech')) {
+    const button = add(row, 'button', 'Forschung im Beraterrat öffnen (F6)')
+    button.type = 'button'
+    button.onclick = openScienceMenu
   }
 }
 
@@ -3162,11 +3167,13 @@ function openFinanceMenu() {
 let activeScienceInfoTech = null
 
 function firstResearchRequired() {
-  return false
+  return requiresFirstResearch(state?.round, atLiveTurn(), economy(), options())
 }
 
 function openScienceMenu() {
-  return false
+  if (!state || $('science-menu').open || hasOpenModal()) return false
+  council.show(SCIENCE)
+  return true
 }
 
 function dispatchResearchSelection(techName, catalog, faction) {
@@ -3663,6 +3670,8 @@ $('finance-menu').addEventListener('close', () => {
 })
 const council = createCouncil({
   getState: () => state,
+  required: firstResearchRequired,
+  renderScience: renderScienceMenu,
   policy: economyPolicyDetails,
   status: id => diplomacyStatusLabel(diplomacyStatus(id)),
   navigate(kind, id) {

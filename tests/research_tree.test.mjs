@@ -56,6 +56,7 @@ test('Alle vier Reiche haben einen eigenen Zweig und vollständige Pfeile', () =
 })
 
 test('Every technology has an existing artwork file on disk and a valid SVG fallback', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
   const allTechs = [
     'Bogen', 'Archiv', 'Gilde', 'Maurer', 'Wagenbau', 'Reichsstraße',
     'Mechanik', 'Schriftrollen', 'Reiterei', 'Optik', 'Belagerung', 'Signal',
@@ -63,6 +64,10 @@ test('Every technology has an existing artwork file on disk and a valid SVG fall
   for (const name of allTechs) {
     const art = techArtwork(name)
     assert.ok(TECH_IMAGES[name], `expected image mapping for ${name}`)
+    assert.ok(TECH_IMAGES[name].endsWith('.webp'), `expected .webp tech artwork for ${name}: ${TECH_IMAGES[name]}`)
+    const fileName = path.basename(TECH_IMAGES[name])
+    const key = fileName.replace(/\.webp$/, '')
+    assert.equal(manifest.images?.[key]?.file, fileName, `manifest.images.${key} missing for ${name}`)
     const diskPath = path.join(root, TECH_IMAGES[name].slice(1))
     assert.ok(fs.existsSync(diskPath), `missing tech artwork on disk: ${diskPath}`)
     assert.ok(art.fallback.startsWith('data:image/svg+xml;utf8,'))

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {advisors, advisorHighlights, advisorKey, advisorReport} from '../ui/advisor-council.mjs'
+import {advisors, advisorHighlights, advisorKey, advisorReport, SCIENCE} from '../ui/advisor-council.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -30,18 +30,18 @@ const state = {
   },
 }
 
-test('F1–F6 map to tabs, arrows wrap only inside the tablist', () => {
-  assert.equal(advisors.length, 6)
+test('F1–F7 map to tabs, arrows wrap only inside the tablist', () => {
+  assert.equal(advisors.length, 7)
   advisors.forEach((_, i) => assert.equal(advisorKey({key:'F'+(i+1)}, 0), i))
-  assert.equal(advisorKey({key:'ArrowRight'},5,true),0)
-  assert.equal(advisorKey({key:'ArrowLeft'},0,true),5)
+  assert.equal(advisorKey({key:'ArrowRight'},6,true),0)
+  assert.equal(advisorKey({key:'ArrowLeft'},0,true),6)
   assert.equal(advisorKey({key:'Home'},4,true),0)
-  assert.equal(advisorKey({key:'End'},4,true),5)
-  for (const event of [{key:'ArrowRight'}, {key:'F1',ctrlKey:true}, {key:'F7'}, {key:'F8'}, {key:'F2',defaultPrevented:true}])
+  assert.equal(advisorKey({key:'End'},4,true),6)
+  for (const event of [{key:'ArrowRight'}, {key:'F1',ctrlKey:true}, {key:'F8'}, {key:'F2',defaultPrevented:true}])
     assert.equal(advisorKey(event,2),null)
 })
 
-test('all six reports tolerate missing optional data and leave snapshots unchanged', () => {
+test('all seven reports tolerate missing optional data and leave snapshots unchanged', () => {
   const before = structuredClone(state)
   advisors.forEach((_, i) => {
     assert.ok(advisorReport(i).summary)
@@ -49,7 +49,7 @@ test('all six reports tolerate missing optional data and leave snapshots unchang
     assert.ok(advisorReport(i,state).summary)
   })
   assert.deepEqual(state,before)
-  assert.match(advisorReport(5).summary,/Keine Seuchendaten/)
+  assert.match(advisorReport(6).summary,/Keine Seuchendaten/)
 })
 
 test('domestic and culture reports restrict city details and provide direct city links', () => {
@@ -75,21 +75,22 @@ test('military groups stacked units, excludes civilians and foreign cities from 
   assert.deepEqual(military.sections[1].rows,[['Ägypten',1,6,4],['Persien',1,7,4]])
 })
 
-test('foreign affairs lists established contacts separately', () => {
+test('foreign affairs lists established contacts separately and science delegates the tech tree', () => {
   const contacts = advisorReport(3,state).sections[0].rows
   assert.equal(contacts.length,1)
   assert.deepEqual(contacts[0][0],{kind:'contact',id:'B',label:'Persien'})
+  assert.deepEqual(advisorReport(SCIENCE,state),{summary:'Optik',sections:[]})
 })
 
 test('health lists disease bars, hygiene, buildings and local risk tiles', () => {
-  const report = advisorReport(5,state)
+  const report = advisorReport(6,state)
   assert.match(report.sections[0].rows[0][2], /Pest 55.*Malaria 10.*Cholera 0/)
   assert.deepEqual(report.sections[1].rows[0].slice(1),[70,'Brunnen','Sumpf 7'])
 })
 
-test('the six cards summarize only player data', () => {
+test('the seven cards summarize only player data', () => {
   assert.deepEqual(advisorHighlights(state), ['–','2 Güterarten','2 Einheiten','1 Kontakt',
-    'Prestige –','Auffällig · 1'])
+    'Prestige –','Optik','Auffällig · 1'])
   assert.equal(advisorHighlights().length, advisors.length)
 })
 
@@ -118,8 +119,9 @@ test('F4 preserves a known ruler outside sight and separates first contacts', ()
   assert.equal(unseen.rows[0][0].id, 'C')
 })
 
-test('advisor council sits in masthead with 6 existing tab artworks and no science button', () => {
+test('advisor council sits in masthead with 7 webp tab artworks, science body, and no science button', () => {
   for (const [name, file] of advisors) {
+    assert.ok(file.endsWith('.webp'), `expected .webp advisor artwork for ${name}: ${file}`)
     const diskPath = path.join(root, 'assets', 'images', file)
     assert.ok(fs.existsSync(diskPath), `missing advisor artwork for ${name}: ${diskPath}`)
   }
@@ -131,6 +133,9 @@ test('advisor council sits in masthead with 6 existing tab artworks and no scien
   const turnActionsMatch = html.match(/<div class="row turn-actions">([\s\S]*?)<\/div>/)
   assert.ok(turnActionsMatch, 'turn-actions row missing')
   assert.doesNotMatch(turnActionsMatch[1], /id="council-button"|id="science-button"/)
+  const panelMatch = html.match(/<section id="council-panel"[\s\S]*?<\/section>/)
+  assert.ok(panelMatch, 'council-panel missing')
+  assert.match(panelMatch[0], /id="science-body"/)
   const councilCss = fs.readFileSync(path.join(root, 'ui', 'advisor-council.css'), 'utf8')
-  assert.match(councilCss, /#council-tabs\s*\{[^}]*repeat\(6,/)
+  assert.match(councilCss, /#council-tabs\s*\{[^}]*repeat\(7,/)
 })

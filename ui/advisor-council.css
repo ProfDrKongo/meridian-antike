@@ -13,7 +13,7 @@
 .council-head h2 {font-size:clamp(1.2rem,2.2vw,1.7rem)}
 #council-realm {color:#c7d6e5; font-size:.87rem}
 #science-close {margin-left:auto}
-#council-tabs {display:grid; grid-template-columns:repeat(6,minmax(108px,1fr)); gap:6px; overflow-x:auto; padding:3px 2px 5px; scrollbar-width:thin; scrollbar-color:#8e754a #0c1927; flex-shrink:0}
+#council-tabs {display:grid; grid-template-columns:repeat(7,minmax(108px,1fr)); gap:6px; overflow-x:auto; padding:3px 2px 5px; scrollbar-width:thin; scrollbar-color:#8e754a #0c1927; flex-shrink:0}
 #council-tabs::-webkit-scrollbar,
 .council-scroll::-webkit-scrollbar {height:7px; width:7px}
 #council-tabs::-webkit-scrollbar-track,

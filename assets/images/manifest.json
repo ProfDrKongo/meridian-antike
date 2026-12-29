@@ -403,6 +403,46 @@
       "file": "siedler.webp",
       "footAnchorY": 0.9609
     },
+    "tech-archiv": {
+      "file": "tech-archiv.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-belagerung": {
+      "file": "tech-belagerung.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-bogen": {
+      "file": "tech-bogen.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-gilde": {
+      "file": "tech-gilde.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-optik": {
+      "file": "tech-optik.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-reichsstrasse": {
+      "file": "tech-reichsstrasse.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-reiterei": {
+      "file": "tech-reiterei.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-schriftrollen": {
+      "file": "tech-schriftrollen.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-signal": {
+      "file": "tech-signal.webp",
+      "footAnchorY": 0.9609
+    },
+    "tech-wagenbau": {
+      "file": "tech-wagenbau.webp",
+      "footAnchorY": 0.9609
+    },
     "trireme": {
       "file": "trireme.webp",
       "footAnchorY": 0.9609

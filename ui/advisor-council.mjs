@@ -6,14 +6,16 @@ export const advisors = [
   ['Handel', 'perser-koenigsbote.webp'],
   ['Militär', 'perser-unsterbliche.webp'],
   ['Ausland', 'china-bote.webp'],
-  ['Kultur', 'Tech-Archiv.jpeg'],
+  ['Kultur', 'tech-archiv.webp'],
+  ['Wissenschaft', 'tech-schriftrollen.webp'],
   ['Gesundheit', 'china-bauarbeiter.webp'],
 ]
+export const SCIENCE = 5
 
 export function advisorKey(event, active, inTabs = false) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.isComposing || event.defaultPrevented) return null
-  if (/^F[1-6]$/.test(event.key)) return Number(event.key[1]) - 1
+  if (/^F[1-7]$/.test(event.key)) return Number(event.key[1]) - 1
   if (!inTabs) return null
   const n = advisors.length
   return ({ArrowLeft: (active + n - 1) % n, ArrowRight: (active + 1) % n,
@@ -142,7 +144,9 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
         table('Kultureller Einfluss', ['Reich', 'Kultur sichtbarer Städte', 'Sichtbare Felder', 'Bekannte Weltwunder'],
           [me, ...known].filter(Boolean).map(id => [name(id), council.visibleCulture?.[id], (v.tiles || []).filter(t => t[2] === id).length,
             Object.values(v.wondersBuilt || {}).filter(w => w.civ === id).length])))
-    case 5: {
+    case SCIENCE:
+      return report(eco.goal || 'Forschungsziel wählen')
+    case 6: {
       const monitored = cities.filter(([, c]) => c.disease?.phase)
       if (!monitored.length) return report('Keine Seuchendaten für diese Partie.')
       const affected = monitored.filter(([, c]) => c.disease.phase !== 'calm').length
@@ -172,6 +176,7 @@ export function advisorHighlights({v = {}, player = v.me} = {}) {
     countLabel(Object.values(v.units || {}).filter(u => u.c === player).length, 'Einheit', 'Einheiten'),
     wars ? 'Im Krieg · ' + wars : countLabel((v.neighbors || []).length, 'Kontakt', 'Kontakte'),
     'Prestige ' + (v.culture?.prestige ?? unavailable),
+    v.economy?.goal || 'Ziel offen',
     cases.length ? (affected ? 'Auffällig · ' + affected : 'Ruhe') : 'Keine Daten',
   ]
 }
@@ -211,7 +216,7 @@ function renderReport(host, report, navigate) {
   }
 }
 
-export function createCouncil({getState, navigate, policy, status}) {
+export function createCouncil({getState, required = () => false, renderScience = () => {}, navigate, policy, status}) {
   const byId = id => document.getElementById(id)
   const dialog = byId('science-menu')
   const bar = byId('council-tabs')
@@ -236,24 +241,31 @@ export function createCouncil({getState, navigate, policy, status}) {
 
   function show(index = active, focus = true) {
     const state = getState()
-    active = Math.max(0, Math.min(advisors.length - 1, Number(index) || 0))
-    byId('science-close').hidden = false
+    const locked = Boolean(required())
+    active = locked ? SCIENCE : Math.max(0, Math.min(advisors.length - 1, Number(index) || 0))
+    const science = active === SCIENCE
+    byId('science-close').hidden = locked
     byId('council-realm').textContent = (state.profiles?.[state.player]?.name || state.player) + ' · Runde ' + state.round
     const highlights = advisorHighlights(state)
     for (const [i, tab] of tabs.entries()) {
       tab.querySelector('small').textContent = highlights[i]
-      tab.disabled = false
+      tab.disabled = locked && i !== SCIENCE
       tab.tabIndex = i === active ? 0 : -1
       tab.setAttribute('aria-selected', String(i === active))
     }
     panel.setAttribute('aria-labelledby', tabs[active].id)
     const host = byId('council-report')
     host.replaceChildren()
-    host.hidden = false
-    byId('science-title').textContent = advisors[active][0]
-    const data = advisorReport(active, state, policy, status)
-    byId('science-subtitle').textContent = data.summary
-    renderReport(host, data, navigate)
+    host.hidden = science
+    const sciBody = byId('science-body')
+    if (sciBody) sciBody.hidden = !science
+    byId('science-title').textContent = science ? 'Wissenschaft · Antike' : advisors[active][0]
+    if (science) renderScience()
+    else {
+      const data = advisorReport(active, state, policy, status)
+      byId('science-subtitle').textContent = data.summary
+      renderReport(host, data, navigate)
+    }
     if (!dialog.open) dialog.showModal()
     if (focus) {
       dialog.querySelector('.science-shell').scrollTop = 0
