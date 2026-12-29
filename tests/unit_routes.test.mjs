@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {adjacentCells, extendPath, findPath, hexStepByNumpad, selectPathMove} from '../ui/unit-routes.mjs'
+import {adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from '../ui/unit-routes.mjs'
 
 test('odd-r neighbors match the engine offsets and stay within map edges', () => {
   const grid = {width: 17, height: 13, layout: 'odd-r'}
@@ -54,4 +54,22 @@ test('numpad hex movement maps all 6 pointy-top odd-r neighbors accurately and i
     .map(code => hexStepByNumpad(grid, odd, code))
     .sort((a, b) => a - b)
   assert.deepEqual(oddResults, adjacentCells(grid, odd))
+})
+
+test('numpad handles NumLock on/off, key-only events and focused buttons/selects', () => {
+  for (const digit of '7946135') {
+    const code = 'Numpad' + digit
+    for (const tag of ['button', 'select', 'canvas']) {
+      const target = {closest: selector => selector.includes(tag)}
+      assert.equal(numpadCommand({code, key: 'Home', target}), code)
+      assert.equal(numpadCommand({key: digit, target}), code)
+      assert.equal(numpadCommand({code: 'Unidentified', key: digit, location: 3, target}), code)
+    }
+    assert.equal(numpadCommand({code: 'Digit' + digit, key: digit}), null)
+    for (const tag of ['input', 'textarea']) {
+      assert.equal(numpadCommand({code, target: {closest: selector => selector.includes(tag)}}), null)
+    }
+  }
+  assert.equal(numpadCommand({code: 'Numpad8', key: '8'}), null)
+  assert.equal(numpadCommand({code: 'Numpad5', ctrlKey: true}), null)
 })

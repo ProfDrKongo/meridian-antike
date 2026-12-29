@@ -11,8 +11,8 @@ import {
   techIcon,
   techStatus,
 } from './research-tree.mjs?v=science2'
-import {adjacentCells, extendPath, findPath, hexStepByNumpad, NUMPAD_HEX_DIRECTIONS, selectPathMove} from './unit-routes.mjs?v=routes2'
-import {completedCityProductions, enqueuePendingCityMenus} from './city-menus.mjs?v=citymenu1'
+import {adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes3'
+import {productionQueue} from './city-menus.mjs?v=citymenu2'
 import {
   advanceTurnUnitCycle,
   createUnitCycleState,
@@ -59,7 +59,7 @@ import {
   toggleStackUnit,
 } from './unit-stack.mjs?v=stack1'
 
-import {createWorld} from './world.js?v=maps1'
+import {createWorld} from './world.js?v=maps2'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
 import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
@@ -118,7 +118,7 @@ const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
 let planStartUnits = {}
 let state, head = 0, plan = [], busy = false, manageBusy = false, auto = false, autoBlocked = false, selected = null
 let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
-let cityMenuTrackingGame = null, previousCityBuilds = {}, observedCityTurn = null
+let cityMenuTrackingGame = null, openProduction = []
 let pendingCityMenus = [], cityMenuScheduled = false, cityMenuId = null
 let cityMenuWasQueued = false, cityMenuClosingId = null
 let diplomacyTrackingGame = null, seenDiplomacyEvents = new Set()
@@ -130,7 +130,6 @@ let pendingSoftFocus = false
 let pendingMapFeedback = [], feedbackSeq = 0, aiTurnDigest = []
 let unitStack = []
 const ROUTE_STORAGE_KEY = 'antike.unit-routes'
-const CITY_MENU_STORAGE_KEY = 'antike.city-menus'
 const DIPLOMACY_SEEN_STORAGE_KEY = 'antike.diplomacy-seen'
 const ROUND1_GATE_STORAGE_KEY = 'antike.round1-gate'
 let round1Gate = {game: null, ...createRound1Gate()}
@@ -890,6 +889,13 @@ function seek(n) {
 function step() {
   // Runde 1 erfordert die erste Forschung und einen Besuch im Baumenü.
   if (round1GateBlocksTurnEnd()) return
+  if (atLiveTurn() && openProduction.length) {
+    if (plan.length < 8) {
+      openCityMenu(openProduction[0], true)
+      return
+    }
+    if (!window.confirm('Produktion offen. Alle 8 Befehle sind belegt. Trotzdem den Zug beenden?')) return
+  }
   autoBlocked = false
   const wasHuman = human()
   const prev = state
@@ -1175,76 +1181,58 @@ function workBreakdownTitle(factors) {
 }
 
 function productionText(city) {
-  if (!city.build) return 'Produktion frei'
+  if (!city.build) return 'Produktion offen'
   const target = productionRequirement(city)
   return city.build + ' · ' + city.work + (target ? ' / ' + target : '') + ' Arbeit'
 }
 
-function cityBuildSnapshot() {
-  return Object.fromEntries(Object.entries(state.v.cities || {}).map(([id, city]) => [id, city.build || null]))
+const productionNotice = document.createElement('button')
+productionNotice.id = 'production-notice'
+productionNotice.type = 'button'
+productionNotice.hidden = true
+productionNotice.onclick = () => {
+  if (openProduction.length) openCityMenu(openProduction[0], true)
 }
-
-function saveCityMenuTracking() {
-  if (!cityMenuTrackingGame) return
-  try {
-    localStorage.setItem(CITY_MENU_STORAGE_KEY, JSON.stringify({
-      game: cityMenuTrackingGame,
-      turn: observedCityTurn,
-      builds: previousCityBuilds,
-      pending: pendingCityMenus,
-    }))
-  } catch (error) {
-    write('msg', 'Stadtmenü-Warteschlange konnte nicht gespeichert werden: ' + error.message)
-  }
-}
-
-function initializeCityMenuTracking(currentBuilds) {
-  cityMenuTrackingGame = state.game
-  let saved = null
-  try {
-    const raw = localStorage.getItem(CITY_MENU_STORAGE_KEY)
-    saved = raw ? JSON.parse(raw) : null
-  } catch (error) {
-    write('msg', 'Gespeicherte Stadtmenüs konnten nicht gelesen werden: ' + error.message)
-  }
-  if (saved?.game === state.game && Number.isInteger(saved.turn) &&
-      saved.builds && typeof saved.builds === 'object' && Array.isArray(saved.pending)) {
-    pendingCityMenus = saved.pending.filter(id =>
-      typeof id === 'string' && Object.prototype.hasOwnProperty.call(state.v.cities || {}, id)
-    )
-    previousCityBuilds = saved.builds
-    observedCityTurn = saved.turn
-    if (state.n > observedCityTurn) {
-      pendingCityMenus = enqueuePendingCityMenus(
-        pendingCityMenus,
-        completedCityProductions(previousCityBuilds, currentBuilds)
-      )
-    }
-  } else {
-    pendingCityMenus = []
-    observedCityTurn = state.n
-  }
-  previousCityBuilds = currentBuilds
-  observedCityTurn = state.n
-  saveCityMenuTracking()
-}
+$('go').before(productionNotice)
 
 function observeCityProduction() {
-  if (!state || state.n < head) return
-  const currentBuilds = cityBuildSnapshot()
-  if (cityMenuTrackingGame !== state.game) {
-    initializeCityMenuTracking(currentBuilds)
-    return
+  productionNotice.hidden = true
+  if (!canManageOwnRealm()) return
+  const sameGame = cityMenuTrackingGame === state.game
+  const queue = productionQueue(state.v.cities || {}, state.player,
+    sameGame ? openProduction : [], sameGame ? pendingCityMenus : [])
+  cityMenuTrackingGame = state.game
+  openProduction = queue.open
+  pendingCityMenus = queue.waiting
+  productionNotice.hidden = !openProduction.length
+  productionNotice.textContent = 'Produktion offen (' + openProduction.length + ')'
+  productionNotice.disabled = manageBusy || (busy && human())
+  if (cityMenuId && $('city-menu').open) {
+    if (!state.v.cities?.[cityMenuId] || state.v.cities[cityMenuId].c !== state.player) {
+      dismissCityMenu()
+    } else if (openProduction.includes(cityMenuId)) {
+      if (!cityMenuWasQueued) selectCityInMenu(cityMenuId)
+      cityMenuWasQueued = true
+    } else if (cityMenuWasQueued && pendingCityMenus.length) {
+      selectCityInMenu(pendingCityMenus[0])
+    } else {
+      cityMenuWasQueued = false
+    }
   }
-  if (state.n > observedCityTurn) {
-    pendingCityMenus = enqueuePendingCityMenus(
-      pendingCityMenus,
-      completedCityProductions(previousCityBuilds, currentBuilds)
-    )
-  }
-  previousCityBuilds = currentBuilds
-  observedCityTurn = state.n
-  saveCityMenuTracking()
+}
+
+function selectCityInMenu(id) {
+  pendingCityMenus = pendingCityMenus.filter(other => other !== cityMenuId)
+  cityMenuId = id
+  cityMenuWasQueued = openProduction.includes(id)
+  $('city-menu').dataset.page = 'Übersicht'
+  $('city-menu').dataset.group = 'Verfügbar'
+  renderCityMenu(id)
+  if (cityMenuWasQueued) focusBuildPicker()
+}
+
+function focusBuildPicker() {
+  $('city-menu-options').querySelector('button.city-chip-btn:not(:disabled)')?.focus()
 }
 
 function anotherDialogIsOpen() {
@@ -1596,10 +1584,11 @@ function renderCityMenu(cityId) {
   }
   const banner = $('city-round1-banner')
   if (banner) {
-    banner.hidden = !lockedByRound1
+    const needsBuild = canManageOwnRealm() && openProduction.includes(cityId)
+    banner.hidden = !lockedByRound1 && !needsBuild
     banner.textContent = lockedByRound1
       ? cityReq.reason + ' Wähle unten ein Bauprojekt, um den Stadtbildschirm zu verlassen.'
-      : ''
+      : needsBuild ? 'Produktion offen · Bauauftrag wählen' : ''
   }
 
   $('city-menu-title').textContent = town && city.name ? profileName(city.c) + ' · ' + city.name : cityName(city)
@@ -1792,7 +1781,7 @@ function renderCityMenu(cityId) {
       add(metaRow, 'small', '🔒 Gold gesperrt', 'high-alert')
     }
   } else {
-    add(active, 'strong', 'Produktion frei')
+    add(active, 'strong', 'Produktion offen')
     add(active, 'span', cityMenuWasQueued && cityMenuId === cityId
       ? 'Letzter Auftrag abgeschlossen – unten direkt wählen.'
       : 'Wähle unten per Klick einen Bauauftrag.', 'city-menu-production-turns')
@@ -1889,7 +1878,7 @@ function openCityMenu(cityId, fromQueue = false) {
   dialog.dataset.page = 'Übersicht'
   dialog.dataset.group = 'Verfügbar'
   dialog.querySelector('.city-menu-shell').scrollTop = 0
-  cityMenuWasQueued = fromQueue || wasPending
+  cityMenuWasQueued = fromQueue || wasPending || (canManageOwnRealm() && openProduction.includes(cityId))
   selected = city.p
   showMap(true)
   showOrders()
@@ -1897,9 +1886,9 @@ function openCityMenu(cityId, fromQueue = false) {
   if (!renderCityMenu(cityId)) return false
   dialog.showModal()
   $('city-menu-close').focus()
+  if (cityMenuWasQueued) focusBuildPicker()
   const gateStatus = round1GateState()
   if (gateStatus.active && gateStatus.cityId === cityId) recordRound1MenuOpened('city')
-  saveCityMenuTracking()
   return true
 }
 
@@ -1919,25 +1908,18 @@ function dismissCityMenu() {
   cityMenuClosingId = closingId
   cityMenuId = null
   cityMenuWasQueued = false
-  saveCityMenuTracking()
   if ($('city-menu').open) $('city-menu').close()
   else scheduleNextCityMenu()
 }
 
 function openNextCityMenu() {
-  if (!pendingCityMenus.length || busy || !atLiveTurn() ||
+  if (!pendingCityMenus.length || manageBusy || !canManageOwnRealm() || $('start-screen').hidden === false ||
       $('city-menu').open || anotherDialogIsOpen()) return
-  while (pendingCityMenus.length) {
-    const cityId = pendingCityMenus[0]
-    if (!state.v.cities?.[cityId]) {
-      pendingCityMenus = pendingCityMenus.slice(1)
-      saveCityMenuTracking()
-      continue
-    }
-    openCityMenu(cityId, true)
-    return
-  }
+  openCityMenu(pendingCityMenus[0], true)
 }
+
+// Also resume after dialogs that have no dedicated city-menu close handler.
+document.addEventListener('close', scheduleNextCityMenu, true)
 
 function scheduleNextCityMenu() {
   if (cityMenuScheduled) return
@@ -3905,17 +3887,16 @@ if ($('city-prev')) {
   $('city-prev').onclick = () => {
     const nextId = adjacentCityId(state?.v?.cities || {}, viewer(), cityMenuId, -1)
     if (nextId && nextId !== cityMenuId) {
-      cityMenuId = nextId
-      renderCityMenu(cityMenuId)
+      selectCityInMenu(nextId)
     }
   }
 }
 if ($('city-next')) {
   $('city-next').onclick = () => {
-    const nextId = adjacentCityId(state?.v?.cities || {}, viewer(), cityMenuId, 1)
+    const nextId = (canManageOwnRealm() && (pendingCityMenus.find(id => id !== cityMenuId) ||
+      openProduction.find(id => id !== cityMenuId))) || adjacentCityId(state?.v?.cities || {}, viewer(), cityMenuId, 1)
     if (nextId && nextId !== cityMenuId) {
-      cityMenuId = nextId
-      renderCityMenu(cityMenuId)
+      selectCityInMenu(nextId)
     }
   }
 }
@@ -3954,7 +3935,6 @@ $('city-menu').addEventListener('close', () => {
     }
     cityMenuId = null
     cityMenuWasQueued = false
-    saveCityMenuTracking()
   }
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
@@ -4183,17 +4163,9 @@ document.addEventListener('keydown', event => {
   unitCycle.pendingAutoAdvanceFrom = action.unit
   preview([...plan, action])
 }, true)
-document.addEventListener('keydown', event => {
-  const code = event.code
-  const isNumpadMove = Object.prototype.hasOwnProperty.call(NUMPAD_HEX_DIRECTIONS, code)
-  const isNumpadWait = code === 'Numpad5'
-  if (!isNumpadMove && !isNumpadWait) return
-  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
-  const target = event.target
-  if (target instanceof Element && target.closest(
-    'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])'
-  )) return
-  if (hasOpenModal() || $('game-shell').hidden ||
+window.addEventListener('keydown', event => {
+  const code = numpadCommand(event)
+  if (!code || $('city-menu').open || $('game-shell').hidden ||
       busy || !atLiveTurn() || plan.length >= 8 || selected === null) return
 
   const unitEntry = Object.entries(state.v.units || {}).find(([uid, u]) =>
@@ -4202,7 +4174,7 @@ document.addEventListener('keydown', event => {
   if (!unitEntry) return
   const [unitId, unit] = unitEntry
 
-  if (isNumpadWait) {
+  if (code === 'Numpad5') {
     event.preventDefault()
     event.stopImmediatePropagation()
     skipUnit(unitId)

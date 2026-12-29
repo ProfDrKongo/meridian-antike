@@ -104,7 +104,7 @@ from engine.game import new_hex, legal
 from rules.catalog import base_terrain
 
 app.DB = Path(${JSON.stringify(dbPath)})
-w = new_hex(19, difficulty="serf")
+w = new_hex(19, difficulty="serf", culture=True)
 w["round"] = 18
 civ = w["civs"]["A"]
 civ.setdefault("deficit_rounds", 0)
@@ -627,12 +627,12 @@ async function main() {
         }
         if ($('city-menu')?.open) {
           $('city-menu-options')?.querySelector('button:not(:disabled)')?.click();
-          await wait(450);
+          for (let i=0; i<60 && $('city-menu-close').disabled; i++) await wait(100);
           if (!$('city-menu-close').disabled) { $('city-menu-close').click(); await wait(300); }
         }
         if ($('science-menu')?.open) {
           $('science-body')?.querySelector('button.tech-card-main:not(:disabled)')?.click();
-          await wait(550);
+          for (let i=0; i<60 && $('science-menu').open && $('science-close').hidden; i++) await wait(100);
           if (!$('science-close').hidden && $('science-menu')?.open) { $('science-close').click(); await wait(300); }
         }
       })()`,
@@ -655,6 +655,48 @@ async function main() {
         }
       })()`,
     })
+    // Memphis and Theben have no build. Exercise the forced pickers before HUD checks.
+    const productionCheck = await send('Runtime.evaluate', {
+      awaitPromise: true, returnByValue: true,
+      expression: `(async () => {
+        const $ = id => document.getElementById(id)
+        const waitFor = async predicate => {
+          for (let i = 0; i < 60; i++) {
+            if (predicate()) return true
+            await new Promise(resolve => setTimeout(resolve, 100))
+          }
+          return false
+        }
+        const picker = () => $('city-menu').open && !$('city-round1-banner').hidden &&
+          $('city-round1-banner').textContent.includes('Bauauftrag wählen')
+        const title = () => $('city-menu-title').textContent
+        const notice = $('production-notice')
+        if (!await waitFor(picker)) return 'first picker missing'
+        const first = title()
+        $('city-menu-close').click()
+        if (!await waitFor(() => picker() && title() !== first)) return 'second picker missing'
+        $('city-menu-close').click()
+        if (!notice || notice.hidden || !notice.textContent.includes('(2)')) return 'notice missing'
+        notice.click()
+        if (!picker() || title() !== first) return 'could not resume'
+        for (const remaining of [1, 0]) {
+          const btn = document.querySelector('#city-menu-options button.city-chip-btn:not(:disabled)')
+          if (!picker() || !btn) return 'no build choice'
+          btn.click()
+          if (!await waitFor(() => remaining ? notice.textContent.includes('(1)') : notice.hidden))
+            return 'build did not advance: ' + title() + ' ' + notice.textContent + ' ' + $('msg').textContent
+          if (remaining) {
+            $('city-next').click()
+            if (!picker() || title() === first) return 'next did not resume deferred city'
+          }
+        }
+        if ($('city-menu').open) $('city-menu-close').click()
+        return 'ok'
+      })()`,
+    })
+    if (productionCheck.result?.result?.value !== 'ok') {
+      throw new Error('Production picker: ' + JSON.stringify(productionCheck.result))
+    }
     viewports.push(await runViewportChecks(send, 1366, 768, {expectMultiCity: true, checkKeyboard: true}))
 
     // 3. Verify Save/Load HTTP 500 plain-text error feedback (no silent no-op / SyntaxError)

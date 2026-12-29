@@ -7,19 +7,16 @@ function compareCityIds(left, right) {
   return left.localeCompare(right)
 }
 
-export function completedCityProductions(previous, current) {
-  return Object.keys(previous)
-    .filter(id => previous[id] && Object.prototype.hasOwnProperty.call(current, id) && !current[id])
-    .sort(compareCityIds)
-}
-
-export function enqueuePendingCityMenus(pending, completed) {
-  const result = [...pending]
-  const queued = new Set(result)
-  for (const cityId of completed) {
-    if (queued.has(cityId)) continue
-    queued.add(cityId)
-    result.push(cityId)
+// The live snapshot is authoritative even after a skipped poll or a same-turn preview.
+export function productionQueue(cities, player, previous = [], pending = []) {
+  const open = Object.keys(cities).filter(id => {
+    const city = cities[id]
+    return city.c === player && !city.autoProduction && !city.build &&
+      !city.production && !city.queue?.length
+  }).sort(compareCityIds)
+  const waiting = pending.filter(id => open.includes(id))
+  for (const id of open) {
+    if (!previous.includes(id) && !waiting.includes(id)) waiting.push(id)
   }
-  return result
+  return {open, waiting}
 }

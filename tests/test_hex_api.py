@@ -106,7 +106,7 @@ class HexAPI(unittest.TestCase):
         with TestClient(app.app) as client:
             response = client.get("/city-menus.mjs")
             self.assertEqual(response.status_code, 200)
-            self.assertIn("completedCityProductions", response.text)
+            self.assertIn("export function productionQueue", response.text)
 
     def test_unit_route_module_is_served(self):
         with TestClient(app.app) as client:

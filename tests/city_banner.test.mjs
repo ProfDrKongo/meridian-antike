@@ -43,7 +43,7 @@ test('formatCityBanner covers capital star, growth turns, active build, idle and
   assert.equal(active.prodIdle, false)
 
   const idle = formatCityBanner({name: 'Theben', pop: 1, isOwn: true, build: null})
-  assert.equal(idle.prodText, 'Frei')
+  assert.equal(idle.prodText, 'Produktion offen')
   assert.equal(idle.prodIdle, true)
 
   const foreign = formatCityBanner({name: 'Susa', pop: 2, isOwn: false})

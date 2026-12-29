@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Stadtproduktion und Nummernfeld
+
+- Eigene Städte ohne Folgeauftrag öffnen die Bauauswahl auch nach Fremdzügen. Nach dem Schließen bleibt „Produktion offen“ sichtbar und der Zugabschluss ruft die Auswahl erneut auf.
+- Das Nummernfeld bewegt Einheiten auch bei Fokus auf Schaltflächen und Auswahllisten. Die 5 lässt die Einheit warten.
+
 ## KI-Produktion und Balanceanalyse
 
 - Die KI prüft Einnahmen und Unterhalt vor dem Stadtausbau und reagiert auf sichtbare Stadtvorsprünge. Siedlerpreise und Forschungskosten bleiben unverändert.

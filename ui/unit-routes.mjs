@@ -32,6 +32,15 @@ export const NUMPAD_HEX_DIRECTIONS = Object.freeze({
   Numpad7: 'NW',
 })
 
+export function numpadCommand(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return null
+  if (event.target?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')) return null
+  const {code, key, location} = event
+  if (code === 'Numpad5' || Object.hasOwn(NUMPAD_HEX_DIRECTIONS, code)) return code
+  if (code && code !== 'Unidentified' && location !== 3) return null
+  return /^[1345679]$/.test(key) ? 'Numpad' + key : null
+}
+
 /**
  * Resolve the single neighbor cell for a pointy-top hex (odd-r) or square grid
  * from a KeyboardEvent.code (Numpad 7/9/4/6/1/3). Numpad8 & Numpad2 return null.

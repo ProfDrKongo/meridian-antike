@@ -72,7 +72,7 @@ export function formatCityBanner(piece, {showCulture = false, town = null} = {})
         : ''
       prodText = piece.build + suffix
     } else {
-      prodText = 'Frei'
+      prodText = 'Produktion offen'
       prodIdle = true
     }
   }
@@ -206,7 +206,7 @@ export function drawCityBanner(ctx, {
     ctx.fillText(info.rightTop, left + totalW - padX, row1Y)
   }
 
-  // Row 2: Active production + remaining turns (or Frei / –).
+  // Row 2: Active production + remaining turns (or Produktion offen / –).
   const row2Y = top + halfH + Math.round((h - halfH - hpH) * 0.52)
   ctx.font = `${info.prodIdle ? 'italic ' : ''}${subPx}px system-ui, -apple-system, sans-serif`
   ctx.textAlign = 'left'
