@@ -27,6 +27,42 @@ class Cities(unittest.TestCase):
         self.w = new_hex(19, culture=True)
         self.t = self.w["cities"]["37"]
 
+    def test_replay_without_inactive_bankruptcy_fields(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp) / "old.db"):
+            w = new(19)
+            w.pop("upkeep_version", None)
+            after = ActionValidator.run(w, "A", [END])
+            for key in ("bankruptcy_level", "deficit_rounds", "last_bankruptcy_action"):
+                after["civs"]["A"].pop(key)
+            for name in ("old", "altered"):
+                app.save(name, 0, "human", w, {})
+                if name == "altered":
+                    after["civs"]["A"]["bankruptcy_level"] = 2
+                app.save(name, 1, "human", after, dict(actor="A", actions=[END]))
+            self.assertEqual(verify("old"), 1)
+            with self.assertRaises(ValueError):
+                verify("altered")
+
+    def test_susa_round_three_growth_and_replay(self):
+        for disease in (False, True):
+            with self.subTest(disease=disease), tempfile.TemporaryDirectory() as tmp, patch.object(
+                    app, "DB", Path(tmp) / "susa.db"):
+                w = new_hex(19, difficulty="serf", human_player="B", culture=True, disease=disease)
+                w["player"] = "B"
+                app.save("susa", 0, "human", w, {})
+                for n in range(1, 10):
+                    actor = w["active"]
+                    w = ActionValidator.run(w, actor, [END])
+                    app.save("susa", n, "human", w, dict(actor=actor, actions=[END]))
+                self.assertEqual(verify("susa"), 9)
+                frame = app.view("susa", *app.load("susa"))
+                self.assertEqual((frame["round"], frame["active"]), (3, "B"))
+                city = frame["v"]["cities"]["47"]
+                town = frame["v"]["culture"]["towns"]["47"]
+                self.assertEqual((city["name"], city["pop"], city["food"]), ("Susa", 2, 6))
+                self.assertEqual((city["income"][0], town["growth"], town["threshold"]), (9, 9, 24))
+                self.assertNotIn("snapshotCity", city)
+
     def test_six_stages_and_growth(self):
         self.assertEqual([culture.stage(dict(pop=p)) for p in (1, 2, 3, 5, 7, 9)], list(culture.STAGES))
         self.t["pop"] = 7

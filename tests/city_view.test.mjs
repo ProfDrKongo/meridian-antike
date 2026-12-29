@@ -177,3 +177,23 @@ test('Yield symbols and 3D civic buildings avoid mini numbers and render real 3D
   assert.ok(builtCount > baseCount + 40, `expected civic buildings to add 3D geometry (${builtCount} vs ${baseCount})`)
   assert.ok(builtGroup.children.length <= 20, `expected <= 20 instanced batches, got ${builtGroup.children.length}`)
 })
+
+test('Werkstatt behält den Bauort auch nach Bewegung und zählt die Vorschau einmal', () => {
+  const view = buildCityViewModel({
+    city: {p: 37, c: 'A'}, grid: {width: 17, height: 13, layout: 'odd-r'},
+    planStartUnits: {A3: {p: 36}}, units: {A3: {p: 37}},
+    plan: [{type: 'BUILD', unit: 'A3', improvement: 'IRRIGATION'}, {type: 'MOVE', unit: 'A3', to: 37}],
+    improvements: {'36': {kind: 'IRRIGATION'}}, roads: {'36': {pillaged: false}},
+  })
+  assert.equal(view.ringTiles.length, 7)
+  const sites = view.ringTiles.flatMap(t => t.terraforms.filter(f => f.underConstruction).map(f => [t.cell, f.kind]))
+  assert.deepEqual(sites, [[36, 'IRRIGATION']])
+  assert.equal(view.ringTiles.find(t => t.cell === 36).terraforms.length, 2)
+})
+
+test('Alte Quadratkarten zeigen nur die vier direkten Nachbarn ohne erfundene Erträge', () => {
+  const view = buildCityViewModel({city: {p: 10, c: 'A'}, grid: {width: 9, height: 9, layout: 'square'},
+    defaultYields: {Aue: [3, 1, 0, 0]}})
+  assert.deepEqual(view.ringTiles.map(t => t.cell), [10, 1, 9, 11, 19])
+  assert.ok(view.ringTiles.every(t => !t.yields.some(Boolean)))
+})

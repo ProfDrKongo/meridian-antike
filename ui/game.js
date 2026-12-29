@@ -24,7 +24,7 @@ import {
   ownCityIds,
   renderCityDioramaSvg,
   requiresFirstCityProduction,
-} from './city-view.mjs?v=cityscene1'
+} from './city-view.mjs?v=cityscene2'
 import {
   estimateCombatPreview,
   extractMapFeedback,
@@ -95,6 +95,7 @@ const improvements = {
   REPAIR: {name:'Reparatur', bonus:'Stellt geplünderte Anlage/Straße wieder her', icon:'🔧', key:'E'},
 }
 const cityMaxHp = realm => ({A: 14, B: 10, C: 12, D: 13}[realm] || 12)
+let planStartUnits = {}
 let state, head = 0, plan = [], busy = false, auto = false, autoBlocked = false, selected = null
 let unitRoutes = {}, routeDispatchQueued = false, routeBatchBlocked = false
 let cityMenuTrackingGame = null, previousCityBuilds = {}, observedCityTurn = null
@@ -865,6 +866,7 @@ function preview(actions, routeBatch = false) {
   if (actions.length > 0) aiTurnDigest = []
   run(async () => {
     state = await api('step?game=' + state.game + '&n=' + head + '&preview=true', actions)
+    if (!plan.length) planStartUnits = preView.units
     plan = actions
     if (added) {
       const feedback = extractMapFeedback(prev, state, [added])
@@ -1291,6 +1293,7 @@ function renderCityDiorama(cityId, city, town) {
     roads: state.v.roads || {},
     resources: state.v.resources || {},
     plan,
+    planStartUnits,
     units: state.v.units || {},
     wonders: state.wonders || {},
   })

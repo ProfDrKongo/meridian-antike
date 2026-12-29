@@ -165,6 +165,7 @@ export function buildCityViewModel({
   resources = {},
   plan = [],
   units = {},
+  planStartUnits = units,
   wonders = {},
 } = {}) {
   if (!city) return null
@@ -172,20 +173,31 @@ export function buildCityViewModel({
   for (const entry of exploredTiles || []) tileMap.set(entry[0], {terrain: entry[1], owner: null})
   for (const entry of tiles || []) tileMap.set(entry[0], {terrain: entry[1], owner: entry[2] ?? null})
 
+  // The preview already contains the resulting improvements and final positions.
+  // Resolve each construction site at the instant of BUILD, before a workshop move.
+  const positions = new Map(Object.entries(planStartUnits).map(([id, u]) => [id, u.p]))
   const plannedBuildCells = new Map()
   for (const action of plan || []) {
-    if (action?.type === 'BUILD' && units?.[action.unit]) {
-      plannedBuildCells.set(units[action.unit].p, action.improvement)
+    if (action?.type === 'MOVE') positions.set(action.unit, action.to)
+    if (action?.type === 'MOVE_STACK') {
+      for (const id of action.units) positions.set(id, action.to)
+    }
+    if (action?.type === 'BUILD' && positions.has(action.unit)) {
+      const cell = positions.get(action.unit)
+      if (!plannedBuildCells.has(cell)) plannedBuildCells.set(cell, new Set())
+      plannedBuildCells.get(cell).add(action.improvement)
     }
   }
 
   const hasDrainage = Array.isArray(city.buildings) && city.buildings.includes('Entwässerung')
-  const ringCells = [city.p, ...adjacentCells(grid, city.p)]
+  const layout = grid.layout === 'hex' ? 'odd-r' : grid.layout
+  const ringCells = [city.p, ...adjacentCells({...grid, layout}, city.p).filter(cell =>
+    layout !== 'square' || [1, grid.width].includes(Math.abs(cell - city.p)))]
   const ringTiles = ringCells.map((cell, index) => {
-    const info = tileMap.get(cell) || {terrain: 'Aue', owner: city.c}
+    const info = tileMap.get(cell) || {terrain: 'Unbekannt', owner: null}
     const imp = improvements?.[cell] || improvements?.[String(cell)] || null
     const road = roads?.[cell] || roads?.[String(cell)] || null
-    const plannedImp = plannedBuildCells.get(cell) || null
+    const planned = plannedBuildCells.get(cell) || []
     const terraforms = []
     if (imp?.kind && imp.kind !== 'ROAD') {
       const spec = TERRAFORM_VISUALS[imp.kind] || {label: imp.kind, svgKind: 'generic', icon: '⚒'}
@@ -204,7 +216,7 @@ export function buildCityViewModel({
         label: 'Straße',
         svgKind: 'road',
         icon: '▤',
-        pillaged: Boolean(road?.pillaged || imp?.pillaged),
+        pillaged: Boolean(road?.pillaged || (imp?.kind === 'ROAD' && imp.pillaged)),
         underConstruction: false,
       })
     }
@@ -218,7 +230,13 @@ export function buildCityViewModel({
         underConstruction: false,
       })
     }
-    if (plannedImp) {
+    for (const plannedImp of planned) {
+      const existing = terraforms.find(tf => tf.kind === plannedImp)
+      if (existing) {
+        existing.underConstruction = true
+        existing.label += ' (im Bau)'
+        continue
+      }
       const spec = TERRAFORM_VISUALS[plannedImp] || {label: plannedImp, svgKind: 'generic', icon: '⚒'}
       terraforms.push({
         kind: plannedImp,

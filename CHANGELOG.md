@@ -8,6 +8,8 @@
 
 ## Stadtansicht und Einheitenstapel
 
+- Die Stadtansicht erzeugt mit `snapshotCity` ein 3D-Bild mit Gebäudemarkierungen und Ausbauvorschau. Die Darstellung bleibt im Browser und benötigt keine neuen Spielstandsfelder. Bei fehlender 3D-Ansicht übernimmt das SVG-Panorama. Für alte Replays ergänzt der Vergleich fehlende inaktive Bankrottfelder bei einer Defizitserie von null.
+
 - Eigene Einheiten können sich ein Feld teilen. Bis zu fünf Einheiten lassen sich gemeinsam bewegen.
 - Die Leertaste überspringt eine Einheit. F befestigt sie im Feld oder in der Stadt, X löst sie auf und E repariert Anlagen.
 - Der Test zur Startwirtschaft prüft alle vier Reiche auf Knecht mit und ohne Seuchen. Bei Seed 19 decken 2 Gold pro Runde den Unterhalt von Wache und Bauarbeiter. Verlässt der Bote das eigene Gebiet, kostet er zusätzlich 1 Gold pro Runde.

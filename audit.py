@@ -20,6 +20,12 @@ def normalize(state):
     for faction in state.get("civs", {}).values():
         faction.setdefault("lastActions", [])
         faction.setdefault("explored", [])
+        # Earlier frames did not serialize the inactive bankruptcy state.
+        # Never infer a penalty level or overwrite a recorded value.
+        if "upkeep_version" not in state and not faction.get("deficit_streak", 0):
+            faction.setdefault("deficit_rounds", 0)
+            faction.setdefault("bankruptcy_level", 0)
+            faction.setdefault("last_bankruptcy_action", "")
     return state
 
 
