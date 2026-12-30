@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps2">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=civ6">
+  <link rel="stylesheet" href="high-cultures.css?v=civ7">
   <link rel="stylesheet" href="advisor-council.css?v=3">
 </head>
 <body>
@@ -347,6 +347,38 @@
       </section>
     </div>
   </dialog>
+  <dialog id="project-info-modal" class="project-info-modal" aria-labelledby="project-info-title">
+    <div class="project-info-shell">
+      <header class="project-info-header">
+        <div class="project-info-kicker">
+          <span id="project-info-category" class="project-info-badge">Gebäude</span>
+          <span id="project-info-era" class="project-info-era">Antike</span>
+        </div>
+        <h2 id="project-info-title"></h2>
+        <button id="project-info-close" type="button" aria-label="Projektinfo schließen">×</button>
+      </header>
+      <div class="project-info-hero">
+        <img id="project-info-image" src="" alt="" width="256" height="256" decoding="async">
+        <div class="project-info-copy">
+          <p id="project-info-desc"></p>
+          <div id="project-info-quick" class="project-info-quick"></div>
+        </div>
+      </div>
+      <section class="project-info-section" aria-label="Werte und Effekte">
+        <h3>Werte &amp; Effekte</h3>
+        <table id="project-info-effects" class="project-info-effects">
+          <tbody></tbody>
+        </table>
+      </section>
+      <section class="project-info-section" aria-label="Bedingungen und Synergien">
+        <h3>Bedingungen &amp; Synergien</h3>
+        <ul id="project-info-conditions" class="project-info-conditions"></ul>
+      </section>
+      <footer class="project-info-footer">
+        <button id="project-info-ok" type="button" class="endgame-primary-btn">Schließen</button>
+      </footer>
+    </div>
+  </dialog>
   <dialog id="wonder-modal" class="wonder-modal" aria-labelledby="wonder-modal-title">
     <div class="wonder-modal-shell">
       <header class="wonder-modal-header">
@@ -505,6 +537,6 @@
   </dialog>
   <script src="meridian_screens.js?v=maps2"></script>
   <script src="sfx.js?v=imperium2"></script>
-  <script type="module" src="game.js?v=civ9"></script>
+  <script type="module" src="game.js?v=civ10"></script>
 </body>
 </html>

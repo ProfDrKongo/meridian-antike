@@ -502,6 +502,111 @@
     "wonder-wasserwerk": {
       "file": "wonder-wasserwerk.webp",
       "path": "/assets/images/wonder-wasserwerk.webp"
+    },
+    "building-kornspeicher": {
+      "file": "buildings/kornspeicher.webp"
+    },
+    "building-bibliothek": {
+      "file": "buildings/bibliothek.webp"
+    },
+    "building-markt": {
+      "file": "buildings/markt.webp"
+    },
+    "building-kaserne": {
+      "file": "buildings/kaserne.webp"
+    },
+    "building-stadtmauer": {
+      "file": "buildings/stadtmauer.webp"
+    },
+    "building-aquaedukt": {
+      "file": "buildings/aquaedukt.webp"
+    },
+    "building-nilometer": {
+      "file": "buildings/nilometer.webp"
+    },
+    "building-satrapenpalast": {
+      "file": "buildings/satrapenpalast.webp"
+    },
+    "building-akademie": {
+      "file": "buildings/akademie.webp"
+    },
+    "building-lehrhaus": {
+      "file": "buildings/lehrhaus.webp"
+    },
+    "building-lagerhaus": {
+      "file": "buildings/lagerhaus.webp"
+    },
+    "building-werkstatt": {
+      "file": "buildings/werkstatt.webp"
+    },
+    "building-karawanserei": {
+      "file": "buildings/karawanserei.webp"
+    },
+    "building-muenzstaette": {
+      "file": "buildings/muenzstaette.webp"
+    },
+    "building-brunnen": {
+      "file": "buildings/brunnen.webp"
+    },
+    "building-zisterne": {
+      "file": "buildings/zisterne.webp"
+    },
+    "building-badeanlage": {
+      "file": "buildings/badeanlage.webp"
+    },
+    "building-heilhaus": {
+      "file": "buildings/heilhaus.webp"
+    },
+    "building-archiv": {
+      "file": "buildings/archiv.webp"
+    },
+    "building-schreibschule": {
+      "file": "buildings/schreibschule.webp"
+    },
+    "building-theater": {
+      "file": "buildings/theater.webp"
+    },
+    "building-versammlungshalle": {
+      "file": "buildings/versammlungshalle.webp"
+    },
+    "building-heiligtum": {
+      "file": "buildings/heiligtum.webp"
+    },
+    "building-tempel": {
+      "file": "buildings/tempel.webp"
+    },
+    "building-festplatz": {
+      "file": "buildings/festplatz.webp"
+    },
+    "building-wachturm": {
+      "file": "buildings/wachturm.webp"
+    },
+    "building-arsenal": {
+      "file": "buildings/arsenal.webp"
+    },
+    "building-rathaus": {
+      "file": "buildings/rathaus.webp"
+    },
+    "building-gerichtshaus": {
+      "file": "buildings/gerichtshaus.webp"
+    },
+    "building-palast": {
+      "file": "buildings/palast.webp"
+    },
+    "building-toepferei": {
+      "file": "buildings/toepferei.webp"
+    },
+    "building-hafenlager": {
+      "file": "buildings/hafenlager.webp"
+    },
+    "building-speicherhof": {
+      "file": "buildings/speicherhof.webp"
+    },
+    "building-entwaesserung": {
+      "file": "buildings/entwaesserung.webp"
+    },
+    "building-abwasserkanal": {
+      "file": "buildings/abwasserkanal.webp"
     }
   }
 }

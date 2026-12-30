@@ -1029,7 +1029,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     if (!outCtx) return null
     const cssW = Math.max(320, Number(opts.width) || 960)
     const cssH = Math.max(150, Number(opts.height) || 340)
-    const ratio = cpu ? 1 : Math.min(1.75, window.devicePixelRatio || 1)
+    const ratio = cpu ? 1 : Math.min(2, window.devicePixelRatio || 1)
     outCanvas.width = Math.round(cssW * ratio)
     outCanvas.height = Math.round(cssH * ratio)
 
@@ -1040,12 +1040,12 @@ export function createWorld(host, fallback, forceCPU=false) {
     try {
       const snapPitch = T.MathUtils.degToRad(36)
       const snapYaw = -0.14
-      const snapDist = 8.4
+      const snapDist = cssH > 220 ? 7.9 : 8.4
       const baseY = ground.height(c.x, c.z)
       const aimY = baseY + 0.28
       const aimZ = c.z + 0.04
       snapCam.aspect = cssW / cssH
-      snapCam.fov = 24.5
+      snapCam.fov = cssH > 220 ? 26.5 : 24.5
       snapCam.position.set(
         c.x + snapDist * Math.sin(snapYaw) * Math.cos(snapPitch),
         aimY + snapDist * Math.sin(snapPitch),

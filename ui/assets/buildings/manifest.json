@@ -1,0 +1,405 @@
+{
+  "schema_version": 1,
+  "style_guide": {
+    "perspective": "3/4-isometric",
+    "backdrop": "slate-blue/petrol (#0c1724 -> #223c54)",
+    "materials": [
+      "limestone",
+      "sandstone",
+      "terracotta",
+      "clay",
+      "cedar",
+      "bronze",
+      "water",
+      "foliage"
+    ],
+    "wonders": "monumental proportions with antique gold/ivory highlights",
+    "constraints": "square 256x256 webp, soft ground shadow, no text, no frames, no watermarks"
+  },
+  "entries": {
+    "Kornspeicher": {
+      "id": "Kornspeicher",
+      "slug": "kornspeicher",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/kornspeicher.webp",
+      "monumental": false,
+      "icon": "🌾"
+    },
+    "Bibliothek": {
+      "id": "Bibliothek",
+      "slug": "bibliothek",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/bibliothek.webp",
+      "monumental": false,
+      "icon": "📚"
+    },
+    "Markt": {
+      "id": "Markt",
+      "slug": "markt",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/markt.webp",
+      "monumental": false,
+      "icon": "🏪"
+    },
+    "Kaserne": {
+      "id": "Kaserne",
+      "slug": "kaserne",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/kaserne.webp",
+      "monumental": false,
+      "icon": "⚔"
+    },
+    "Stadtmauer": {
+      "id": "Stadtmauer",
+      "slug": "stadtmauer",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/stadtmauer.webp",
+      "monumental": false,
+      "icon": "🧱"
+    },
+    "Aquädukt": {
+      "id": "Aquädukt",
+      "slug": "aquaedukt",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/aquaedukt.webp",
+      "monumental": false,
+      "icon": "🌉"
+    },
+    "Nilometer": {
+      "id": "Nilometer",
+      "slug": "nilometer",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/buildings/nilometer.webp",
+      "monumental": false,
+      "icon": "📏"
+    },
+    "Satrapenpalast": {
+      "id": "Satrapenpalast",
+      "slug": "satrapenpalast",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/buildings/satrapenpalast.webp",
+      "monumental": false,
+      "icon": "👑"
+    },
+    "Akademie": {
+      "id": "Akademie",
+      "slug": "akademie",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/buildings/akademie.webp",
+      "monumental": false,
+      "icon": "🎓"
+    },
+    "Lehrhaus": {
+      "id": "Lehrhaus",
+      "slug": "lehrhaus",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/buildings/lehrhaus.webp",
+      "monumental": false,
+      "icon": "📜"
+    },
+    "Lagerhaus": {
+      "id": "Lagerhaus",
+      "slug": "lagerhaus",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/lagerhaus.webp",
+      "monumental": false,
+      "icon": "▥"
+    },
+    "Werkstatt": {
+      "id": "Werkstatt",
+      "slug": "werkstatt",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/werkstatt.webp",
+      "monumental": false,
+      "icon": "⚒"
+    },
+    "Karawanserei": {
+      "id": "Karawanserei",
+      "slug": "karawanserei",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/karawanserei.webp",
+      "monumental": false,
+      "icon": "🐪"
+    },
+    "Münzstätte": {
+      "id": "Münzstätte",
+      "slug": "muenzstaette",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/muenzstaette.webp",
+      "monumental": false,
+      "icon": "🪙"
+    },
+    "Brunnen": {
+      "id": "Brunnen",
+      "slug": "brunnen",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/brunnen.webp",
+      "monumental": false,
+      "icon": "⛲"
+    },
+    "Zisterne": {
+      "id": "Zisterne",
+      "slug": "zisterne",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/zisterne.webp",
+      "monumental": false,
+      "icon": "💧"
+    },
+    "Badeanlage": {
+      "id": "Badeanlage",
+      "slug": "badeanlage",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/badeanlage.webp",
+      "monumental": false,
+      "icon": "♨"
+    },
+    "Heilhaus": {
+      "id": "Heilhaus",
+      "slug": "heilhaus",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/heilhaus.webp",
+      "monumental": false,
+      "icon": "⚕"
+    },
+    "Archiv": {
+      "id": "Archiv",
+      "slug": "archiv",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/archiv.webp",
+      "monumental": false,
+      "icon": "📜"
+    },
+    "Schreibschule": {
+      "id": "Schreibschule",
+      "slug": "schreibschule",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/schreibschule.webp",
+      "monumental": false,
+      "icon": "✒"
+    },
+    "Theater": {
+      "id": "Theater",
+      "slug": "theater",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/theater.webp",
+      "monumental": false,
+      "icon": "🎭"
+    },
+    "Versammlungshalle": {
+      "id": "Versammlungshalle",
+      "slug": "versammlungshalle",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/versammlungshalle.webp",
+      "monumental": false,
+      "icon": "⚖"
+    },
+    "Heiligtum": {
+      "id": "Heiligtum",
+      "slug": "heiligtum",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/heiligtum.webp",
+      "monumental": false,
+      "icon": "✧"
+    },
+    "Tempel": {
+      "id": "Tempel",
+      "slug": "tempel",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/tempel.webp",
+      "monumental": false,
+      "icon": "🏛"
+    },
+    "Festplatz": {
+      "id": "Festplatz",
+      "slug": "festplatz",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/festplatz.webp",
+      "monumental": false,
+      "icon": "☀"
+    },
+    "Wachturm": {
+      "id": "Wachturm",
+      "slug": "wachturm",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/wachturm.webp",
+      "monumental": false,
+      "icon": "♜"
+    },
+    "Arsenal": {
+      "id": "Arsenal",
+      "slug": "arsenal",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/arsenal.webp",
+      "monumental": false,
+      "icon": "⚔"
+    },
+    "Rathaus": {
+      "id": "Rathaus",
+      "slug": "rathaus",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/rathaus.webp",
+      "monumental": false,
+      "icon": "⚖"
+    },
+    "Gerichtshaus": {
+      "id": "Gerichtshaus",
+      "slug": "gerichtshaus",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/gerichtshaus.webp",
+      "monumental": false,
+      "icon": "⚖"
+    },
+    "Palast": {
+      "id": "Palast",
+      "slug": "palast",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/palast.webp",
+      "monumental": false,
+      "icon": "♛"
+    },
+    "Töpferei": {
+      "id": "Töpferei",
+      "slug": "toepferei",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/toepferei.webp",
+      "monumental": false,
+      "icon": "🏺"
+    },
+    "Hafenlager": {
+      "id": "Hafenlager",
+      "slug": "hafenlager",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/hafenlager.webp",
+      "monumental": false,
+      "icon": "⚓"
+    },
+    "Speicherhof": {
+      "id": "Speicherhof",
+      "slug": "speicherhof",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/speicherhof.webp",
+      "monumental": false,
+      "icon": "🏺"
+    },
+    "Entwässerung": {
+      "id": "Entwässerung",
+      "slug": "entwaesserung",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/entwaesserung.webp",
+      "monumental": false,
+      "icon": "🌿"
+    },
+    "Abwasserkanal": {
+      "id": "Abwasserkanal",
+      "slug": "abwasserkanal",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/abwasserkanal.webp",
+      "monumental": false,
+      "icon": "🚰"
+    },
+    "Große Pyramiden": {
+      "id": "Große Pyramiden",
+      "slug": "wonder-pyramiden",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-pyramiden.webp",
+      "monumental": true,
+      "icon": "▲"
+    },
+    "Große Bibliothek": {
+      "id": "Große Bibliothek",
+      "slug": "wonder-bibliothek",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-bibliothek.webp",
+      "monumental": true,
+      "icon": "📜"
+    },
+    "Hängende Gärten": {
+      "id": "Hängende Gärten",
+      "slug": "wonder-gaerten",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-gaerten.webp",
+      "monumental": true,
+      "icon": "🌿"
+    },
+    "Apadana von Persepolis": {
+      "id": "Apadana von Persepolis",
+      "slug": "wonder-apadana",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-apadana.webp",
+      "monumental": true,
+      "icon": "👑"
+    },
+    "Terrakotta-Armee": {
+      "id": "Terrakotta-Armee",
+      "slug": "wonder-terrakotta",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-terrakotta.webp",
+      "monumental": true,
+      "icon": "🗿"
+    },
+    "Große Mauer": {
+      "id": "Große Mauer",
+      "slug": "wonder-mauer",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-mauer.webp",
+      "monumental": true,
+      "icon": "🧱"
+    },
+    "Großer Leuchtturm": {
+      "id": "Großer Leuchtturm",
+      "slug": "wonder-leuchtturm",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-leuchtturm.webp",
+      "monumental": true,
+      "icon": "🗼"
+    },
+    "Seidenstraßen-Tor": {
+      "id": "Seidenstraßen-Tor",
+      "slug": "wonder-seidenstrasse",
+      "kind": "Weltwunder",
+      "path": "/assets/images/wonder-seidenstrasse.webp",
+      "monumental": true,
+      "icon": "🪙"
+    },
+    "Tempel von Karnak": {
+      "id": "Tempel von Karnak",
+      "slug": "wonder-karnak",
+      "kind": "Kultur-Monument",
+      "path": "/assets/images/wonder-karnak.webp",
+      "monumental": true,
+      "icon": "☥"
+    },
+    "Königlicher Garten": {
+      "id": "Königlicher Garten",
+      "slug": "wonder-garten",
+      "kind": "Kultur-Monument",
+      "path": "/assets/images/wonder-garten.webp",
+      "monumental": true,
+      "icon": "🌴"
+    },
+    "Kaiserliches Observatorium": {
+      "id": "Kaiserliches Observatorium",
+      "slug": "wonder-observatorium",
+      "kind": "Kultur-Monument",
+      "path": "/assets/images/wonder-observatorium.webp",
+      "monumental": true,
+      "icon": "☾"
+    },
+    "Tempel von Jerusalem": {
+      "id": "Tempel von Jerusalem",
+      "slug": "wonder-jerusalem",
+      "kind": "Kultur-Monument",
+      "path": "/assets/images/wonder-jerusalem.webp",
+      "monumental": true,
+      "icon": "✦"
+    },
+    "Monumentales Wasserwerk": {
+      "id": "Monumentales Wasserwerk",
+      "slug": "wonder-wasserwerk",
+      "kind": "Kultur-Monument",
+      "path": "/assets/images/wonder-wasserwerk.webp",
+      "monumental": true,
+      "icon": "🌊"
+    }
+  }
+}

@@ -91,7 +91,11 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
-import {createWorld} from './world.js?v=maps6'
+import {
+  buildProjectInfoModel,
+  resolveBuildingAsset,
+} from './project-info.mjs?v=info1'
+import {createWorld} from './world.js?v=maps7'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
@@ -213,6 +217,7 @@ function hasOpenModal() {
   return Boolean(
     $('modal')?.open || $('city-menu')?.open || $('diplomacy-modal')?.open ||
     $('finance-menu')?.open || $('science-menu')?.open || $('wonder-modal')?.open ||
+    $('project-info-modal')?.open ||
     $('endgame-modal')?.open || $('save-load-modal')?.open || $('hotkeys-modal')?.open ||
     ($('start-screen') && !$('start-screen').hidden)
   )
@@ -1942,14 +1947,16 @@ function renderCityProductionOptions(cityId, city) {
       const isClickable = resolved.actions.length > 0
       const specialBadge = (entry.kind === 'Sondereinheit' || entry.kind === 'Sondergebäude') ? ' ★' : ''
 
-      const card = add(list, 'button', undefined,
+      const tile = add(list, 'div', undefined, 'city-build-tile')
+      tile.dataset.group = groupTitle
+      tile.dataset.available = isAvailable ? '1' : '0'
+
+      const card = add(tile, 'button', undefined,
         'city-menu-build city-quick-chip city-chip-btn' +
           (resolved.kind === 'active' ? ' is-active' : '') +
           (!isAvailable ? ' is-locked' : '')
       )
       card.type = 'button'
-      card.dataset.group = groupTitle
-      card.dataset.available = isAvailable ? '1' : '0'
       card.title = [
         entry.item + ' (' + entry.kind + ') · ' + costText + ' · kein Gold beim Bau',
         entry.effect,
@@ -1958,18 +1965,24 @@ function renderCityProductionOptions(cityId, city) {
         workBreakdownTitle(factors),
       ].filter(Boolean).join('\n')
 
-      const thumbSrc = groupTitle === 'Einheiten'
-        ? (window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c))
-        : null
+      const isUnitGroup = groupTitle === 'Einheiten'
+      const unitAsset = isUnitGroup ? window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c) : null
+      const buildingAsset = !isUnitGroup ? resolveBuildingAsset(entry.item) : null
+      const thumbSrc = isUnitGroup
+        ? (unitAsset?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c))
+        : (buildingAsset?.path || null)
       if (thumbSrc) {
-        const thumb = add(card, 'img', undefined, 'city-build-thumb')
+        const thumb = add(card, 'img', undefined,
+          'city-build-thumb' +
+          (isUnitGroup ? '' : (buildingAsset?.isWonder ? ' is-wonder' : ' is-building'))
+        )
         thumb.src = thumbSrc
         thumb.alt = ''
         thumb.width = 34
         thumb.height = 34
         thumb.loading = 'lazy'
         thumb.decoding = 'async'
-        const fallback = window.MeridianScreens?.resolveUnitAsset?.(entry.item, city.c)?.fallback
+        const fallback = isUnitGroup ? unitAsset?.fallback : buildingAsset?.fallback
         if (fallback) {
           thumb.onerror = () => {
             if (thumb.src !== fallback) thumb.src = fallback
@@ -2032,16 +2045,90 @@ function renderCityProductionOptions(cityId, city) {
           : (reasons[0] ? (reasons[0].startsWith('Bereits') || reasons[0].startsWith('Errichtet') ? '✓ ' : '🔒 ') + reasons[0] : 'Gesperrt')
         add(body, 'span', reasonText, 'city-chip-reason' + (resolved.kind === 'active' ? ' is-active' : ''))
       }
+      const infoBtn = add(tile, 'button', 'i', 'city-info-btn')
+      infoBtn.type = 'button'
+      infoBtn.setAttribute('aria-label', 'Details zu ' + entry.item)
+      infoBtn.title = 'Details & Effekte: ' + entry.item
+      infoBtn.onclick = event => {
+        event.stopPropagation()
+        openProjectInfoModal(entry.item, {cityId, city})
+      }
     }
     groupHeading.dataset.available = groupHasAvailable ? '1' : '0'
   }
   requestAnimationFrame(updateBuildOptionsScrollCues)
 }
 
+let cityDioramaCompact = localStorage.getItem('antike.city-diorama-size') === 'compact'
+
+function openProjectInfoModal(name, {cityId = null, city = null} = {}) {
+  const modal = $('project-info-modal')
+  if (!modal || !name) return
+  const liveCity = city || (cityId ? state?.v?.cities?.[cityId] : null)
+  const realm = liveCity?.c || viewer()
+  const unitAsset = (state?.units?.[name] || state?.catalogs?.[realm]?.units?.[name])
+    ? window.MeridianScreens?.resolveUnitAsset?.(name, realm)
+    : null
+  const model = buildProjectInfoModel(name, {
+    state,
+    city: liveCity,
+    realm,
+    unitAsset,
+  })
+  modal.classList.toggle('is-wonder', model.isWonder)
+  write('project-info-category', model.category)
+  write('project-info-era', model.era)
+  write('project-info-title', model.name)
+  write('project-info-desc', model.description)
+  const img = $('project-info-image')
+  if (img) {
+    img.src = model.image
+    img.alt = model.name
+    img.onerror = () => {
+      if (img.src !== model.fallback) img.src = model.fallback
+      else img.onerror = null
+    }
+  }
+  const quick = $('project-info-quick')
+  if (quick) {
+    quick.replaceChildren()
+    if (model.workCost != null) add(quick, 'span', model.workCost + ' Arbeit', 'project-info-pill')
+    add(quick, 'span', model.requiredTech ? 'Tech: ' + model.requiredTech : 'Ohne Forschung', 'project-info-pill')
+  }
+  const tbody = $('project-info-effects')?.querySelector('tbody')
+  if (tbody) {
+    tbody.replaceChildren()
+    for (const row of model.effects) {
+      const tr = add(tbody, 'tr')
+      add(tr, 'td', row.label)
+      add(tr, 'td', row.value)
+    }
+  }
+  const condList = $('project-info-conditions')
+  if (condList) {
+    condList.replaceChildren()
+    for (const cond of model.conditions) add(condList, 'li', cond)
+  }
+  window.sfx?.play?.('click')
+  if (!modal.open) modal.showModal()
+  $('project-info-ok')?.focus()
+}
+
+if ($('project-info-modal')) {
+  const closeInfo = () => $('project-info-modal').close()
+  $('project-info-close')?.addEventListener('click', closeInfo)
+  $('project-info-ok')?.addEventListener('click', closeInfo)
+  $('project-info-modal').addEventListener('click', event => {
+    if (event.target === $('project-info-modal')) closeInfo()
+  })
+}
+
 function renderCityDiorama(cityId, city, town) {
   const host = $('city-diorama')
   if (!host) return
   host.replaceChildren()
+  const dialog = $('city-menu')
+  if (dialog) dialog.dataset.dioramaSize = cityDioramaCompact ? 'compact' : 'large'
   const model = buildCityViewModel({
     cityId,
     city,
@@ -2073,8 +2160,10 @@ function renderCityDiorama(cityId, city, town) {
     ...model.buildingLayers,
   ]
   const dialogW = $('city-menu')?.clientWidth || Math.min(1260, window.innerWidth - 24)
-  const snapW = Math.max(640, Math.min(1180, Math.round(dialogW - 24)))
-  const snapH = Math.max(168, Math.min(212, Math.round(window.innerHeight * 0.21)))
+  const snapW = Math.max(640, Math.min(1240, Math.round(dialogW - 24)))
+  const snapH = cityDioramaCompact
+    ? Math.max(128, Math.min(166, Math.round(window.innerHeight * 0.16)))
+    : Math.max(196, Math.min(286, Math.round(window.innerHeight * 0.27)))
   const snap = world?.snapshotCity?.(city.p, sceneCanvas, {
     width: snapW,
     height: snapH,
@@ -2168,6 +2257,19 @@ function renderCityDiorama(cityId, city, town) {
   }
   if (town?.slots) {
     add(citizensBar, 'small', 'Spez. ' + (city.specialists?.length || 0) + '/' + town.slots, 'city-spec-count')
+  }
+  const sizeToggle = add(citizensBar, 'button',
+    cityDioramaCompact ? 'Ansicht: Kompakt' : 'Ansicht: Groß',
+    'city-diorama-toggle'
+  )
+  sizeToggle.id = 'city-diorama-toggle'
+  sizeToggle.type = 'button'
+  sizeToggle.title = 'Obere Stadtansicht zwischen groß und kompakt umschalten'
+  sizeToggle.onclick = () => {
+    cityDioramaCompact = !cityDioramaCompact
+    localStorage.setItem('antike.city-diorama-size', cityDioramaCompact ? 'compact' : 'large')
+    renderCityDiorama(cityId, city, town)
+    requestAnimationFrame(updateBuildOptionsScrollCues)
   }
 }
 
@@ -2411,25 +2513,40 @@ function renderCityMenu(cityId) {
 
   const buildings = $('city-menu-buildings')
   buildings.replaceChildren()
-  if (city.buildings?.length) {
-    for (const building of city.buildings) {
-      const icon = monumentIcon(building) || window.MeridianScreens?.buildingIcon(building) || '🏛'
-      const li = add(buildings, 'li', undefined, 'city-bldg-row')
-      add(li, 'span', icon + ' ' + building, 'city-bldg-name')
-      const eff = state.buildingEffects?.[building]
-      if (eff) add(li, 'small', eff, 'city-bldg-eff')
+  const appendBuildingTile = (name, isWonder) => {
+    const asset = resolveBuildingAsset(name)
+    const li = add(buildings, 'li', undefined, 'city-bldg-row' + (isWonder ? ' is-wonder' : ''))
+    const thumb = add(li, 'img', undefined, 'city-bldg-thumb')
+    thumb.src = asset.path
+    thumb.alt = ''
+    thumb.width = 36
+    thumb.height = 36
+    thumb.loading = 'lazy'
+    thumb.decoding = 'async'
+    thumb.onerror = () => {
+      if (thumb.src !== asset.fallback) thumb.src = asset.fallback
+      else thumb.onerror = null
     }
-  } else {
+    const body = add(li, 'div', undefined, 'city-bldg-body')
+    add(body, 'span', name, 'city-bldg-name')
+    const eff = isWonder ? state.wonderEffects?.[name] : state.buildingEffects?.[name]
+    if (eff) add(body, 'small', eff, 'city-bldg-eff')
+    const infoBtn = add(li, 'button', 'i', 'city-info-btn')
+    infoBtn.type = 'button'
+    infoBtn.setAttribute('aria-label', 'Details zu ' + name)
+    infoBtn.title = 'Details & Effekte: ' + name
+    infoBtn.onclick = event => {
+      event.stopPropagation()
+      openProjectInfoModal(name, {cityId, city})
+    }
+  }
+  if (city.buildings?.length) {
+    for (const building of city.buildings) appendBuildingTile(building, false)
+  } else if (!city.wonders?.length) {
     add(buildings, 'li', 'Keine Gebäude', 'muted')
   }
   if (city.wonders?.length) {
-    for (const wonder of city.wonders) {
-      const icon = monumentIcon(wonder) || window.MeridianScreens?.wonderIcon(wonder) || '✦'
-      const li = add(buildings, 'li', undefined, 'city-bldg-row is-wonder')
-      add(li, 'span', icon + ' ' + wonder, 'city-bldg-name')
-      const eff = state.wonderEffects?.[wonder]
-      if (eff) add(li, 'small', eff, 'city-bldg-eff')
-    }
+    for (const wonder of city.wonders) appendBuildingTile(wonder, true)
   }
 
   const luxuryBox = $('city-menu-luxury')
