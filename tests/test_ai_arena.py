@@ -12,7 +12,7 @@ class ArenaPlanning(unittest.TestCase):
         self.assertEqual(first, simulate(job))
         self.assertEqual([r["civ"] for r in first], list("ABCD"))
         self.assertTrue(all(r["turns"] == 2 and r["winner"] == "Remis" for r in first))
-        self.assertEqual(game.ROUND_LIMIT, 60)
+        self.assertIsNone(game.ROUND_LIMIT)
 
     def test_seed_43_settler_does_not_reverse_at_the_frontier(self):
         w = game.new_hex(43, human_player=None, difficulty="serf", culture=True, disease=True)

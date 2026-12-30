@@ -174,12 +174,22 @@ class Replay(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch.object(app,"DB",Path(tmp)/"test.db"):
             w = new(19)
             app.save("x",0,"arena",w,{})
-            for i in range(1,181):
+            for i in range(1,184):
                 actor = w["active"]
                 w = run(w)
                 app.save("x",i,"arena",w,dict(actor=actor,actions=[END]))
-            self.assertEqual(w["winner"],"Remis")
-            self.assertEqual(verify("x"),180)
+            self.assertEqual(w["round"],62)
+            self.assertIsNone(w["winner"])
+            self.assertEqual(verify("x"),183)
+
+            capped = new(19, max_rounds=60)
+            app.save("capped",0,"arena",capped,{})
+            for i in range(1,181):
+                actor = capped["active"]
+                capped = run(capped)
+                app.save("capped",i,"arena",capped,dict(actor=actor,actions=[END]))
+            self.assertEqual(capped["winner"],"Remis")
+            self.assertEqual(verify("capped"),180)
 
     def test_capture(self):
         w = new(19)

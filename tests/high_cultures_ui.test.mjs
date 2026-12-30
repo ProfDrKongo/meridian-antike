@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {productionForecast, highOrder, monumentIcon, showHighCity} from '../ui/high-cultures.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {productionForecast, highOrder, monumentIcon, showHighCity, formatVictoryRules} from '../ui/high-cultures.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 test('Queue forecast respects work already invested and preserves input', () => {
   const city = {build:'Werkstatt',buildCost:21,work:5,queue:['Archiv','Tempel'],income:[1,8,2,0]}
@@ -166,4 +171,26 @@ test('showHighCity keeps catalog and district tab switches pure and isolated fro
   } finally {
     globalThis.document = prevDoc
   }
+})
+
+test('formatVictoryRules shows active victory conditions without Round-60 draw text', () => {
+  const withoutCulture = formatVictoryRules({
+    v: {culture: {government: 'Fürstenherrschaft', victory: {enabled: false}}},
+  })
+  assert.match(withoutCulture, /Eroberung/)
+  assert.match(withoutCulture, /Wissenschaftssieg/)
+  assert.match(withoutCulture, /Fürstenherrschaft/)
+  assert.doesNotMatch(withoutCulture, /Kultursieg/)
+  assert.doesNotMatch(withoutCulture, /Runde 60|Remis/)
+
+  const withCulture = formatVictoryRules({
+    v: {culture: {government: 'Ratsverfassung', victory: {enabled: true}}},
+  })
+  assert.match(withCulture, /Kultursieg/)
+  assert.match(withCulture, /Ratsverfassung/)
+  assert.doesNotMatch(withCulture, /Runde 60|Remis/)
+
+  const gameJs = fs.readFileSync(path.join(root, 'ui', 'game.js'), 'utf8')
+  assert.doesNotMatch(gameJs, /Remis nach Runde 60/)
+  assert.match(gameJs, /formatVictoryRules\(state\)/)
 })

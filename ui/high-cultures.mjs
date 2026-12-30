@@ -13,6 +13,21 @@ const icons = {
   'Kaiserliches Observatorium':'☾', 'Tempel von Jerusalem':'✦', 'Monumentales Wasserwerk':'🌊',
 }
 export const monumentIcon = name => icons[name]
+
+export function formatVictoryRules(state) {
+  const culture = state?.v?.culture
+  const cultureVictory = Boolean(culture?.victory?.enabled)
+  const government = culture?.government || 'Fürstenherrschaft'
+  const goals = [
+    'Eroberung (alle anderen Reiche besiegen)',
+    'Wissenschaftssieg (Signal erforschen)',
+  ]
+  if (cultureVictory) {
+    goals.push('Kultursieg (alle Kultur- und Wunderziele erfüllen)')
+  }
+  const govNote = culture ? ` Herrschaftsform: ${government}.` : ''
+  return `Siegbedingungen: ${goals.join(', ')}.${govNote} Kein Rundenlimit – die Partie läuft bis zu einem Sieg.`
+}
 const signed = n => (n > 0 ? '+' : '') + n
 const rounds = n => n === 1 ? '1 Runde' : n + ' Runden'
 

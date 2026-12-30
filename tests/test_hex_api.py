@@ -11,7 +11,7 @@ import app
 from ai.ollama.client import check, snapshots
 from ai.state import StateSerializer
 from audit import verify
-from engine.game import new, new_hex, legal
+from engine.game import ActionValidator, new, new_hex, legal
 from rules.catalog import END
 
 
@@ -492,6 +492,45 @@ class HexAPI(unittest.TestCase):
                     self.assertIsNone(cont_frame["victoryReason"])
                     self.assertEqual(verify(won_game), cont_frame["n"])
                     self.assertTrue(app.load(won_game)[2].get("sandbox_continue"))
+
+    def test_regular_game_has_no_round_60_limit_and_optional_max_rounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(app, "DB", Path(tmp) / "nolimit.db"):
+                with TestClient(app.app, headers={"X-Meridian": "1"}) as client:
+                    created = client.post("/new?mode=arena&seed=19&map_size=small&difficulty=serf")
+                    self.assertEqual(created.status_code, 200, created.text)
+                    game_id = created.json()["game"]
+                    _, mode, world, _ = app.load(game_id)
+                    self.assertNotIn("max_rounds", world)
+                    # Advance a regular game starting at round 60 through all 4 realms.
+                    world["round"] = 60
+                    world["active"] = "A"
+                    app.save("round60_open", 0, mode, world, {})
+                    cur = world
+                    for i in range(1, 5):
+                        actor = cur["active"]
+                        cur = ActionValidator.run(cur, actor, [END])
+                        app.save("round60_open", i, mode, cur, dict(actor=actor, actions=[END]))
+                    self.assertIsNone(cur["winner"])
+                    self.assertEqual(cur["round"], 61)
+                    self.assertEqual(verify("round60_open"), 4)
+
+                    # Invalid max_rounds is rejected cleanly.
+                    bad = client.post("/new?mode=arena&seed=19&max_rounds=0")
+                    self.assertEqual(bad.status_code, 400)
+
+                    # Explicit optional max_rounds=2 ends with Remis after round 2.
+                    capped = client.post("/new?mode=arena&seed=19&map_size=small&max_rounds=2")
+                    self.assertEqual(capped.status_code, 200, capped.text)
+                    capped_id = capped.json()["game"]
+                    _, c_mode, c_world, _ = app.load(capped_id)
+                    self.assertEqual(c_world["max_rounds"], 2)
+                    for i in range(1, 9):
+                        actor = c_world["active"]
+                        c_world = ActionValidator.run(c_world, actor, [END])
+                        app.save(capped_id, i, c_mode, c_world, dict(actor=actor, actions=[END]))
+                    self.assertEqual(c_world["winner"], "Remis")
+                    self.assertEqual(verify(capped_id), 8)
 
     def test_hex_opening_benchmark(self):
         from balance import expansion_benchmark

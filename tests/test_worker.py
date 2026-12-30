@@ -157,9 +157,10 @@ class WorkerTests(unittest.TestCase):
     def test_knight_identity_still_holds(self):
         w = new(1, difficulty="knight")
         self.assertEqual(w["improvements"], {})
-        for _ in range(180):
+        for _ in range(186):
             w = play(w)
-        self.assertEqual(w["winner"], "Remis")
+        self.assertIsNone(w["winner"])
+        self.assertEqual(w["round"], 63)
         self.assertEqual(w["improvements"], {})
 
     def test_start_worker_and_queue(self):

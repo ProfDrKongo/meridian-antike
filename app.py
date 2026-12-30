@@ -257,7 +257,7 @@ def view(game,n,mode,w,event) -> Frame:
 
 @app.post("/new")
 async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
-                 map_size:str="medium"):
+                 map_size:str="medium", max_rounds:int|None=None):
     if map_size not in MAP_SIZES:
         raise HTTPException(400, "Unbekannte Kartengröße. Erlaubt sind small, medium und large.")
     if player not in CIV_IDS:
@@ -266,10 +266,12 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
         raise HTTPException(400, f"Unbekannter Modus: {mode!r}. Erlaubt: human, arena.")
     if difficulty not in LEVELS:
         raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
+    if max_rounds is not None and max_rounds < 1:
+        raise HTTPException(400, "max_rounds muss mindestens 1 sein.")
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
                 disease=disease, map_size=map_size, human_player=player if mode=="human" else None,
-                network=True)
+                max_rounds=max_rounds, network=True)
     w["player"]=player
     for side in sorted(w["civs"]):
         register_diplomacy_contacts(w, side)

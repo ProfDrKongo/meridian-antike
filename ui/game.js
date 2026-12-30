@@ -93,7 +93,7 @@ import {
 } from './save-manager.mjs?v=save1'
 import {createWorld} from './world.js?v=maps5'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
-import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish3'
+import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish3'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
 import {diseaseState, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen3'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
@@ -3744,7 +3744,7 @@ function showDiplomacy() {
 function showRules() {
   const rules = $('rules')
   rules.replaceChildren()
-  add(rules, 'p', 'Signal erforschen oder als letztes Reich übrig bleiben. Remis nach Runde 60.')
+  add(rules, 'p', formatVictoryRules(state))
   add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
   add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')

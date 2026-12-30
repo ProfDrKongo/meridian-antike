@@ -64,10 +64,10 @@ class Trial(TypedDict):
     realms: dict[str, dict]
 
 
-def run_trial(size, seed, race) -> Trial:
+def run_trial(size, seed, race, max_rounds: int | None = 60) -> Trial:
     visits = Counter()
     w = new_hex(seed, map_size=size, difficulty="knight", human_player=None,
-                culture=True, disease=True)
+                culture=True, disease=True, max_rounds=max_rounds)
     stats = {c: dict(min_gold=f["gold"], deficit_turns=0, bankrupt_turns=0,
                      crisis_turns=0, city_turns=0, revisits=0, founded=[])
              for c, f in w["civs"].items()}

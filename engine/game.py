@@ -214,7 +214,15 @@ def start_ring(w, rng, terrain, center, cells):
         terrain[q] = kind
 
 
-def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None):
+def _set_max_rounds(w, max_rounds):
+    if max_rounds is None:
+        return
+    if not isinstance(max_rounds, int) or isinstance(max_rounds, bool) or max_rounds < 1:
+        raise ValueError("max_rounds muss eine positive Ganzzahl sein")
+    w["max_rounds"] = max_rounds
+
+
+def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, max_rounds: int | None = None):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, rng.choices(LAND_TERRAINS,k=N*N))
@@ -228,6 +236,7 @@ def new(seed,starts=(10,16,67),difficulty=DEFAULT_LEVEL,human_player: str | None
     for c in civ_ids:
         remember(w, c)
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
+    _set_max_rounds(w, max_rounds)
     ensure_diplomacy(w)
     return w
 
@@ -319,7 +328,7 @@ def hex_map(w, rng, starts):
     w["delta"] = [mouth]
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", network=False):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
@@ -365,6 +374,7 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
         w.update(culture_version=7, culture_victory=culture_victory, culture_events=[])
     if disease:
         sickness.initialize(w, wetlands[:size.swamps])
+    _set_max_rounds(w, max_rounds)
     return w
 
 def passable(w, p):
@@ -1881,7 +1891,7 @@ def _complete_city_project(w, c, city_id, town):
         return True
     return False
 
-ROUND_LIMIT = 60
+ROUND_LIMIT: int | None = None
 
 
 def _signal_victory(faction):
@@ -2022,7 +2032,10 @@ def finish(w,c):
     order = sorted(w["civs"])
     w["active"] = order[(order.index(c)+1)%len(order)]
     if w["active"]==order[0]:
-        if w["round"] >= ROUND_LIMIT and not w.get("sandbox_continue"):
+        limit = w.get("max_rounds")
+        if limit is None:
+            limit = ROUND_LIMIT
+        if limit is not None and w["round"] >= limit and not w.get("sandbox_continue"):
             w["winner"] = "Remis"
         else:
             barb_rate = _rule_value(w,"barb_rate")

@@ -19,7 +19,7 @@ class LongTurns(unittest.TestCase):
         self.assertEqual(first, simulate(job))
         self.assertEqual(first["events"]["END_TURN"], 24)
         self.assertIs(game.costs, original)
-        self.assertEqual(game.ROUND_LIMIT, 60)
+        self.assertIsNone(game.ROUND_LIMIT)
         self.assertTrue(game._signal_victory({"tech": ["Signal"]}))
         self.assertNotEqual(first, simulate(("small", 7, *job[2:])))
 
@@ -63,7 +63,8 @@ class LongTurns(unittest.TestCase):
                 values = income(w, town)
                 self.assertEqual(len(values), 4)
                 self.assertTrue(all(math.isfinite(x) for x in values))
-        self.assertEqual(w["winner"], "Remis")
+        self.assertIsNone(w["winner"])
+        self.assertEqual(w["round"], 61)
         self.assertGreater(len(w["cities"]), 4)
         self.assertGreaterEqual(len(entrants), 2)
         built = w["wonders_built"][wonder]
@@ -73,7 +74,7 @@ class LongTurns(unittest.TestCase):
         self.assertFalse(any(t["build"] == wonder for t in w["cities"].values()))
 
     def test_round_100_strategy_and_exact_research_charge(self):
-        # Synthetic mid-round snapshot. Normal games finish at the end of round 60.
+        # Synthetic mid-round snapshot verifying late-game strategy and research cost.
         w = new_hex(19, human_player=None)
         w["round"] = 100
         w["civs"]["A"]["known"] = ["B"]
