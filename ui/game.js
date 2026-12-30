@@ -101,7 +101,7 @@ import {
   resolveProjectInfoBuildAction,
 } from './project-info.mjs?v=info5'
 import {renderBuildRecommendations} from './city-recommendations.mjs?v=3'
-import {createWorld} from './world.js?v=maps9'
+import {createWorld} from './world.js?v=maps10'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain3'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
 import {appendRelations} from './relation-panel.mjs?v=relations1'

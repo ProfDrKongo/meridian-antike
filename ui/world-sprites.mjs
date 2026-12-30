@@ -144,6 +144,24 @@ export const MAP_UNIT_SPRITES = Object.freeze({
 
 export const CIV_UNIT_SPRITES = Object.freeze({
   E: Object.freeze({
+    'Flussbarke': Object.freeze({
+      ...MAP_UNIT_SPRITES['Flussbarke'],
+      src: '/assets/images/maya-barke.webp',
+      fallback: MAP_UNIT_SPRITES['Flussbarke'].src,
+      nativeFacing: -1,
+    }),
+    'Galeere': Object.freeze({
+      ...MAP_UNIT_SPRITES['Galeere'],
+      src: '/assets/images/maya-galeere.webp',
+      fallback: MAP_UNIT_SPRITES['Galeere'].src,
+      nativeFacing: -1,
+    }),
+    'Großtransporter': Object.freeze({
+      ...MAP_UNIT_SPRITES['Großtransporter'],
+      src: '/assets/images/maya-transportschiff.webp',
+      fallback: MAP_UNIT_SPRITES['Großtransporter'].src,
+      nativeFacing: 1,
+    }),
     Wache: Object.freeze({
       src: '/assets/images/maya/maya-wache.webp',
       fallback: '/assets/images/wache.webp',

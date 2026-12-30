@@ -62,6 +62,9 @@
   const UNIT_SPRITES = Object.freeze({
     E: Object.freeze({
       ...SHARED_UNIT_SPRITES,
+      'Flussbarke': '/assets/images/maya-barke.webp',
+      'Galeere': '/assets/images/maya-galeere.webp',
+      'Großtransporter': '/assets/images/maya-transportschiff.webp',
       Wache: '/assets/images/maya/maya-wache.webp',
       Bote: '/assets/images/maya/maya-bote.webp',
       Siedler: '/assets/images/maya/maya-Siedler.webp',

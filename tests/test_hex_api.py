@@ -16,6 +16,29 @@ from rules.catalog import END
 
 
 class HexAPI(unittest.TestCase):
+    def test_maya_hulls_resolve_case_png_and_legacy_spelling(self):
+        with TestClient(app.app) as client:
+            for slug in ("barke", "galeere", "transportschiff"):
+                path = "/assets/images/maya-" + slug + ".webp"
+                expected = (app.ROOT / path[1:]).read_bytes()
+                for url in (path, "/assets/images/MAYA-" + slug.upper() + ".PNG"):
+                    response = client.get(url)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/webp")
+                    self.assertTrue(response.content == expected)
+            self.assertEqual(client.get("/assets/images/maya-transportschifff.webp").status_code, 200)
+        with tempfile.TemporaryDirectory() as root:
+            images = Path(root) / "images"
+            images.mkdir()
+            (images / "Maya-Galeere.PNG").write_bytes(b"png")
+            (images / "trireme.webp").write_bytes(b"fallback")
+            server = app.FastAPI()
+            server.mount("/", app.GameAssets(directory=root))
+            with TestClient(server) as client:
+                self.assertEqual(client.get("/images/maya-galeere.webp").content, b"png")
+                self.assertEqual(client.get("/images/maya-transportschiff.webp").content, b"fallback")
+                self.assertEqual(client.get("/images/unknown.png").status_code, 404)
+
     def test_favicon_is_served(self):
         with TestClient(app.app) as client:
             response = client.get("/favicon.ico")
@@ -86,7 +109,7 @@ class HexAPI(unittest.TestCase):
             self.assertIn('id="start-screen"', response.text)
             self.assertIn('id="menu"', response.text)
             self.assertRegex(response.text, r"style\.css\?v=[\w.-]+")
-            self.assertIn("meridian_screens.js?v=maps4", response.text)
+            self.assertIn("meridian_screens.js?v=maps5", response.text)
             self.assertIn("meridian_screens.css?v=maps2", response.text)
             self.assertIn("imperium.css?v=portrait1", response.text)
             self.assertRegex(response.text, r'type="module" src="game\.js\?v=[\w.-]+"')

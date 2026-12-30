@@ -901,5 +901,35 @@ async def favicon():
 
 # Windows and Python 3.11 may lack a system mapping for WebP.
 mimetypes.add_type("image/webp", ".webp")
-app.mount("/assets",StaticFiles(directory=ROOT/"assets"),name="assets")
+
+
+class GameAssets(StaticFiles):
+    """Resolve the three Maya hulls without failed browser probes on case-sensitive hosts."""
+    hulls = {"maya-barke": "aegypten-nil-bote.webp", "maya-galeere": "trireme.webp",
+             "maya-transportschiff": "trireme.webp"}
+
+    def lookup_path(self, path):
+        original = super().lookup_path(path)
+        if original[1] is not None:
+            return original
+        requested = Path(path)
+        stem = requested.stem.casefold()
+        if stem == "maya-transportschifff":
+            stem = "maya-transportschiff"
+        if (requested.parent != Path("images") or stem not in self.hulls
+                or requested.suffix.casefold() not in (".webp", ".png")):
+            return original
+        names = [stem]
+        if stem == "maya-transportschiff":
+            names.append(stem + "f")
+        for root in self.all_directories:
+            files = {f.name.casefold(): f.name for f in sorted((Path(root) / "images").iterdir()) if f.is_file()}
+            for name in names:
+                for ext in (".webp", ".png"):
+                    if name + ext in files:
+                        return super().lookup_path("images/" + files[name + ext])
+        return super().lookup_path("images/" + self.hulls[stem])
+
+
+app.mount("/assets", GameAssets(directory=ROOT/"assets"), name="assets")
 app.mount("/",StaticFiles(directory=ROOT/"ui",html=True))

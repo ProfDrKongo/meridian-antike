@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Maya-Schiffe
+
+- Flussbarke, Galeere und Großtransporter tragen auf der Karte und in der Bauauswahl eigene Maya-Grafiken. Die Fahrtrichtung berücksichtigt die Bugrichtung jedes Bildes.
+
 ## Flotten und Küstenhandel
 
 - Flussbarke, Galeere, Großtransporter und Kriegsgaleone ergänzen Nil-Bote und Trireme. Häfen an Küsten und Mündungen beschleunigen Bau und Reparatur. Blockaden unterbrechen den Seehandel.

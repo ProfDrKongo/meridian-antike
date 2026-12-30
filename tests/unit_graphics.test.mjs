@@ -129,6 +129,19 @@ test('MeridianScreens resolves every catalog unit to an existing painted image a
 
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
   assert.ok(manifest.sprites, 'manifest.json must declare sprites section')
+  for (const [slug, kind, facing] of [['barke', 'Flussbarke', -1], ['galeere', 'Galeere', -1],
+    ['transportschiff', 'Großtransporter', 1]]) {
+    const key = 'maya-' + slug
+    const entry = manifest.sprites[key]
+    assert.deepEqual(entry, manifest.images[key])
+    const map = resolveMapSprite(kind, 'maya')
+    assert.equal(map.src, entry.path)
+    assert.equal(map.nativeFacing, facing)
+    assert.equal(map.fallback, resolveMapSprite(kind, 'A').src)
+    assert.equal(screens.resolveUnitAsset(kind, 'E').sprite, map.src)
+    assert.equal(screens.resolveUnitAsset(kind, 'E').fallback, map.fallback)
+    assert.equal(entry.fallback, map.fallback)
+  }
   assert.equal(screens.leaderInfo('E').portrait, '/assets/images/maya/pakal.webp')
   for (const kind of ['Wache', 'Bote', 'Siedler', 'Bauarbeiter']) {
     const entry = manifest.sprites[kind.toLowerCase()].civs.E

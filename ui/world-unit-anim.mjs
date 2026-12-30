@@ -24,6 +24,18 @@ export function sheetFrame(spec, image, progress, elapsed = null) {
   return [index*w, row*h, w, h]
 }
 
+// Canvas billboards share decoded pixels, but never mutable image nodes between
+// units or animation states. Discard clones when the owning pose is retired.
+const textures = new WeakMap()
+export function poseTexture(pose, source, state) {
+  let slot = textures.get(pose)
+  if (!slot || slot.source !== source || slot.state !== state) {
+    slot = {state, source, image: source.cloneNode(false)}
+    textures.set(pose, slot)
+  }
+  return slot.image.complete && slot.image.naturalWidth ? slot.image : source
+}
+
 export function unitAnimator() {
   const poses = new Map()
   const offsets = new Map()

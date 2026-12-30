@@ -3,15 +3,15 @@ import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs?v=marine1'
 import {routes} from './world-routes.js?v=8'
-import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=3'
+import {unitAnimator, poseTexture, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=4'
 import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
-import {paintUnit} from './world-unit-paint.mjs?v=2'
+import {paintUnit} from './world-unit-paint.mjs?v=3'
 import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=civ6'
 import {drawCityBanner} from './city-banner.mjs?v=civ5'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
-import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites4'
+import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites5'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -471,6 +471,10 @@ export function createWorld(host, fallback, forceCPU=false) {
           const strip=loadSpriteUrl(sheet.src)?.img
           pose.frame=strip?.complete && sheetFrame(sheet,strip,pose.progress,pose.elapsed)
           if(pose.frame) img=strip
+        }
+        if(img && entry?.nativeFacing && !pose.frame && !spriteCache.get(entry.src)?.failed){
+          img=poseTexture(base,img,pose.state)
+          pose.nativeFacing=entry.nativeFacing
         }
         const slot=unitSpriteSlot(i,visible.length,inside)
         const shift=pose.state==='move' && shifts?.get(p.id)?.offset

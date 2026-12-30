@@ -153,6 +153,8 @@ export function paintUnit(ctx, {sx, sy, rect, img, p, slot}, pose = {}, scale = 
       ctx.filter = 'brightness(' + (1 + flash * .5) + ') sepia(' + flash +
         ') saturate(' + (1 + 8 * flash) + ') hue-rotate(' + (-42 * flash) + 'deg) drop-shadow(0 0 3px rgba(255,45,22,' + flash + '))'
     }
+    // Mirror only the artwork. Wake, tilt and recoil use the travel direction.
+    if (pose.nativeFacing === -1) ctx.scale(-1, 1)
     const x = rect.dx - sx, y = rect.dy - sy
     if (pose.frame) ctx.drawImage(img, ...pose.frame, x, y, rect.dw, rect.dh)
     else ctx.drawImage(img, x, y, rect.dw, rect.dh)

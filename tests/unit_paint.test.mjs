@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {poseTexture} from '../ui/world-unit-anim.mjs'
 import {paintUnit} from '../ui/world-unit-paint.mjs'
 
 const unit = {
@@ -78,4 +79,22 @@ test('hit filter and death opacity apply only to the affected sprite, including 
   assert.match(draw.filter, /drop-shadow/)
   assert.equal(of(hit, 'rotate').length, 0)
   assert.equal(of(paint({state: 'death', progress: 1}), 'drawImage')[0].alpha, 0)
+})
+
+test('Maya vessels isolate pose textures and mirror artwork independently of wake direction', () => {
+  const source = {cloneNode: () => ({complete: true, naturalWidth: 100})}
+  const a = {}, b = {}, images = new Set()
+  for (const state of ['idle', 'move', 'attack', 'death']) {
+    const image = poseTexture(a, source, state)
+    assert.equal(poseTexture(a, source, state), image)
+    images.add(image)
+    images.add(poseTexture(b, source, state))
+  }
+  assert.equal(images.size, 8)
+  for (const facing of [-1, 1]) {
+    const calls = paint({state: 'move', nativeFacing: -1, facing, progress: .4, time: .2},
+      {...unit, p: {id: 'units:E1', k: 'Galeere'}})
+    const scales = of(calls.slice(0, calls.findIndex(c => c.key === 'drawImage')), 'scale')
+    assert.equal(scales.reduce((x, c) => x * c.args[0], 1), -facing)
+  }
 })

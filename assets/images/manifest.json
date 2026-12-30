@@ -57,6 +57,9 @@
     }
   },
   "sprites": {
+    "maya-barke": {"file": "maya-barke.webp", "path": "/assets/images/maya-barke.webp", "unit": "Flussbarke", "civ": "E", "fallback": "/assets/images/aegypten-nil-bote.webp"},
+    "maya-galeere": {"file": "maya-galeere.webp", "path": "/assets/images/maya-galeere.webp", "unit": "Galeere", "civ": "E", "fallback": "/assets/images/trireme.webp"},
+    "maya-transportschiff": {"file": "maya-transportschiff.webp", "path": "/assets/images/maya-transportschiff.webp", "unit": "Großtransporter", "civ": "E", "fallback": "/assets/images/trireme.webp"},
     "holkan": {
       "file": "maya/holkan.webp",
       "path": "/assets/images/maya/holkan.webp",
@@ -257,6 +260,9 @@
     }
   },
   "images": {
+    "maya-barke": {"file": "maya-barke.webp", "path": "/assets/images/maya-barke.webp", "unit": "Flussbarke", "civ": "E", "fallback": "/assets/images/aegypten-nil-bote.webp"},
+    "maya-galeere": {"file": "maya-galeere.webp", "path": "/assets/images/maya-galeere.webp", "unit": "Galeere", "civ": "E", "fallback": "/assets/images/trireme.webp"},
+    "maya-transportschiff": {"file": "maya-transportschiff.webp", "path": "/assets/images/maya-transportschiff.webp", "unit": "Großtransporter", "civ": "E", "fallback": "/assets/images/trireme.webp"},
     "maya-pakal": {
       "file": "maya/pakal.webp"
     },
