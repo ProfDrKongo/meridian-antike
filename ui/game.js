@@ -94,7 +94,7 @@ import {
 import {
   buildProjectInfoModel,
   resolveBuildingAsset,
-} from './project-info.mjs?v=info1'
+} from './project-info.mjs?v=info2'
 import {createWorld} from './world.js?v=maps7'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
@@ -1970,7 +1970,7 @@ function renderCityProductionOptions(cityId, city) {
       const buildingAsset = !isUnitGroup ? resolveBuildingAsset(entry.item) : null
       const thumbSrc = isUnitGroup
         ? (unitAsset?.sprite || window.MeridianScreens?.unitSprite(entry.item, city.c))
-        : (buildingAsset?.path || null)
+        : (buildingAsset?.path ? (buildingAsset.path.startsWith('data:') ? buildingAsset.path : buildingAsset.path + '?v=art2') : null)
       if (thumbSrc) {
         const thumb = add(card, 'img', undefined,
           'city-build-thumb' +
@@ -2082,7 +2082,7 @@ function openProjectInfoModal(name, {cityId = null, city = null} = {}) {
   write('project-info-desc', model.description)
   const img = $('project-info-image')
   if (img) {
-    img.src = model.image
+    img.src = model.image && !model.image.startsWith('data:') ? model.image + '?v=art2' : model.image
     img.alt = model.name
     img.onerror = () => {
       if (img.src !== model.fallback) img.src = model.fallback
@@ -2517,7 +2517,7 @@ function renderCityMenu(cityId) {
     const asset = resolveBuildingAsset(name)
     const li = add(buildings, 'li', undefined, 'city-bldg-row' + (isWonder ? ' is-wonder' : ''))
     const thumb = add(li, 'img', undefined, 'city-bldg-thumb')
-    thumb.src = asset.path
+    thumb.src = asset.path && !asset.path.startsWith('data:') ? asset.path + '?v=art2' : asset.path
     thumb.alt = ''
     thumb.width = 36
     thumb.height = 36

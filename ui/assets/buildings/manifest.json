@@ -1,20 +1,21 @@
 {
   "schema_version": 1,
   "style_guide": {
+    "style": "hand-painted 2D isometric strategy architecture (Civilization III / Age of Empires II)",
     "perspective": "3/4-isometric",
-    "backdrop": "slate-blue/petrol (#0c1724 -> #223c54)",
+    "backdrop": "dark slate-blue/petrol (#101e2d -> #122334)",
     "materials": [
-      "limestone",
-      "sandstone",
-      "terracotta",
-      "clay",
-      "cedar",
-      "bronze",
-      "water",
-      "foliage"
+      "weathered limestone",
+      "rough sandstone",
+      "clay bricks",
+      "terracotta roof tiles",
+      "carved cedar timber",
+      "bronze accents",
+      "turquoise water",
+      "Mediterranean cypresses & palms"
     ],
-    "wonders": "monumental proportions with antique gold/ivory highlights",
-    "constraints": "square 256x256 webp, soft ground shadow, no text, no frames, no watermarks"
+    "wonders": "monumental proportions with antique gold/ivory highlights (960x540 widescreen splashes)",
+    "constraints": "square 512x512 webp buildings, soft contact shadow, no text, no frames, no watermarks"
   },
   "entries": {
     "Kornspeicher": {
