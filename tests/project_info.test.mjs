@@ -9,6 +9,7 @@ import {
   buildProjectInfoModel,
   buildingFallbackSvg,
   resolveBuildingAsset,
+  resolveProjectInfoBuildAction,
 } from '../ui/project-info.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -98,4 +99,66 @@ test('City Screen wires (i) buttons with stopPropagation, diorama toggle, and cl
   assert.doesNotMatch(antikePy, /Steinschleuderer/)
   assert.match(antikePy, /Nilometer-Nothilfe/)
   assert.match(antikePy, /Nachbarschaftshilfe \(1 statt 3 Gold\)/)
+  assert.match(html, /id="project-info-build"/)
+  assert.match(html, /id="project-info-queue"/)
+  assert.match(html, /id="project-info-action-hint"/)
+})
+
+test('resolveProjectInfoBuildAction covers buildable, built, unique, active+queue, and locked states', () => {
+  const baseCity = {c: 'A', p: 37, build: 'Wache', buildings: ['Kornspeicher'], wonders: []}
+  const ok = resolveProjectInfoBuildAction({
+    name: 'Kaserne',
+    cityId: '37',
+    city: baseCity,
+    resolved: {kind: 'switch', actions: [{type: 'PRODUCE', city: '37', item: 'Kaserne'}], queueOnlyAction: {type: 'QUEUE', city: '37', item: 'Kaserne'}},
+    roundsShort: '2R',
+    manageGate: {allowed: true, reason: ''},
+  })
+  assert.equal(ok.disabled, false)
+  assert.equal(ok.label, 'Bauauftrag setzen · 2R')
+  assert.equal(ok.actions.length, 1)
+  assert.ok(ok.queueAction)
+
+  const built = resolveProjectInfoBuildAction({
+    name: 'Kornspeicher',
+    cityId: '37',
+    city: baseCity,
+    manageGate: {allowed: true, reason: ''},
+  })
+  assert.equal(built.disabled, true)
+  assert.equal(built.label, 'Bereits errichtet')
+
+  const uniqueWonder = resolveProjectInfoBuildAction({
+    name: 'Große Pyramiden',
+    isWonder: true,
+    cityId: '37',
+    city: baseCity,
+    wondersBuilt: {'Große Pyramiden': {civ: 'B'}},
+    profileName: c => ({B: 'Persien'}[c] || c),
+  })
+  assert.equal(uniqueWonder.disabled, true)
+  assert.equal(uniqueWonder.label, 'Nur einmal baubar')
+  assert.match(uniqueWonder.hint, /Persien/)
+
+  const active = resolveProjectInfoBuildAction({
+    name: 'Wache',
+    cityId: '37',
+    city: baseCity,
+    resolved: {kind: 'active', actions: [], queueOnlyAction: {type: 'QUEUE', city: '37', item: 'Wache'}},
+    manageGate: {allowed: true, reason: ''},
+  })
+  assert.equal(active.disabled, true)
+  assert.equal(active.label, 'Bereits in Bau')
+  assert.ok(active.queueAction)
+
+  const locked = resolveProjectInfoBuildAction({
+    name: 'Bibliothek',
+    cityId: '37',
+    city: baseCity,
+    resolved: {kind: 'blocked', actions: []},
+    blockReasons: ['Benötigt Archiv'],
+    manageGate: {allowed: true, reason: ''},
+  })
+  assert.equal(locked.disabled, true)
+  assert.equal(locked.hint, 'Benötigt Archiv')
 })

@@ -96,7 +96,8 @@ import {createMapSelector} from './map-selector.mjs?v=mapsel1'
 import {
   buildProjectInfoModel,
   resolveBuildingAsset,
-} from './project-info.mjs?v=info2'
+  resolveProjectInfoBuildAction,
+} from './project-info.mjs?v=info3'
 import {renderBuildRecommendations} from './city-recommendations.mjs?v=1'
 import {createWorld} from './world.js?v=maps7'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
@@ -2116,9 +2117,142 @@ function openProjectInfoModal(name, {cityId = null, city = null} = {}) {
     condList.replaceChildren()
     for (const cond of model.conditions) add(condList, 'li', cond)
   }
+
+  const buildBtn = $('project-info-build')
+  const queueBtn = $('project-info-queue')
+  const hintEl = $('project-info-action-hint')
+  const setModalHint = (text, isError = false) => {
+    if (!hintEl) return
+    hintEl.textContent = text || ''
+    hintEl.hidden = !text
+    hintEl.classList.toggle('is-error', Boolean(isError))
+  }
+
+  const evaluateBuildState = () => {
+    const currentCity = cityId ? state?.v?.cities?.[cityId] : liveCity
+    if (!cityId || !currentCity || currentCity.c !== viewer()) {
+      return {
+        ui: resolveProjectInfoBuildAction({name}),
+        manageGate: {allowed: false, reason: ''},
+        isCultureMode: Boolean(state?.v?.culture),
+        hasServerAdminOpts: Array.isArray(state?.v?.adminOptions),
+        reasons: [],
+      }
+    }
+    const isCultureMode = Boolean(state?.v?.culture)
+    const isDiseaseMode = Boolean(currentCity.disease || state?.v?.disease?.enabled)
+    const town = state?.v?.culture?.towns?.[cityId] || null
+    const faction = state?.v?.civs?.[currentCity.c] || (currentCity.c === state?.player ? state?.v?.economy : undefined)
+    const techs = faction?.tech || []
+    const wondersBuilt = state?.v?.wondersBuilt || state?.wondersBuilt || {}
+    const cityTileMap = new Map([
+      ...(state?.v?.exploredTiles || []).map(([index, kind]) => [index, kind]),
+      ...(state?.v?.tiles || []).map(([index, kind]) => [index, kind]),
+    ])
+    const cityTerrain = Number.isInteger(currentCity.p) ? (cityTileMap.get(currentCity.p) || null) : null
+    const neighborTerrains = state?.grid && Number.isInteger(currentCity.p)
+      ? adjacentCells(state.grid, currentCity.p).map(q => cityTileMap.get(q)).filter(Boolean)
+      : []
+
+    const reasons = []
+    if (model.requiredTech && !techs.includes(model.requiredTech)) {
+      reasons.push('Benötigt ' + model.requiredTech)
+    }
+    for (const r of buildingBlockReasons({
+      item: name,
+      kind: model.category,
+      city: currentCity,
+      town,
+      allCities: state?.v?.cities || {},
+      cityTerrain,
+      neighborTerrains,
+      isCultureMode,
+      isDiseaseMode,
+    })) {
+      if (!reasons.includes(r)) reasons.push(r)
+    }
+
+    const manageGate = canManageOwnCity({
+      mode: state.mode,
+      winner: state.winner,
+      n: state.n,
+      head,
+      player: state.player,
+      city: currentCity,
+    })
+    const hasServerAdminOpts = Array.isArray(state?.v?.adminOptions)
+    const foreignNow = isForeignTurn()
+    let resolved = resolveQuickBuildPlan({
+      cityId,
+      city: currentCity,
+      item: name,
+      options: adminOptions(),
+      planLength: foreignNow ? 0 : plan.length,
+      isCultureMode,
+    })
+    if (manageGate.allowed && !hasServerAdminOpts && resolved.kind === 'blocked' && !reasons.length) {
+      resolved = {
+        kind: currentCity.build ? 'switch' : 'produce',
+        actions: [{type: 'PRODUCE', city: cityId, item: name}],
+        queueOnlyAction: null,
+      }
+    }
+    const workPerTurn = cityWorkPerTurn(currentCity)
+    const rounds = model.workCost != null ? productionRounds(model.workCost, workPerTurn) : null
+    const roundsShort = rounds === null ? '' : (rounds === 0 ? '1R' : rounds + 'R')
+
+    const ui = resolveProjectInfoBuildAction({
+      name,
+      isWonder: model.isWonder,
+      isUnit: model.isUnit,
+      cityId,
+      city: currentCity,
+      resolved,
+      roundsShort,
+      manageGate,
+      blockReasons: reasons,
+      wondersBuilt,
+      profileName,
+    })
+    return {ui, manageGate, isCultureMode, hasServerAdminOpts, reasons}
+  }
+
+  const dispatchModalOrder = mode => {
+    const live = evaluateBuildState()
+    if (manageBusy || !live.manageGate.allowed) {
+      setModalHint(live.manageGate.reason || 'Bauauftrag wird gerade aktualisiert – bitte kurz warten.', true)
+      return
+    }
+    const nextActions = mode === 'queue' && live.ui.queueAction
+      ? [live.ui.queueAction]
+      : live.ui.actions
+    if (!nextActions.length) {
+      setModalHint(live.ui.hint || 'Der Bauauftrag ist nicht mehr verfügbar (Zug/Status geändert).', true)
+      return
+    }
+    modal.close()
+    executeCivicActions(nextActions, {fromCityMenu: true})
+  }
+
+  const initial = evaluateBuildState()
+  if (buildBtn) {
+    buildBtn.hidden = !initial.ui.visible
+    buildBtn.disabled = initial.ui.disabled
+    buildBtn.textContent = initial.ui.label || 'Bauauftrag setzen'
+    buildBtn.title = initial.ui.title || ''
+    buildBtn.onclick = () => dispatchModalOrder('primary')
+  }
+  if (queueBtn) {
+    queueBtn.hidden = !initial.ui.queueAction
+    queueBtn.disabled = !initial.ui.queueAction
+    queueBtn.onclick = () => dispatchModalOrder('queue')
+  }
+  setModalHint(initial.ui.hint, false)
+
   window.sfx?.play?.('click')
   if (!modal.open) modal.showModal()
-  $('project-info-ok')?.focus()
+  if (buildBtn && !buildBtn.hidden && !buildBtn.disabled) buildBtn.focus()
+  else $('project-info-ok')?.focus()
 }
 
 if ($('project-info-modal')) {

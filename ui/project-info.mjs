@@ -317,3 +317,96 @@ export function buildProjectInfoModel(name, {state = null, city = null, realm = 
     conditions,
   }
 }
+
+export function resolveProjectInfoBuildAction({
+  name,
+  isWonder = false,
+  cityId = null,
+  city = null,
+  resolved = null,
+  roundsShort = '',
+  manageGate = {allowed: false, reason: ''},
+  blockReasons = [],
+  wondersBuilt = {},
+  profileName = c => c,
+} = {}) {
+  if (!cityId || !city || !name) {
+    return {visible: false, disabled: true, label: '', hint: '', title: '', actions: [], queueAction: null}
+  }
+  const alreadyInCity = Boolean(city.buildings?.includes(name) || city.wonders?.includes(name))
+  if (alreadyInCity) {
+    return {
+      visible: true,
+      disabled: true,
+      label: 'Bereits errichtet',
+      hint: 'Steht bereits in dieser Stadt.',
+      title: 'Dieses Bauwerk wurde in dieser Stadt bereits errichtet.',
+      actions: [],
+      queueAction: null,
+    }
+  }
+  if (isWonder && wondersBuilt?.[name]) {
+    const owner = wondersBuilt[name]?.civ ? profileName(wondersBuilt[name].civ) : 'anderem Reich'
+    return {
+      visible: true,
+      disabled: true,
+      label: 'Nur einmal baubar',
+      hint: `Weltwunder bereits von ${owner} errichtet.`,
+      title: `Weltwunder bereits von ${owner} errichtet.`,
+      actions: [],
+      queueAction: null,
+    }
+  }
+  const uniqueReason = (blockReasons || []).find(r => /einmal/i.test(r))
+  if (uniqueReason) {
+    return {
+      visible: true,
+      disabled: true,
+      label: 'Nur einmal baubar',
+      hint: uniqueReason,
+      title: uniqueReason,
+      actions: [],
+      queueAction: null,
+    }
+  }
+  const isActive = resolved?.kind === 'active' || city.build === name
+  if (isActive) {
+    return {
+      visible: true,
+      disabled: true,
+      label: 'Bereits in Bau',
+      hint: 'Läuft aktuell als Bauauftrag.',
+      title: 'Dieses Projekt ist bereits der aktive Bauauftrag dieser Stadt.',
+      actions: [],
+      queueAction: resolved?.queueOnlyAction || null,
+    }
+  }
+  const reasons = [...(blockReasons || [])]
+  if (!manageGate?.allowed && manageGate?.reason && !reasons.includes(manageGate.reason)) {
+    reasons.push(manageGate.reason)
+  }
+  const actions = Array.isArray(resolved?.actions) ? resolved.actions : []
+  if (!actions.length) {
+    const first = reasons[0] || 'Voraussetzung nicht erfüllt'
+    return {
+      visible: true,
+      disabled: true,
+      label: 'Nicht verfügbar',
+      hint: first,
+      title: reasons.join(' · ') || first,
+      actions: [],
+      queueAction: null,
+    }
+  }
+  const suffix = roundsShort ? ` · ${roundsShort}` : ''
+  const verb = resolved?.kind === 'promote' ? 'Vorziehen' : 'Bauauftrag setzen'
+  return {
+    visible: true,
+    disabled: false,
+    label: verb + suffix,
+    hint: '',
+    title: `${verb} (${name}${suffix})`,
+    actions,
+    queueAction: resolved?.queueOnlyAction || null,
+  }
+}
