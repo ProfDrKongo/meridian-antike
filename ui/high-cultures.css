@@ -1044,3 +1044,28 @@ button.city-quick-chip.is-locked:disabled {
 }
 
 .health-advice { color: #ffe4a3; font-weight: 600; padding-block: .25rem; }
+
+#city-recommendations[hidden] {display:none}
+#city-recommendations {
+  flex:0 0 auto;display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));
+  align-items:center;gap:8px;padding:5px 12px;background:#101e2a;
+}
+#city-recommendations > strong {font-size:.77rem;color:#9bdad4}
+#city-recommendations .city-recommendation {
+  display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;
+  gap:1px 9px;padding:4px 9px 4px 5px;text-align:left;min-width:0;
+  color:#fff6df;background:linear-gradient(110deg,#1b444a,#1c2f42);
+  border:1px solid #47777b;border-radius:6px;box-shadow:none;
+}
+#city-recommendations .city-recommendation:is(:hover,:focus-visible) {border-color:#9bdad4}
+.city-recommendation img {grid-row:span 2;width:38px;height:38px;object-fit:contain}
+.city-recommendation strong,.city-recommendation small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.city-recommendation strong {font-size:.83rem}
+.city-recommendation span {font-size:.75rem;color:#a6eee4}
+.city-recommendation small {grid-column:2/-1;color:#dae4ee;font-size:.74rem;font-weight:400}
+@media (max-width:760px) {
+  #city-recommendations {grid-template-columns:minmax(0,1fr);gap:4px}
+}
+@media (max-height:800px) {
+  .civ3-city .city-menu-shell:has(#city-recommendations:not([hidden])) {overflow-y:auto}
+}

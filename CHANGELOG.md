@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Stadtberater
+
+- Bei freier Produktion zeigt das Stadtdock zwei sofort startbare Vorschläge mit Bild, Dauer und Begründung. Die Auswahl berücksichtigt Garnison, Umland, Wachstum und Seuchengefahr und bleibt während fremder Züge verfügbar.
+
 ## Weltkarte, Gesundheit und Diplomatie
 
 - Einheiten atmen, laufen, arbeiten und kämpfen auf der Karte. Treffer und Verluste folgen dem Einschlag. Bei reduzierter Bewegung entfallen die Animationen. Optionale Bildstreifen können einzelne Zustände ersetzen.

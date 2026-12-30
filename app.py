@@ -231,7 +231,9 @@ def view(game,n,mode,w,event) -> Frame:
                 from engine.relations import relation
                 v["relations"] = {other: relation(w, viewer, other) for other in v["neighbors"]}
             v["council"] = council_data(w, viewer, v)
+            from engine.city_advisor import recommendations
             v["adminOptions"] = legal_admin(w, viewer) if not w.get("winner") and viewer in w.get("civs", {}) else []
+            v["buildRecommendations"] = recommendations(w, viewer, v["adminOptions"])
             if modern:
                 v["projectForecast"] = culture.forecasts(w, viewer, v["options"] or v["adminOptions"])
             if "supply" in v:

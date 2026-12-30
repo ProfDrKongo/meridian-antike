@@ -97,6 +97,7 @@ import {
   buildProjectInfoModel,
   resolveBuildingAsset,
 } from './project-info.mjs?v=info2'
+import {renderBuildRecommendations} from './city-recommendations.mjs?v=1'
 import {createWorld} from './world.js?v=maps7'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
@@ -2515,6 +2516,20 @@ function renderCityMenu(cityId) {
       ? 'Letzter Auftrag abgeschlossen – unten direkt wählen.'
       : 'Wähle unten per Klick einen Bauauftrag.', 'city-menu-production-turns')
   }
+  renderBuildRecommendations($('city-recommendations'), {
+    cityId, city, recommendations: state.v.buildRecommendations?.[cityId],
+    options: adminOptions(), add,
+    resolveUnit: window.MeridianScreens?.resolveUnitAsset,
+    start(action) {
+      if (cityMenuId !== cityId || manageBusy || !canManageOwnRealm() ||
+          state.v.cities?.[cityId]?.build || !openProduction.includes(cityId)) return
+      if (targetsUncommittedCity([action], persistedCityIds, plan)) {
+        executeCivicActions([action], {fromCityMenu: true})
+      } else {
+        dispatchAdminActions([action], {fromCityMenu: true})
+      }
+    },
+  })
   renderCityProductionOptions(cityId, city)
 
   const buildings = $('city-menu-buildings')

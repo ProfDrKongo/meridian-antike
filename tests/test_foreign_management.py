@@ -39,7 +39,10 @@ class ForeignManagement(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(frame["v"]["cities"][city_id]["build"])
                 self.assertIsNone(frame["v"]["economy"]["goal"])
                 options = frame["v"]["adminOptions"]
-                build = next(a for a in options if a["type"] == "PRODUCE" and a["city"] == city_id)
+                cards = frame["v"]["buildRecommendations"][city_id]
+                self.assertEqual(len(cards), 2)
+                build = dict(type="PRODUCE", city=city_id, item=cards[0]["id"])
+                self.assertIn(build, options)
                 research = next(a for a in options if a["type"] == "RESEARCH")
                 orders = [dict(build, type="SET_PRODUCTION"), dict(research, type="SET_RESEARCH")]
                 pending = asyncio.create_task(client.post("/step?game=foreign&n=1", json=[]))
@@ -54,13 +57,16 @@ class ForeignManagement(unittest.IsolatedAsyncioTestCase):
                     rejected = await manage([orders[0], dict(orders[1], tech="invalid")])
                     self.assertEqual(rejected.status_code, 422)
                     self.assertEqual(app.load("foreign")[0], 1)
+                    response = None
                     for n, order in enumerate(orders, 2):
                         response = await manage([order])
                         self.assertEqual(response.status_code, 200, response.text)
                         self.assertEqual(response.json()["n"], n)
                         self.assertEqual(response.json()["active"], "B")
                     self.assertFalse(pending.done())
+                    assert response is not None
                     data = response.json()["v"]
+                    self.assertNotIn(city_id, data["buildRecommendations"])
                     self.assertEqual(data["economy"]["science"], frame["v"]["economy"]["science"])
                     self.assertEqual(data["economy"]["goal"], research["tech"])
                     self.assertEqual(data["cities"][city_id]["build"], build["item"])
