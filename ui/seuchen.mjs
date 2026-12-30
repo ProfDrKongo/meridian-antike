@@ -51,6 +51,16 @@ export function riskText(state) {
   return DISEASE_BARS.map(bar => DISEASE_NAMES[bar] + ' ' + (state.risk?.[bar] ?? 0)).join(' · ')
 }
 
+export function diseaseSummaryLine(state) {
+  if (!state) return ''
+  if (state.phase === 'crisis' || state.phase === 'recovery') {
+    return 'Seuchenlage · ' + phaseText(state) + ' · ' + riskText(state)
+  }
+  const name = PHASE_NAMES[state.phase] || state.phase
+  const bars = DISEASE_BARS.map(bar => DISEASE_NAMES[bar] + ' ' + (state.risk?.[bar] ?? 0) + '/100').join(' · ')
+  return 'Seuchenlage · ' + name + ' · ' + bars
+}
+
 export function barHint(state, bar) {
   const change = state.change?.[bar] ?? 0
   const trigger = state.triggers?.[bar] ?? 0

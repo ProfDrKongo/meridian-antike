@@ -91,11 +91,11 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
-import {createWorld} from './world.js?v=maps5'
+import {createWorld} from './world.js?v=maps6'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
-import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish3'
+import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
-import {diseaseState, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen3'
+import {diseaseState, diseaseSummaryLine, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen4'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap
@@ -2957,7 +2957,7 @@ function showMap(focus = false) {
       add(info, 'p', productionText(piece))
       add(info, 'p', 'Gebäude · ' + (piece.buildings?.join(', ') || 'Keine'))
       const disease = diseaseState(piece)
-      if (disease) add(info, 'p', 'Seuchenlage · ' + phaseText(disease) + ' · ' + riskText(disease), 'disease-note')
+      if (disease) add(info, 'p', diseaseSummaryLine(disease), 'disease-note')
     }
     if (piece.id?.startsWith('units:')) {
       const unitId = piece.id.slice('units:'.length)
@@ -3096,7 +3096,7 @@ function showCities() {
     if(town) add(card,'p',town.stage+' · Kultur '+town.culture+' · Zufriedenheit '+town.happiness)
     const cityDisease=diseaseState(city)
     if(cityDisease){
-      const note=add(card,'p','Seuchenlage · '+phaseText(cityDisease)+' · '+riskText(cityDisease),'disease-note')
+      const note=add(card,'p',diseaseSummaryLine(cityDisease),'disease-note')
       note.classList.toggle('high-alert',['warning','crisis'].includes(cityDisease.phase))
     }
     const foodTarget = town?.threshold ?? 12 * city.pop

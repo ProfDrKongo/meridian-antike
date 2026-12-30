@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chronicle, eventLine, eventText, measureEffect, measureShort} from '../ui/seuchen.mjs'
+import {chronicle, diseaseSummaryLine, eventLine, eventText, measureEffect, measureShort} from '../ui/seuchen.mjs'
 
 const profiles = {B: {name: 'Achämenidenreich'}}
 
@@ -73,5 +73,25 @@ test('Realm variant labels and chronicle entries reflect discounted costs', () =
   assert.equal(
     eventText({kind: 'nothilfe', city: 'Jerusalem', variant: 'lehrhaus_nothilfe'}),
     'Jerusalem · Lehrhaus-Nothilfe (1 Gold) · Bau läuft weiter'
+  )
+})
+
+test('diseaseSummaryLine avoids duplicate Pest label during calm/signs/warning phases', () => {
+  assert.equal(diseaseSummaryLine(null), '')
+  assert.equal(
+    diseaseSummaryLine({phase: 'calm', focus: 'pest', risk: {pest: 0, malaria: 0, cholera: 0}}),
+    'Seuchenlage · Ruhe · Pest 0/100 · Malaria 0/100 · Cholera 0/100'
+  )
+  assert.equal(
+    diseaseSummaryLine({phase: 'warning', focus: 'malaria', risk: {pest: 12, malaria: 55, cholera: 4}}),
+    'Seuchenlage · Warnung · Pest 12/100 · Malaria 55/100 · Cholera 4/100'
+  )
+  assert.match(
+    diseaseSummaryLine({phase: 'crisis', remaining: 2, risk: {pest: 80, malaria: 0, cholera: 0}}),
+    /Krise · noch 2 Züge/
+  )
+  assert.match(
+    diseaseSummaryLine({phase: 'recovery', recovery: 3, risk: {pest: 0, malaria: 0, cholera: 0}}),
+    /Erholung · geschützt 3 Züge/
   )
 })

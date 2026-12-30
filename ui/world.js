@@ -3,7 +3,7 @@ import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=7'
-import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=1'
+import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=2'
 import {paintUnit} from './world-unit-paint.mjs?v=1'
 import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=civ4'
@@ -468,7 +468,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         const sheet=(UNIT_SHEETS[p.c+':'+p.k] || UNIT_SHEETS[p.k])?.[pose.state]
         if(sheet && img && !pose.reduced){
           const strip=loadSpriteUrl(sheet.src)?.img
-          pose.frame=strip?.complete && sheetFrame(sheet,strip,pose.progress)
+          pose.frame=strip?.complete && sheetFrame(sheet,strip,pose.progress,pose.elapsed)
           if(pose.frame) img=strip
         }
         const slot=unitSpriteSlot(i,visible.length,inside)

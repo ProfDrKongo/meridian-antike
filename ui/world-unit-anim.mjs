@@ -5,15 +5,23 @@ const idle = (piece, facing = 1) => ({piece, state:'idle', facing, elapsed:0, pr
 const ease = t => t * t * (3 - 2 * t)
 
 // Optional horizontal strips, keyed by "realm:kind" or kind and then state.
-// Example: Wache: {move: {src:'/assets/...webp', frames:8, row:0, rows:1}}
+// Example: Wache: {move: {src:'/assets/...webp', frames:8, fps:10, loop:true, row:0, rows:1}}
 export const UNIT_SHEETS = {}
-export function sheetFrame(spec, image, progress) {
+export function sheetFrame(spec, image, progress, elapsed = null) {
   if (!spec || !image?.naturalWidth || !image.naturalHeight) return null
-  const {frames, rows=1, row=0} = spec
+  const {frames, rows=1, row=0, fps, loop=true} = spec
   if (![frames, rows, row].every(Number.isInteger) || frames<1 || rows<1 || row<0 || row>=rows ||
       image.naturalWidth%frames || image.naturalHeight%rows) return null
   const w=image.naturalWidth/frames, h=image.naturalHeight/rows
-  return [Math.min(frames-1, Math.floor(progress*frames))*w, row*h, w, h]
+  let index
+  if (Number.isFinite(fps) && fps>0 && Number.isFinite(elapsed)) {
+    const raw = Math.floor(Math.max(0, elapsed) * fps)
+    index = loop ? raw % frames : Math.min(frames - 1, raw)
+  } else {
+    const p = Number.isFinite(progress) ? Math.max(0, progress) : 0
+    index = Math.min(frames - 1, Math.floor(p * frames))
+  }
+  return [index*w, row*h, w, h]
 }
 
 export function unitAnimator() {

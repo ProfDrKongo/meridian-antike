@@ -80,3 +80,12 @@ test('sheet frames clamp the final index and invalid sheets fall back',()=>{
   assert.equal(sheetFrame({...sheet,frames:3},image,.3),null)
   assert.equal(sheetFrame(sheet,null,0),null)
 })
+
+test('sheet frames honor optional fps and loop flags while staying backward-compatible',()=>{
+  const image={naturalWidth:80,naturalHeight:32}
+  const looping={frames:4,fps:10,loop:true}
+  assert.deepEqual(sheetFrame(looping,image,0,0.5),[20,0,20,32])
+  const once={frames:4,fps:10,loop:false}
+  assert.deepEqual(sheetFrame(once,image,0,0.5),[60,0,20,32])
+  assert.deepEqual(sheetFrame(looping,image,0.5,null),[40,0,20,32])
+})
