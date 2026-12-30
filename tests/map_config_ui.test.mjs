@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {applyMapSelection} from '../ui/map-selector.mjs'
 import {
   DEFAULT_MAP_CONFIG,
   MAP_CONFIG_STORAGE_KEY,
@@ -16,9 +17,9 @@ import {
   serializeMapConfig,
 } from '../ui/map-config.mjs'
 
-test('map-config exposes all 6 types, 4 sizes, 4 3-way sliders and presets', () => {
-  assert.equal(MAP_TYPES.length, 6)
-  assert.deepEqual(MAP_TYPES.map(t => t.id), ['inland_sea', 'continents', 'pangaea', 'archipelago', 'river_valley', 'random'])
+test('map-config exposes all 7 types, 4 sizes, 4 3-way sliders and presets', () => {
+  assert.equal(MAP_TYPES.length, 7)
+  assert.deepEqual(MAP_TYPES.map(t => t.id), ['inland_sea', 'continents', 'pangaea', 'archipelago', 'river_valley', 'world_map', 'random'])
   assert.deepEqual(MAP_SIZES.map(s => s.id), ['tiny', 'small', 'medium', 'large'])
   assert.equal(WORLD_SLIDERS.length, 4)
   for (const s of WORLD_SLIDERS) assert.equal(s.options.length, 3)
@@ -98,4 +99,37 @@ test('renderMapPreviewCanvas draws hex polygons and capital markers onto a 2D ca
   assert.equal(ok, true)
   assert.equal(counts.arc, 2)
   assert.equal(counts.fill, 14)
+})
+
+test('choosing Earth selects large, smaller sizes explicitly switch to continents', () => {
+  for (const size of ['tiny', 'small', 'medium']) {
+    const original = {...DEFAULT_MAP_CONFIG, size, seed: 387}
+    const world = applyMapSelection(original, {map_type: 'world_map'})
+    assert.equal(world.fallback, false)
+    assert.deepEqual(serializeMapConfig(world.config), {...original, size: 'large', map_type: 'world_map'})
+    assert.equal(formatMapBadge(world.config), 'Weltkarte')
+    const smaller = applyMapSelection(world.config, {size})
+    assert.equal(smaller.fallback, true)
+    assert.deepEqual(smaller.config, {...original, map_type: 'continents'})
+    assert.equal(formatMapBadge({...world.config, size, resolved_map_type: 'continents'}), 'Kontinente')
+  }
+})
+
+test('Earth preview fits all 475 hexes and distinguishes desert and mountain peaks', () => {
+  const fills = []
+  const ctx = {
+    beginPath() {}, closePath() {}, clearRect() {}, fillRect() {},
+    fill() { fills.push(this.fillStyle) },
+    moveTo(x, y) {
+      assert.ok(x >= 0 && x <= 720 && y >= 0 && y <= 480)
+    },
+    lineTo(x, y) { this.moveTo(x, y) },
+  }
+  const canvas = {width: 720, height: 480, getContext: () => ctx}
+  const tiles = Array(475).fill('Meer')
+  tiles[1] = 'Wüste'
+  tiles[2] = 'Gebirge'
+  renderMapPreviewCanvas(canvas, {grid: {width: 25, height: 19}, tiles, resolved_map_type: 'world_map'})
+  assert.equal(fills.length, 476)
+  assert.equal(new Set(fills).size, 4)
 })

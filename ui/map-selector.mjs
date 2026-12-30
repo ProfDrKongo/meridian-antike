@@ -10,7 +10,17 @@ import {
   renderMapPreviewCanvas,
   saveMapConfig,
   serializeMapConfig,
-} from './map-config.mjs?v=mapcfg1'
+} from './map-config.mjs?v=mapcfg2'
+
+const worldWaterLabels = {low: 'Wenig', normal: 'Normal', high: 'Viel'}
+
+export function applyMapSelection(config, patch) {
+  const next = normalizeClientMapConfig({...config, ...patch})
+  if (patch.map_type === 'world_map') next.size = 'large'
+  const fallback = next.map_type === 'world_map' && next.size !== 'large'
+  if (fallback) next.map_type = 'continents'
+  return {config: next, fallback}
+}
 
 export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} = {}) {
   const byId = id => document.getElementById(id)
@@ -24,7 +34,12 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   const nativeSize = byId('start-map-size')
 
   let config = loadMapConfig(typeof localStorage !== 'undefined' ? localStorage : null)
-  let customized = false
+  const nativeWorld = byId('start-world-map')
+  const nativeHint = byId('start-map-hint')
+  const defaultHint = nativeHint?.textContent
+  let customized = config.map_type === 'world_map'
+  let worldFallback = false
+  let worldHint = null
 
   function el(parent, tag, text, cls) {
     const node = document.createElement(tag)
@@ -65,6 +80,7 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
       },
       onData(data) {
         renderMapPreviewCanvas(byId('map-preview-canvas'), data)
+        byId('map-world-legend').hidden = data.resolved_map_type !== 'world_map'
         const status = byId('map-preview-status')
         if (status) {
           const resolvedLabel = MAP_TYPE_LABEL[data.resolved_map_type] || data.resolved_map_type
@@ -84,7 +100,9 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   )
 
   function updateConfig(patch, {refreshPreview = true} = {}) {
-    config = normalizeClientMapConfig({...config, ...patch})
+    const selection = applyMapSelection(config, patch)
+    worldFallback = selection.fallback
+    config = selection.config
     customized = true
     saveMapConfig(typeof localStorage !== 'undefined' ? localStorage : null, config)
     syncNativeControls()
@@ -101,8 +119,19 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   let seedInput = null
 
   function paintActiveStates() {
+    const worldActive = config.map_type === 'world_map' && config.size === 'large'
+    const fallback = worldFallback || (config.map_type === 'world_map' && !worldActive)
+    const hint = fallback ? 'Die Weltkarte braucht Groß. Auf kleineren Karten spielst du Kontinente.'
+      : worldActive ? 'Weltkarte ausgewählt · Größe auf Groß gesetzt.' : ''
+    if (worldHint) {
+      worldHint.textContent = hint
+      worldHint.hidden = !hint
+    }
+    nativeWorld?.setAttribute('aria-pressed', String(worldActive))
+    if (nativeHint) nativeHint.textContent = hint || defaultHint
+    const effectiveType = fallback ? 'continents' : config.map_type
     for (const [id, btn] of typeButtons) {
-      btn.setAttribute('aria-pressed', String(config.map_type === id))
+      btn.setAttribute('aria-pressed', String(effectiveType === id))
     }
     for (const [id, btn] of sizeButtons) {
       btn.setAttribute('aria-pressed', String(config.size === id))
@@ -110,6 +139,7 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
     for (const [key, entries] of sliderButtons.entries()) {
       for (const [val, btn] of entries) {
         btn.setAttribute('aria-pressed', String(config[key] === val))
+        if (key === 'water') btn.textContent = worldActive ? worldWaterLabels[val] : btn.dataset.label
       }
     }
     if (seedInput && String(seedInput.value) !== String(config.seed)) {
@@ -121,19 +151,20 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
     if (!studio) return
     studio.replaceChildren()
 
-    // Column 1: 6 clickable map-type cards with SVG landmass icons
+    // The Earth card sits directly below the size selector.
     const colTypes = el(studio, 'section', undefined, 'map-studio-col map-studio-types')
     el(colTypes, 'h3', 'Kartentyp')
     const typeGrid = el(colTypes, 'div', undefined, 'map-type-grid')
-    typeButtons = MAP_TYPES.map(t => {
-      const btn = el(typeGrid, 'button', undefined, 'map-type-card')
+    function typeCard(parent, t) {
+      const btn = el(parent, 'button', undefined, 'map-type-card')
       btn.type = 'button'
       btn.dataset.mapType = t.id
       btn.innerHTML = t.svg +
         `<span class="map-type-copy"><strong>${t.label}</strong><small>${t.tagline}</small></span>`
       btn.onclick = () => updateConfig({map_type: t.id})
       return [t.id, btn]
-    })
+    }
+    typeButtons = MAP_TYPES.filter(t => t.id !== 'world_map').map(t => typeCard(typeGrid, t))
 
     // Column 2: Size, 3-way world sliders, Quick Presets, Seed + Dice
     const colOpts = el(studio, 'section', undefined, 'map-studio-col map-studio-opts')
@@ -149,6 +180,10 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
       return [s.id, btn]
     })
 
+    typeButtons.push(typeCard(colOpts, MAP_TYPES.find(t => t.id === 'world_map')))
+    worldHint = el(colOpts, 'p', '', 'map-world-hint')
+    worldHint.setAttribute('role', 'status')
+
     sliderButtons = new Map()
     for (const slider of WORLD_SLIDERS) {
       const group = el(colOpts, 'div', undefined, 'map-slider-row')
@@ -157,6 +192,7 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
       const entries = slider.options.map(opt => {
         const btn = el(seg, 'button', opt.label, 'map-seg-btn')
         btn.type = 'button'
+        btn.dataset.label = opt.label
         btn.onclick = () => updateConfig({[slider.key]: opt.value})
         return [opt.value, btn]
       })
@@ -195,9 +231,13 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
     el(colPrev, 'h3', 'Live-Vorschau')
     const canvas = el(colPrev, 'canvas')
     canvas.id = 'map-preview-canvas'
-    canvas.width = 300
-    canvas.height = 195
+    canvas.width = 720
+    canvas.height = 480
     canvas.setAttribute('aria-label', 'Karten-Vorschau')
+    const legend = el(colPrev, 'div', undefined, 'map-world-legend')
+    legend.id = 'map-world-legend'
+    legend.hidden = true
+    for (const label of ['Land', 'Wüste', 'Gebirge', 'Start']) el(legend, 'span', label)
     const status = el(colPrev, 'p', 'Wähle Parameter für eine Live-Vorschau.', 'map-preview-status')
     status.id = 'map-preview-status'
     status.setAttribute('role', 'status')
@@ -219,6 +259,12 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   tabRealm?.addEventListener('click', () => showTab('realm'))
   tabWorld?.addEventListener('click', () => showTab('world'))
 
+  nativeWorld?.addEventListener('click', () => {
+    updateConfig({map_type: 'world_map'}, {refreshPreview: false})
+    showTab('world')
+    byId('start-tab-world')?.focus()
+  })
+
   nativeSeed?.addEventListener('change', () => {
     const val = Number.parseInt(nativeSeed.value, 10)
     if (Number.isFinite(val)) updateConfig({seed: val}, {refreshPreview: !paneWorld?.hidden})
@@ -234,11 +280,15 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
 
   return {
     getConfig: () => serializeMapConfig(config),
+    restoreWorldSelection() {
+      if (config.map_type === 'world_map') syncNativeControls()
+    },
     isCustomized: () => customized,
     showTab,
     syncFromGame(nextCfg) {
       if (!nextCfg) return
       config = normalizeClientMapConfig(nextCfg)
+      worldFallback = false
       saveMapConfig(typeof localStorage !== 'undefined' ? localStorage : null, config)
       syncNativeControls()
       paintActiveStates()

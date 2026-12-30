@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps2">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=civ10">
+  <link rel="stylesheet" href="high-cultures.css?v=civ11">
   <link rel="stylesheet" href="advisor-council.css?v=3">
 </head>
 <body>
@@ -49,14 +49,16 @@
         <label for="start-seed">Karten-Seed
           <input type="number" id="start-seed" value="19">
         </label>
-        <label class="start-map-field" for="start-map-size">Kartengröße
+        <div class="start-map-field">
+          <label for="start-map-size">Kartengröße</label>
           <select id="start-map-size" aria-describedby="start-map-hint">
             <option value="small" data-label="Klein">Klein · 15 × 11 · 45 Vorkommen</option>
             <option value="medium" data-label="Mittel" selected>Mittel · 17 × 13 · 60 Vorkommen</option>
             <option value="large" data-label="Groß">Groß · 25 × 19 · 129 Vorkommen</option>
           </select>
-          <span id="start-map-hint">4 Reiche · Rohstoffe auf rund 27 % aller Felder</span>
-        </label>
+          <button type="button" id="start-world-map" aria-pressed="false">Weltkarte · Groß</button>
+          <span id="start-map-hint" role="status">4 Reiche · Rohstoffe auf rund 27 % aller Felder</span>
+        </div>
         <label class="start-difficulty-field" for="start-difficulty">Schwierigkeitsgrad
           <select id="start-difficulty">
             <option value="serf" selected>Knecht (Leicht)</option>
@@ -552,6 +554,6 @@
   </dialog>
   <script src="meridian_screens.js?v=maps2"></script>
   <script src="sfx.js?v=imperium2"></script>
-  <script type="module" src="game.js?v=civ14"></script>
+  <script type="module" src="game.js?v=civ15"></script>
 </body>
 </html>

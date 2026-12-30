@@ -38,6 +38,12 @@ export const MAP_TYPES = Object.freeze([
     svg: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="5" fill="#7d7754"/><path d="M0,0 H64 V6 H0 Z" fill="#1d4c6b"/><path d="M20,4 C23,14 17,24 22,38" stroke="#4ba3c4" stroke-width="4" fill="none"/><path d="M44,4 C40,15 47,26 41,38" stroke="#4ba3c4" stroke-width="4" fill="none"/><rect x="23" y="6" width="17" height="32" fill="#4f7c54" opacity="0.55"/></svg>',
   }),
   Object.freeze({
+    id: 'world_map',
+    label: 'Weltkarte',
+    tagline: 'Erde · nur auf Groß',
+    svg: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="5" fill="#144461"/><path fill="#8bb778" d="M2 7L13 4L23 7L16 13L12 12L14 17L9 16ZM14 17L24 21L18 33L16 27L12 21ZM28 12L34 7L54 5L62 8L52 17L47 14L43 21L38 15L33 13ZM29 14L38 17L39 23L34 29L31 21L26 19ZM49 26L56 22L60 28L52 30Z"/><path fill="#f3c970" d="M29 14L38 17L39 20L27 19ZM50 26L56 24L58 27L52 29Z"/><path fill="#f2f6f7" d="M12 37L26 34L56 36L49 39H16Z"/></svg>',
+  }),
+  Object.freeze({
     id: 'random',
     label: 'Zufall',
     tagline: 'Überraschung passend zum Seed',
@@ -193,7 +199,7 @@ export function formatMapBadge(cfg) {
   const shownType = cfg.resolved_map_type && cfg.map_type === 'random'
     ? `${MAP_TYPE_LABEL[cfg.resolved_map_type] || cfg.resolved_map_type} (Zufall)`
     : (MAP_TYPE_LABEL[cfg.map_type] || cfg.map_type || '')
-  return shownType
+  return cfg.map_type === 'world_map' && cfg.resolved_map_type === 'continents' ? 'Kontinente' : shownType
 }
 
 export function createPreviewScheduler(fetcher, {delayMs = 180, onData = () => {}, onError = () => {}, onLoading = () => {}} = {}) {
@@ -248,6 +254,12 @@ const PREVIEW_COLORS = Object.freeze({
   Sumpf: '#48604f',
 })
 
+const WORLD_COLORS = Object.freeze({
+  ...PREVIEW_COLORS, Meer: '#113955', Fluss: '#54bde7', Aue: '#91ba68',
+  Forst: '#45825d', Hügel: '#aa986c', Gebirge: '#646275', Wüste: '#ffcb63',
+  Salzpfanne: '#efebcf', Sumpf: '#579584',
+})
+
 const CIV_PIN_COLORS = Object.freeze({
   A: '#ffe099',
   B: '#ff9284',
@@ -274,8 +286,10 @@ export function renderMapPreviewCanvas(canvas, previewData) {
   const rows = Math.max(1, Number(grid.height) || 13)
   const pad = 10
   const hexW = (width - pad * 2) / (cols + 0.5)
-  const hexH = (height - pad * 2) / (rows * 0.78 + 0.28)
-  const size = Math.min(hexW / Math.sqrt(3), hexH / 1.5)
+  // Pointy hexes overlap by half a radius on adjacent rows. Fit both polar edges.
+  const size = Math.min(hexW / Math.sqrt(3), (height - pad * 2) / ((rows - 1) * 1.5 + 2))
+  const world = previewData.resolved_map_type === 'world_map'
+  const palette = world ? WORLD_COLORS : PREVIEW_COLORS
   const drawW = Math.sqrt(3) * size
   const stepY = 1.5 * size
   const totalW = drawW * (cols + 0.5)
@@ -297,8 +311,17 @@ export function renderMapPreviewCanvas(canvas, previewData) {
       else ctx.lineTo(vx, vy)
     }
     ctx.closePath()
-    ctx.fillStyle = PREVIEW_COLORS[tiles[p]] || '#3b5364'
+    ctx.fillStyle = palette[tiles[p]] || '#3b5364'
     ctx.fill()
+    if (world && tiles[p] === 'Gebirge') {
+      ctx.beginPath()
+      ctx.moveTo(cx - size * .72, cy + size * .42)
+      ctx.lineTo(cx, cy - size * .78)
+      ctx.lineTo(cx + size * .72, cy + size * .42)
+      ctx.closePath()
+      ctx.fillStyle = '#fffaf1'
+      ctx.fill()
+    }
   }
 
   for (const start of (previewData.starts || [])) {

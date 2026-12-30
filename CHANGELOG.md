@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Weltkarte
+
+- Auf Groß zeigt die Weltkarte die Kontinente mit festen Gebirgszügen, Sahara, Nil, Amazonas und australischem Outback. Küsten, Nebenflüsse und Ressourcen variieren mit dem Seed.
+- Die Vorschau verwendet dieselbe Maske wie der Spielstart. Auf kleineren Rastern greift der Kartentyp Kontinente mit einem Hinweis.
+
 ## Stadtberater
 
 - Bei freier Produktion zeigt das Stadtdock zwei sofort startbare Vorschläge mit Bild, Dauer und Begründung. Die Auswahl berücksichtigt Garnison, Umland, Wachstum und Seuchengefahr und bleibt während fremder Züge verfügbar.

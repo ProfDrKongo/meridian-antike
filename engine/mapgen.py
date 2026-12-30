@@ -1,6 +1,6 @@
 """Deterministic map configuration & multi-topology hex map generator.
 
-Pure stdlib implementation supporting 6 map types, 4 map sizes (including tiny 2-realm maps),
+Pure stdlib implementation supporting 7 map types, 4 map sizes (including tiny 2-realm maps),
 3-way world sliders (water, climate, age, resources), fair start-position invariants, and
 a lightweight preview endpoint helper without full game state initialization.
 """
@@ -14,8 +14,9 @@ from rules.antike import CIV_IDS
 from rules.catalog import IMPASSABLE, YIELDS
 from rules.maps import ALL_MAP_SIZES
 
-MAP_TYPES = ("inland_sea", "continents", "pangaea", "archipelago", "river_valley", "random")
-CONCRETE_MAP_TYPES = ("inland_sea", "continents", "pangaea", "archipelago", "river_valley")
+MAP_TYPES = ("inland_sea", "continents", "pangaea", "archipelago", "river_valley", "world_map", "random")
+CONCRETE_MAP_TYPES = tuple(kind for kind in MAP_TYPES if kind != "random")
+RANDOM_MAP_TYPES = tuple(kind for kind in CONCRETE_MAP_TYPES if kind != "world_map")
 WATER_LEVELS = ("low", "normal", "high")
 CLIMATE_LEVELS = ("arid", "temperate", "wet")
 AGE_LEVELS = ("young", "normal", "old")
@@ -27,6 +28,7 @@ MAP_TYPE_LABELS = {
     "pangaea": "Pangäa",
     "archipelago": "Archipel",
     "river_valley": "Zweistromland",
+    "world_map": "Weltkarte",
     "random": "Zufall",
 }
 
@@ -122,14 +124,20 @@ def normalize_map_config(raw: dict[str, Any] | None = None, *, seed: int | None 
     raw_seed = src.get("seed", seed if seed is not None else DEFAULT_MAP_CONFIG["seed"])
     final_seed = _parse_seed(raw_seed)
 
-    if map_type == "random":
-        resolved_map_type = Random(final_seed * 7919 + 31).choice(CONCRETE_MAP_TYPES)
+    fallback = map_type == "world_map" and resolved_size != "large"
+    if fallback:
+        resolved_map_type = "continents"
+    elif map_type == "random":
+        # Preserve the original pool so random games replay with their original geography.
+        resolved_map_type = Random(final_seed * 7919 + 31).choice(RANDOM_MAP_TYPES)
     else:
         resolved_map_type = map_type
 
     return {
         "map_type": map_type,
         "resolved_map_type": resolved_map_type,
+        **({"notice": "Weltkarte benötigt Groß. Für diese Größe werden Kontinente verwendet."}
+           if fallback else {}),
         "size": resolved_size,
         "water": water,
         "climate": climate,
@@ -449,6 +457,11 @@ def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player:
     kind = cfg["resolved_map_type"]
     rng = Random(cfg["seed"] * 1009 + len(kind) * 97 + width * 13 + height)
 
+    if kind == "world_map":
+        from engine.world_map import world_terrain
+        terrain, starts, delta_tile = world_terrain(cfg, width, height)
+        return _map_result(cfg, width, height, terrain, starts, _select_civ_ids(cfg["size"], player), delta_tile)
+
     noise_low = _value_noise(width, height, rng, scale=max(2.6, width / 5.0))
     noise_high = _value_noise(width, height, rng, scale=max(1.6, width / 9.5))
     moisture = _value_noise(width, height, rng, scale=max(2.4, width / 5.5))
@@ -526,7 +539,11 @@ def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player:
     for s in starts:
         _enforce_start_island(kind, width, height, s, terrain, protected_water)
 
-    # Compute summary stats for preview UI
+    return _map_result(cfg, width, height, terrain, starts, civ_ids, delta_tile)
+
+
+def _map_result(cfg, width, height, terrain, starts, civ_ids, delta_tile):
+    total = width * height
     water_count = sum(1 for t in terrain if t == "Meer")
     land_count = total - water_count
     stats = {

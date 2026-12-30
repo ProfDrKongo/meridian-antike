@@ -91,8 +91,8 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
-import {formatMapBadge} from './map-config.mjs?v=mapcfg1'
-import {createMapSelector} from './map-selector.mjs?v=mapsel1'
+import {formatMapBadge} from './map-config.mjs?v=mapcfg2'
+import {createMapSelector} from './map-selector.mjs?v=mapsel2'
 import {
   buildProjectInfoModel,
   resolveBuildingAsset,
@@ -5411,6 +5411,7 @@ $('menu').onclick = () => {
     difficulty: $('difficulty')?.value || 'serf',
     canContinue: !!state,
   })
+  mapSelector.restoreWorldSelection()
 }
 $('go').onclick = handlePrimaryTurnAction
 if ($('end-turn')) $('end-turn').onclick = handleEndTurnNow
@@ -5638,6 +5639,7 @@ if (localStorage.antike) {
         seed: $('seed').value,
         canContinue: false,
       })
+      mapSelector.restoreWorldSelection()
       window.MeridianScreens.setMessage(info.message, true)
       $('msg')?.classList.add('is-error')
       write('msg', info.message)
@@ -5649,4 +5651,5 @@ if (localStorage.antike) {
     seed: $('seed').value,
     canContinue: false,
   })
+  mapSelector.restoreWorldSelection()
 }
