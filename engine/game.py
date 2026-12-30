@@ -1244,7 +1244,9 @@ def _destinations(w, c, unit, occupied):
             return False
         owner = territory.get(q, (None, None))[1]
         if owner and owner != c:
-            if is_naval and pair(c, owner) in w["wars"]:
+            # War opens enemy soil to every domain: land armies may march in and
+            # attack; at peace only open borders grant access.
+            if pair(c, owner) in w["wars"]:
                 return True
             record = w.get("diplomacy", {}).get(diplomacy_pair_key(c, owner), {})
             return bool(record.get("open_borders"))
@@ -1325,6 +1327,62 @@ def is_legal_move_stack(w, c, a):
     if isinstance(to, bool) or not isinstance(to, int):
         return False
     return to in stack_move_destinations(w, c, a.get("units"))
+
+
+def move_block_reason(w, c, a):
+    """Return the exact rule that blocks a MOVE/MOVE_STACK order, or None if unknown.
+
+    Used by ActionValidator to name the blocking rule in the error message that
+    reaches the UI (HTTP 422 detail), instead of a generic hint.
+    """
+    if not isinstance(a, dict) or a.get("type") not in ("MOVE", "MOVE_STACK"):
+        return None
+    if w["winner"] or c != w["active"]:
+        return None
+    to = a.get("to")
+    if type(to) is not int or not 0 <= to < len(w["tiles"]):
+        return "Zielfeld liegt außerhalb der Karte."
+    ids = a.get("units") if a["type"] == "MOVE_STACK" else [a.get("unit")]
+    if not isinstance(ids, (list, tuple)) or not ids or any(type(i) is not str for i in ids):
+        return None
+    if a["type"] == "MOVE_STACK" and (len(set(ids)) != len(ids) or len(ids) > MAX_STACK_MOVE):
+        return f"Ein Stapelzug umfasst 1 bis {MAX_STACK_MOVE} verschiedene eigene Einheiten auf einem Feld."
+    land = borders(w)
+    enemy_occupied = {v["p"] for v in w["units"].values() if v["c"] != c and not v.get("loaded_in")}
+    for uid in ids:
+        u = w["units"].get(uid)
+        if not u or u["c"] != c:
+            return "Die Einheit gehört nicht zum eigenen Reich."
+        kind = u["k"]
+        if u.get("loaded_in"):
+            return "Die Einheit ist an Bord eines Schiffes und zieht mit ihm."
+        if u["used"]:
+            return "Die Einheit hat in diesem Zug bereits gehandelt."
+        town = w["cities"].get(str(to))
+        if is_water_unit(kind):
+            if town and not naval.is_allied_port_city(w, c, to):
+                if town["c"] != c:
+                    return "Fremder Hafen: Schiffe laufen nur eigene oder verbündete Häfen an."
+                return "Diese Stadt ist kein Hafen (kein Fluss- oder Meerzugang)."
+            if not town and not water_tile(w, to):
+                return "Wasserfahrzeuge können kein Landfeld betreten."
+            if not town and naval.is_deep_sea(w, to) and not naval.is_ocean_capable(kind):
+                return "Dieses Schiff ist nicht hochseetüchtig und bleibt in Küstengewässern."
+        elif not passable(w, to):
+            return f"Unwegsames Gelände ({w['tiles'][to]}): Diese Einheit kann das Feld nicht betreten."
+        elif town and town["c"] != c:
+            return "Feindliche Stadt: Städte werden nur durch einen Angriff erobert."
+        if any(v["c"] != c and v["p"] == to and not v.get("loaded_in") for v in w["units"].values()):
+            return "Das Zielfeld ist von einer fremden Einheit besetzt."
+        owner = land.get(to, (None, None))[1]
+        if owner and owner != c and pair(c, owner) not in w["wars"]:
+            record = w.get("diplomacy", {}).get(diplomacy_pair_key(c, owner), {})
+            if not record.get("open_borders"):
+                return ("Fremdes Hoheitsgebiet: Im Frieden nur mit offenen Grenzen betretbar – "
+                        "erst Krieg erklären oder offene Grenzen vereinbaren.")
+        if to not in _destinations(w, c, u, enemy_occupied):
+            return "Das Zielfeld liegt außerhalb der Bewegungsreichweite."
+    return None
 
 
 def plan_research_path(c, known_techs, current_goal, target):
@@ -2660,6 +2718,9 @@ class ActionValidator:
                     )
             if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)
                     and not is_legal_research_target(w, c, a)) or (a==END and n!=len(actions)):
+                reason = move_block_reason(w, c, a)
+                if reason:
+                    raise ValueError(f"Aktion {n} {a!s} illegal: {reason}"[:320])
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])
             if a["type"] in DIPLOMACY_ACTION_TYPES:
                 if a["other"] in talked:

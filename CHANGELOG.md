@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## Krieg im fremden Gebiet
+
+- Landeinheiten dürfen im Krieg feindliches Hoheitsgebiet betreten und von dort angreifen; Schiffe durften das bereits. Im Frieden bleibt fremdes Gebiet ohne offene Grenzen gesperrt.
+- Abgelehnte Züge nennen im Fehlertext den genauen Grund (z. B. fremdes Hoheitsgebiet, feindliche Stadt, unwegsames Gelände, fremde Einheit, Reichweite), der im UI angezeigt wird.
+
 ## Maya-Schiffe
 
 - Flussbarke, Galeere und Großtransporter tragen auf der Karte und in der Bauauswahl eigene Maya-Grafiken. Die Fahrtrichtung berücksichtigt die Bugrichtung jedes Bildes.
