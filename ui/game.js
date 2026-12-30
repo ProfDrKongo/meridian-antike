@@ -91,6 +91,8 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
+import {formatMapBadge} from './map-config.mjs?v=mapcfg1'
+import {createMapSelector} from './map-selector.mjs?v=mapsel1'
 import {
   buildProjectInfoModel,
   resolveBuildingAsset,
@@ -1112,23 +1114,27 @@ function controls() {
   }
 }
 
-async function newGame(mode, mapSize = state?.map_size || 'medium') {
+async function newGame(mode, mapSize = state?.map_size || 'medium', mapConfigOverride = null) {
   autoBlocked = false
   loadedFromSave = false
   const prev = state
   const difficulty = $('difficulty')?.value || 'serf'
+  const chosenCfg = mapConfigOverride ?? (mapSelector?.isCustomized?.() ? mapSelector.getConfig() : null)
+  mapSize = chosenCfg?.size || mapSize
+  const effectiveSeed = chosenCfg?.seed ?? $('seed').value
   state = await api(
     'new?mode=' + mode + '&player=' + $('realm').value +
-    '&seed=' + encodeURIComponent($('seed').value) +
+    '&seed=' + encodeURIComponent(effectiveSeed) +
     '&map_size=' + encodeURIComponent(mapSize) +
     '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked +
     '&disease=' + Boolean($('disease-mode')?.checked),
-    {}
+    chosenCfg ? {map_config: chosenCfg} : {}
   )
   localStorage.antike = state.game
   syncPersistedCityIds(state)
   resetWonderTracking(state)
   if ($('difficulty') && state.difficulty) $('difficulty').value = state.difficulty
+  if (state.mapConfig) mapSelector?.syncFromGame?.(state.mapConfig)
   loadUnitRoutes(state.game, true)
   head = 0
   plan = []
@@ -4600,8 +4606,11 @@ function render(center = false) {
   $('slider').max = head
   $('slider').value = n
   const phase = winner ? (state.victoryReason === 'Kultur' ? 'Kultursieg · ' : 'Ende · ') + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
-  const sizeLabel = state.grid.layout === 'odd-r' ? window.MeridianScreens.mapLabel(state.map_size) + ' · ' : ''
-  write('status', phase + ' · Zug ' + n + ' von ' + head + ' · ' + sizeLabel + state.grid.width + ' × ' + state.grid.height)
+  const mapTypeText = state.mapConfig ? formatMapBadge(state.mapConfig) + ' · ' : ''
+  const sizeLabel = state.grid.layout === 'odd-r'
+    ? (window.MeridianScreens.mapLabel(state.map_size) || ({tiny: 'Winzig'})[state.map_size] || state.map_size) + ' · '
+    : ''
+  write('status', phase + ' · Zug ' + n + ' von ' + head + ' · ' + mapTypeText + sizeLabel + state.grid.width + ' × ' + state.grid.height)
   const headingRealm = mode === 'arena' ? active : state.player
   write('title', mode === 'arena' ? 'KI-Arena · ' + rulerLabel(active) : rulerLabel(state.player))
   const playerPortrait = $('player-portrait')
@@ -5216,6 +5225,13 @@ $('science-menu').addEventListener('close', () => {
   scheduleNextDiplomacyEvent()
   flushPendingAutoSelection()
 })
+const mapSelector = createMapSelector({
+  getPlayer: () => $('start-realm')?.value || $('realm')?.value || 'A',
+  onChange(cfg) {
+    if ($('seed')) $('seed').value = String(cfg.seed)
+  },
+})
+
 $('human').onclick = () => start('human')
 $('arena').onclick = () => start('arena')
 $('start-human').onclick = () => {

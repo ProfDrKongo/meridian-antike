@@ -1,4 +1,4 @@
-from rules.maps import MAP_SIZES
+from rules.maps import ALL_MAP_SIZES, MAP_SIZES
 from rules.antike import (
     CIV_IDS, catalog, city_hp, tech_catalog, SPECIAL, BUILDINGS, BASIC_BUILDINGS,
     BUILDING_EFFECTS, UNIQUE_BUILDINGS, UNIT_EFFECTS, WONDERS, WONDER_EFFECTS,
@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer, disease_chronicle
-from engine import contracts, culture, disease, resources
+from engine import contracts, culture, disease, mapgen, resources
 from engine.game import (
     new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
@@ -154,6 +154,7 @@ class Frame(TypedDict):
     victoryReason: str | None
     units: dict
     yields: dict
+    mapConfig: dict[str, Any] | None
 
 
 def view(game,n,mode,w,event) -> Frame:
@@ -253,13 +254,84 @@ def view(game,n,mode,w,event) -> Frame:
                     }
                     for wname, winfo in (v.get("wondersBuilt") or {}).items()
                 },
-                victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS)
+                victoryReason=w.get("victory_reason"), units=catalog(viewer),yields=YIELDS,
+                mapConfig=w.get("map_config"))
+
+@app.get("/api/map/preview")
+def api_map_preview_get(
+    map_type: str = "inland_sea",
+    size: str = "medium",
+    water: str = "normal",
+    climate: str = "temperate",
+    age: str = "normal",
+    resources: str = "balanced",
+    seed: int = 19,
+    player: str = "A",
+):
+    if player not in CIV_IDS:
+        raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
+    try:
+        return mapgen.preview_map(
+            {
+                "map_type": map_type,
+                "size": size,
+                "water": water,
+                "climate": climate,
+                "age": age,
+                "resources": resources,
+                "seed": seed,
+            },
+            player=player,
+        )
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.post("/api/map/preview")
+async def api_map_preview_post(request: Request):
+    try:
+        body = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(400, "Ungültiger JSON-Request") from error
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Request muss ein JSON-Objekt sein")
+    raw_cfg = body.get("map_config", body)
+    player = body.get("player", "A")
+    if player not in CIV_IDS:
+        raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
+    try:
+        return mapgen.preview_map(raw_cfg, player=player)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
 
 @app.post("/new")
-async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
+async def create(request: Request, mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
                  map_size:str="medium", max_rounds:int|None=None):
-    if map_size not in MAP_SIZES:
-        raise HTTPException(400, "Unbekannte Kartengröße. Erlaubt sind small, medium und large.")
+    raw_map_config = None
+    try:
+        body_bytes = await request.body()
+        if body_bytes and body_bytes.strip():
+            payload = json.loads(body_bytes)
+            if isinstance(payload, dict) and payload.get("map_config") is not None:
+                raw_map_config = payload["map_config"]
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(400, "Ungültiger JSON-Request") from error
+
+    if raw_map_config is not None:
+        try:
+            normalized_cfg = mapgen.normalize_map_config(raw_map_config, seed=seed, size=map_size)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        map_size = normalized_cfg["size"]
+        seed = normalized_cfg["seed"]
+    else:
+        normalized_cfg = None
+
+    if map_size not in ALL_MAP_SIZES:
+        raise HTTPException(400, f"Unbekannte Kartengröße. Erlaubt sind {', '.join(ALL_MAP_SIZES)}.")
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     if mode not in ("human","arena"):
@@ -271,7 +343,7 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
                 disease=disease, map_size=map_size, human_player=player if mode=="human" else None,
-                max_rounds=max_rounds, network=True)
+                max_rounds=max_rounds, network=True, map_config=normalized_cfg)
     w["player"]=player
     for side in sorted(w["civs"]):
         register_diplomacy_contacts(w, side)

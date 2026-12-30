@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps2">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=civ7">
+  <link rel="stylesheet" href="high-cultures.css?v=civ8">
   <link rel="stylesheet" href="advisor-council.css?v=3">
 </head>
 <body>
@@ -25,6 +25,11 @@
       </svg>
       <h1 id="start-title" class="start-title">MERIDIAN</h1>
       <p class="start-subtitle">Antike</p>
+      <div class="start-tabs" role="tablist" aria-label="Startkonfiguration">
+        <button id="start-tab-realm" type="button" role="tab" aria-controls="start-pane-realm" aria-selected="true">1. Reich &amp; Regeln</button>
+        <button id="start-tab-world" type="button" role="tab" aria-controls="start-pane-world" aria-selected="false">2. Weltkarte</button>
+      </div>
+      <div id="start-pane-realm" class="start-pane" role="tabpanel" aria-labelledby="start-tab-realm">
       <div class="start-leader-card" id="start-leader-card">
         <img id="start-leader-portrait" class="start-leader-portrait" src="/assets/images/pharao-memphis.webp" alt="Porträt · Echnaton" width="112" height="112" decoding="async">
         <div class="start-leader-meta">
@@ -65,6 +70,10 @@
       </div>
       <label id="culture-start"><input type="checkbox" id="culture-victory" checked> Kultursieg ermöglichen</label>
       <label id="disease-start"><input type="checkbox" id="disease-mode" checked> Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)</label>
+      </div>
+      <div id="start-pane-world" class="start-pane" role="tabpanel" aria-labelledby="start-tab-world" hidden>
+        <div id="start-map-studio" class="start-map-studio"></div>
+      </div>
       <div class="start-actions">
         <button id="start-human" type="button">Neues Spiel</button>
         <button id="start-arena" type="button">KI-Arena</button>
@@ -537,6 +546,6 @@
   </dialog>
   <script src="meridian_screens.js?v=maps2"></script>
   <script src="sfx.js?v=imperium2"></script>
-  <script type="module" src="game.js?v=civ11"></script>
+  <script type="module" src="game.js?v=civ12"></script>
 </body>
 </html>

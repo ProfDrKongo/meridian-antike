@@ -186,7 +186,7 @@ def _set_difficulty(w, difficulty, human_player, level_config, civ_models=None):
         "pacing": deepcopy(level_config["pacing"]),
     }
 
-def place_civilization(w, c, p, scout):
+def place_civilization(w, c, p, scout=None):
     w["civs"][c] = dict(serial=0,gold=10,science=0,tech=[],goal=None,known=[],
                         lastActions=[],explored=[],economy_policy="BALANCED",
                         economy_policy_changed_round=0,
@@ -195,11 +195,15 @@ def place_civilization(w, c, p, scout):
     w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
     city(w,c,p)
     spawn(w,c,p,"Wache")
+    occupied = {u["p"] for u in w["units"].values()}
+    nbrs = neighbors(w, p)
+    if scout is None or scout not in range(len(w["tiles"])) or not passable(w, scout) or scout in occupied:
+        scout = next((q for q in sorted(nbrs) if q not in occupied and passable(w, q)), p)
     spawn(w,c,scout,"Bote")
     # Prefer the opposite side of the opening ring, without consuming RNG.
     occupied = {u["p"] for u in w["units"].values()}
-    field = next(q for q in sorted(neighbors(w, p), key=lambda q: q != p - 1)
-                 if q not in occupied and passable(w, q))
+    field = next((q for q in sorted(nbrs, key=lambda q: q != p - 1)
+                  if q not in occupied and passable(w, q)), p)
     spawn(w,c,field,"Bauarbeiter")
 
 def start_ring(w, rng, terrain, center, cells):
@@ -328,8 +332,78 @@ def hex_map(w, rng, starts):
     w["delta"] = [mouth]
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False):
+def _generate_configured_resources(w, starts, budget):
+    result = resources.generate(w, starts, budget)
+    if result is not None:
+        return result
+    rng = Random(w["seed"] * 65537 + 19)
+    fallback = {}
+    reserved = set(starts)
+    for center in starts:
+        ring = neighbors(w, center)
+        reserved.update(ring)
+        for q in ring:
+            t = w["tiles"][q]
+            if t == "Aue":
+                fallback[q] = rng.choice(("Gerste", "Weizen"))
+            elif t in ("Forst", "Salzpfanne"):
+                fallback[q] = resources.HABITAT[t][0]
+    pool = {
+        p: resources.HABITAT[t]
+        for p, t in enumerate(w["tiles"])
+        if p not in reserved and t in resources.HABITAT
+    }
+    for name in sorted(resources.CATALOG):
+        free = [p for p, names in pool.items() if name in names and p not in fallback]
+        if free and name not in fallback.values():
+            fallback[rng.choice(free)] = name
+    for category in (resources.STRATEGIC, resources.FOOD, resources.LUXURY):
+        needed = max(0, budget - sum(name in category for name in fallback.values()))
+        sites = [
+            p for p, names in pool.items()
+            if p not in fallback and any(name in category for name in names)
+        ]
+        if sites and needed > 0:
+            for p in rng.sample(sites, min(needed, len(sites))):
+                opts = [name for name in pool[p] if name in category]
+                fallback[p] = rng.choice(opts)
+    return {str(p): name for p, name in fallback.items()}
+
+
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False, map_config: dict | None = None):
     level_config = get_level_config(difficulty)
+    if map_config is not None or map_size == "tiny":
+        from engine.mapgen import RESOURCE_MULTIPLIERS, generate_configured_map, normalize_map_config
+        from rules.maps import ALL_MAP_SIZES
+        cfg = normalize_map_config(map_config, seed=seed, size=map_size)
+        w = initial_world(cfg["seed"], [])
+        if network:
+            w["network_version"] = 1
+        generated = generate_configured_map(cfg, player=human_player or "A")
+        w["map_size"] = cfg["size"]
+        w["map_config"] = cfg
+        w["grid"] = generated["grid"]
+        w["tiles"] = generated["tiles"]
+        w["delta"] = generated["delta"]
+        w["ruins"] = generated["ruins"]
+        spec = ALL_MAP_SIZES[cfg["size"]]
+        budget = max(4, int(round(spec.deposits_per_category * RESOURCE_MULTIPLIERS[cfg["resources"]])))
+        starts = generated["starts"]
+        w["resources"] = _generate_configured_resources(w, starts, budget)
+        wetlands = sickness.wetland_sites(w, starts)
+        for c, p in zip(generated["civ_ids"], starts):
+            place_civilization(w, c, p)
+        for c in generated["civ_ids"]:
+            remember(w, c)
+        _set_difficulty(w, difficulty, human_player, level_config, civ_models)
+        ensure_diplomacy(w)
+        w.update(economy_version=6, contracts=[], roads={})
+        if culture or culture_victory:
+            w.update(culture_version=7, culture_victory=culture_victory, culture_events=[])
+        if disease:
+            sickness.initialize(w, wetlands[:spec.swamps])
+        _set_max_rounds(w, max_rounds)
+        return w
     rng = Random(seed)
     w = initial_world(seed, [])
     if map_size not in MAP_SIZES:
