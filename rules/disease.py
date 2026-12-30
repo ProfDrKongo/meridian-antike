@@ -31,6 +31,11 @@ SUMP_SITES = 8
 # Regenzeit: Runden 5-8 jedes Achterzyklus.
 RAIN_CYCLE, RAIN_START = 8, 5
 
+# Handelsnetz v1. Pro Stadt höchstens ein Beitrag je Quelle.
+# Vier Regenrunden reichen auf einer ungeschützten Aue bis zur Warnung.
+FLOOD_RISK = 15
+TRADE_RISK = 5
+
 # Hygiene = Basis - Abzug je Einwohner + Brunnen + Abwasserkanal, 0 bis 100.
 HYGIENE_BASE, HYGIENE_LIMIT = 80, (0, 100)
 HYGIENE_POP = 10
@@ -52,8 +57,8 @@ BUILDINGS = {
 }
 REQUIRES = {SEWER: WELL}
 EFFECTS = {
-    STORE: "Senkt den Weidebeitrag um 10",
-    DRAIN: "Senkt den Sumpfbeitrag um 10 · Sumpf liefert dauerhaft 1 Nahrung weniger",
+    STORE: "Senkt den Weidebeitrag um 10 und schützt vor Handelspest",
+    DRAIN: "Schützt die Aue, senkt den Sumpfbeitrag um 10 · −1 Nahrung je Sumpf",
     WELL: "+25 Hygiene",
     SEWER: "+20 Hygiene · benötigt Brunnen",
 }

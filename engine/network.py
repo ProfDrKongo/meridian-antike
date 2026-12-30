@@ -1,0 +1,66 @@
+"""Physical trade links. Never query yields, prices or inventories while tracing paths."""
+from collections import deque
+from itertools import combinations
+
+
+def connections(w, c):
+    from engine.game import neighbors, pair, road_at, water_tile
+    towns = w["cities"]
+    roads = {int(p) for key in ("roads", "improvements") for p in w.get(key, {})
+             if road_at(w, int(p))}
+    ports = {key for key, t in towns.items() if "Hafenlager" in t.get("buildings", ())
+             and not t.get("harbor_pillaged")} if w.get("network_version") else set()
+    links = {}
+    for kind, nodes in (("road", roads), ("harbor", ports)):
+        if not nodes or (kind == "harbor" and len(ports) < 2):
+            continue
+        cells = roads if kind == "road" else {p for p in range(len(w["tiles"])) if water_tile(w, p)}
+        component = {}
+        for start in sorted(cells):
+            if start in component:
+                continue
+            component[start] = start
+            queue = deque([start])
+            while queue:
+                for q in neighbors(w, queue.popleft()):
+                    if q in cells and q not in component:
+                        component[q] = start
+                        queue.append(q)
+        touches = {}
+        for key in sorted(towns if kind == "road" else ports):
+            p = towns[key]["p"]
+            touches[key] = {component[q] for q in (p, *neighbors(w, p)) if q in component}
+        for a, b in combinations(touches, 2):
+            sides = [towns[a]["c"], towns[b]["c"]]
+            if c not in sides or pair(*sides) in w.get("wars", ()):
+                continue
+            if touches[a] & touches[b]:
+                links.setdefault((a, b), {"from": a, "to": b, "civs": sides, "kind": kind})
+    return [links[k] for k in sorted(links)]
+
+
+def home_network(w, c, links=None):
+    """The oldest surviving town anchors national imports and exports."""
+    owned = [key for key, town in w["cities"].items() if town["c"] == c]
+    if len(owned) < 2:
+        return set(owned)
+    connected = {owned[0]}
+    links = connections(w, c) if links is None else links
+    while True:
+        before = len(connected)
+        for link in links:
+            edge = {link["from"], link["to"]}
+            if link["civs"] == [c, c] and connected & edge:
+                connected.update(edge)
+        if len(connected) == before:
+            return connected
+
+
+def connected(w, a, b):
+    if not w.get("network_version"):
+        return True
+    links = connections(w, a)
+    left = home_network(w, a, links)
+    right = home_network(w, b)
+    return any((r["from"] in left and r["to"] in right) or
+               (r["from"] in right and r["to"] in left) for r in links)

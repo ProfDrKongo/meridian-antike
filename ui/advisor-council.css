@@ -111,3 +111,21 @@
 @media (prefers-reduced-motion:reduce) {
   .council, .council * {animation:none!important; transition:none!important; scroll-behavior:auto!important}
 }
+
+/* Shared foreign affairs overview and negotiation panel. */
+.relation-panel {
+  background:#132538; border:1px solid #405970; border-radius:7px;
+  padding:7px 9px; color:#f8eed9; font-size:.8rem; line-height:1.4;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere; margin-top:5px;
+}
+#council-report .relation-panel {min-width:16rem; margin:0}
+.relation-effects {display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px}
+.relation-effects span {padding:1px 5px; background:#243c51; border-radius:4px}
+.relation-effects .is-favorable {color:#ade6d5}
+.relation-effects .is-adverse {color:#ffc1ab}
+.relation-effects .relation-pact {color:#ffdc91}
+.relation-reason {margin-top:4px; color:#e4ecf8}
+.relation-panel summary {cursor:pointer; color:#f3daa6; margin-top:3px}
+.relation-panel summary:focus-visible {outline:2px solid #ffdc91; outline-offset:1px}
+.relation-panel ul {list-style:none; margin:3px 0 0; padding:0; max-height:7em; overflow:auto}
+.relation-disconnected {color:#b4cadf}

@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## Weltkarte, Gesundheit und Diplomatie
+
+- Einheiten atmen, laufen, arbeiten und kämpfen auf der Karte. Treffer und Verluste folgen dem Einschlag. Bei reduzierter Bewegung entfallen die Animationen. Optionale Bildstreifen können einzelne Zustände ersetzen.
+- Die Startseite blendet die Spielleiste aus. Seuchenwarnungen erscheinen am Stadtschild, passende Gebäude im Stadtfenster.
+- In neuen Partien bestimmen Straßen und Häfen den Warenaustausch. Handelskontakte und Überschwemmungen beeinflussen Seuchenrisiken. Die KI berücksichtigt Gegenmaßnahmen.
+- Diplomatie und Berater zeigen Beziehungen, Kriegsmüdigkeit, Nichtangriffspakte und aktive Verbindungen.
+- Während fremder Züge lassen sich freie Produktion und Forschung direkt vergeben. Die Verwaltung akzeptiert auch SET_PRODUCTION und SET_RESEARCH.
+- Regressionstests prüfen unter anderem Sichtbarkeit, Lebenspunkte, Handel, Fremdzüge und vier Partien über jeweils 60 Runden.
+
 ## Stadtproduktion und Nummernfeld
 
 - Eigene Städte ohne Folgeauftrag öffnen die Bauauswahl auch nach Fremdzügen. Nach dem Schließen bleibt „Produktion offen“ sichtbar und der Zugabschluss ruft die Auswahl erneut auf.

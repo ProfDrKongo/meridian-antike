@@ -2,7 +2,7 @@
 import {
   DISEASE_BARS, DISEASE_NAMES, MEASURE_NAMES, barHint, chronicle, diseaseState, lossText,
   measureEffect, measureOrder, measureShort, phaseText, turnsText,
-} from './seuchen.mjs?v=seuchen2'
+} from './seuchen.mjs?v=seuchen3'
 const byId = id => document.getElementById(id)
 const pages = ['Übersicht', 'Bevölkerung', 'Wirtschaft', 'Kultur & Religion', 'Versorgung', 'Verteidigung']
 const icons = {

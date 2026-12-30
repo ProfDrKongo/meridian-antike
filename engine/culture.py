@@ -112,7 +112,7 @@ def civic(w, t, food, effects_) -> Progress:
     stress = max(0, pop - capacity)
     factors = {
         "Versorgung": 1 if food >= pop else -2,
-        "Luxus": resources.luxury(w, c),
+        "Luxus": resources.luxury(w, c, t['p']),
         "Gebäude": effects_["joy"],
         "Sicherheit": int("Stadtmauer" in t["buildings"] or "Wachturm" in t["buildings"]),
         "Kultur": int(t.get("culture", 0) >= 40),
@@ -150,7 +150,7 @@ def adjust(w, t, base, details=False):
     progress = civic(w, t, food, e)
     work = base[1] + e["work"] + 2 * bloom
     project = PROJECTS.get(t["build"]) or MONUMENTS.get(t["build"])
-    if project and project[-2] in contracts.supply(w, t["c"]):
+    if project and project[-2] in contracts.supply(w, t["c"], t["p"]):
         work += 2
     result = [food, work, max(0, base[2] + e["gold"] + g[0] + bloom),
               max(0, base[3] + e["science"] + g[1])]

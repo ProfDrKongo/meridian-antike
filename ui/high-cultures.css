@@ -826,3 +826,5 @@ button.city-quick-chip.is-locked:disabled {
 @media (prefers-reduced-motion:reduce) {
   .endgame-modal, .endgame-modal *, .qol-modal, .qol-modal * {animation:none!important;transition:none!important}
 }
+
+.health-advice { color: #ffe4a3; font-weight: 600; padding-block: .25rem; }

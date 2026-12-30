@@ -161,6 +161,7 @@ def view(game,n,mode,w,event) -> Frame:
     human = mode=="human"
     viewer = player if human else w["active"]
     v: dict[str, Any]
+    observed_actions = event.get("actions", [])
     if human and event.get("actor")!=player:
         event = {k:event[k] for k in ("actor","source") if k in event}
     if human:
@@ -208,12 +209,26 @@ def view(game,n,mode,w,event) -> Frame:
         # Keep the five-field enemy tuples and stored replay frames unchanged.
         v["units"] = {key: dict(u, maxHp=unit_max_hp(u)) for key, u in v["units"].items()}
         v["visibleMaxHp"] = {}
+        if human and event.get("actor") != player:
+            # Expose only commands already observable in the player's sight.
+            seen = set("units:" + uid for uid in v["units"])
+            seen.update("cities:" + key for key in v["cities"])
+            seen.update(ref for ref, *_ in v.get("visibleEnemies", ()))
+            v["animationActions"] = [
+                a for a in observed_actions if "units:" + str(a.get("unit")) in seen
+                and (a["type"] == "BUILD" or (a["type"] == "ATTACK" and (
+                    a.get("target") in seen or str(a.get("target")).startswith("units:" + player)
+                )))
+            ]
         for ref, *_ in v.get("visibleEnemies", ()):
             group, key = ref.split(":", 1)
             piece = w[group][key]
             v["visibleMaxHp"][ref] = city_max_hp(w, piece) if group == "cities" else unit_max_hp(piece)
         v["economyAdvisor"] = economy_advisor(w, viewer)
         if human:
+            if w.get("network_version"):
+                from engine.relations import relation
+                v["relations"] = {other: relation(w, viewer, other) for other in v["neighbors"]}
             v["council"] = council_data(w, viewer, v)
             v["adminOptions"] = legal_admin(w, viewer) if not w.get("winner") and viewer in w.get("civs", {}) else []
             if modern:
@@ -253,7 +268,8 @@ async def create(mode:str="human",seed:int=19,player:str="A",difficulty:str=HARD
         raise HTTPException(400, f"Unbekannter Schwierigkeitsgrad: {difficulty!r}. Erlaubt: {', '.join(LEVELS)}.")
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
-                disease=disease, map_size=map_size, human_player=player if mode=="human" else None)
+                disease=disease, map_size=map_size, human_player=player if mode=="human" else None,
+                network=True)
     w["player"]=player
     for side in sorted(w["civs"]):
         register_diplomacy_contacts(w, side)
@@ -457,6 +473,12 @@ async def manage_endpoint(request:Request):
     actions = payload.get("actions")
     if not isinstance(game, str) or not game or not isinstance(actions, list):
         raise HTTPException(422, "game und actions (Liste) sind erforderlich")
+    # Normalize at the API boundary so validation and replay share the same orders.
+    aliases = {"SET_PRODUCTION": "PRODUCE", "SET_RESEARCH": "RESEARCH"}
+    for order in actions:
+        if not isinstance(order, dict) or not isinstance(order.get("type"), str):
+            raise HTTPException(422, "Verwaltungsbefehl mit Typ erforderlich")
+        order["type"] = aliases.get(order["type"], order["type"])
     async with lock:
         idx, mode, world, _ = load(game)
         player = world.get("player", "A")

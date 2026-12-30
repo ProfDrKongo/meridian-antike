@@ -86,6 +86,11 @@ def _city_goal(w, c):
 
 
 def _diplomacy(w, c, mode, target, options):
+    if w.get("network_version"):
+        from engine.relations import accepts
+        options = [a for a in options if a["mode"] != "REJECT"
+                   and (a["mode"] != "WAR" or (mode == "ATTACK" and a["other"] == target))
+                   and accepts(w, c, a["other"], a["mode"])]
     if mode == "ATTACK":
         # Do not open an unrelated front or declare war without an explicit target.
         return next((a for a in options if a["other"] == target and a["mode"] == "WAR"), None)
@@ -135,10 +140,18 @@ def _local_projects(w, town):
         risk = disease.state(town)["risk"]
         if risk["cholera"] >= 40 or disease.hygiene(town, 1) < 50:
             items.extend(["Brunnen", "Abwasserkanal"])
-        if risk["malaria"] >= 40 and disease.swamp_tiles(w, town):
-            items.append("Entwässerung")
-        if risk["pest"] >= 40 and disease.pasture_tiles(w, town):
-            items.append("Speicherhof")
+        if w.get("network_version") == 1:
+            # Forecast the next own turn; protect the busiest source first.
+            triggers = disease.triggers(w, town)
+            projects = {"malaria": "Entwässerung", "pest": "Speicherhof"}
+            for bar in sorted(projects, key=lambda k: -(risk[k] + triggers[k])):
+                if risk[bar] + triggers[bar] >= 40 and triggers[bar]:
+                    items.append(projects[bar])
+        else:
+            if risk["malaria"] >= 40 and disease.swamp_tiles(w, town):
+                items.append("Entwässerung")
+            if risk["pest"] >= 40 and disease.pasture_tiles(w, town):
+                items.append("Speicherhof")
     if w.get("culture_victory"):
         items.extend(["Theater", "Festplatz", "Heiligtum", "Tempel"])
     if town["pop"] < 5:

@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council8'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council9'
 import {
   formatNetworkError,
   formatSaveLoadError,
@@ -91,10 +91,11 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
-import {createWorld} from './world.js?v=maps4'
+import {createWorld} from './world.js?v=maps5'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
-import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish1'
-import {diseaseState, phaseText, riskText} from './seuchen.mjs?v=seuchen2'
+import {showCourt, showHighCity, highOrder, monumentIcon} from './high-cultures.mjs?v=polish3'
+import {appendRelations} from './relation-panel.mjs?v=relations1'
+import {diseaseState, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen3'
 import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
 
 let world, latestMap
@@ -1061,7 +1062,7 @@ function controls() {
   $('back').disabled ||= state.n === 0
   $('next').disabled ||= state.n === head
   $('live').disabled ||= state.n === head
-  $('go').disabled ||= state.n !== head || !!state.winner
+  $('go').disabled ||= state.n !== head || !!state.winner || (human() && manageBusy)
   $('undo').disabled ||= !plan.length
   $('undo').hidden = !human()
   $('auto').hidden = state.mode !== 'arena'
@@ -1099,7 +1100,7 @@ function controls() {
       openCount,
     })
     $('end-turn').hidden = endBtn.hidden
-    $('end-turn').disabled = endBtn.disabled
+    $('end-turn').disabled = endBtn.disabled || (human() && manageBusy)
     $('end-turn').textContent = endBtn.label
     $('end-turn').title = endBtn.title
     $('end-turn').classList.toggle('is-turn-ready', !endBtn.disabled && openCount === 0)
@@ -1284,6 +1285,7 @@ function seek(n) {
 }
 
 function step({manualEndTurn = false} = {}) {
+  if (human() && manageBusy) return
   // Runde 1 erfordert die erste Forschung und einen Besuch im Baumenü.
   if (round1GateBlocksTurnEnd()) return
   if (!manualEndTurn && atLiveTurn() && openProduction.length) {
@@ -1689,7 +1691,9 @@ productionNotice.id = 'production-notice'
 productionNotice.type = 'button'
 productionNotice.hidden = true
 productionNotice.onclick = () => {
-  if (openProduction.length) openCityMenu(openProduction[0], true)
+  if (!canManageOwnRealm() || !openProduction.length) return
+  if ($('city-menu').open) selectCityInMenu(openProduction[0])
+  else openCityMenu(openProduction[0], true)
 }
 $('go').before(productionNotice)
 
@@ -1704,7 +1708,7 @@ function observeCityProduction() {
   pendingCityMenus = queue.waiting
   productionNotice.hidden = !openProduction.length
   productionNotice.textContent = 'Produktion offen (' + openProduction.length + ')'
-  productionNotice.disabled = manageBusy || (busy && human())
+  productionNotice.disabled = busy && human()
   if (cityMenuId && $('city-menu').open) {
     if (!state.v.cities?.[cityMenuId] || state.v.cities[cityMenuId].c !== state.player) {
       dismissCityMenu()
@@ -1848,7 +1852,7 @@ function renderCityProductionOptions(cityId, city) {
 
   const allOpts = adminOptions()
   const hasServerAdminOpts = Array.isArray(state.v.adminOptions)
-  const isDiseaseMode = Boolean(state.v.disease?.enabled)
+  const isDiseaseMode = Boolean(city.disease || state.v.disease?.enabled)
   const town = state.v.culture?.towns?.[cityId] || null
   const cityTileMap = new Map([
     ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
@@ -2470,6 +2474,8 @@ function renderCityMenu(cityId) {
     if (dState || town) {
       healthSection.hidden = false
       if (town) add(healthBody, 'small', 'Gesundheit ' + town.health + ' · Stabilität ' + (town.stability > 0 ? '+' : '') + town.stability)
+      const advice = healthAdvice(city)
+      if (advice) add(healthBody, 'div', advice, 'health-advice')
       if (dState) add(healthBody, 'small', ' · Seuche: ' + phaseText(dState), dState.phase === 'crisis' ? 'high-alert' : 'muted')
     } else {
       healthSection.hidden = true
@@ -2700,7 +2706,7 @@ function showMap(focus = false) {
       return values?.some(Boolean) ? label + ' · ' + yields(values) : label
     },
     grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
-    turn: state.n, round: state.round, plan: [...plan], actions: state.event?.actions || [],
+    turn: state.n, round: state.round, plan: [...plan], actions: v.animationActions || state.event?.actions || [],
     feedback: {seq: feedbackSeq, items: pendingMapFeedback},
     culture: v.culture, resources: v.resources, roads: v.roads, tradeLinks: tradeLinks(v.contracts),
     improvements: v.improvements || {}, improvementTypes: improvements,
@@ -3294,6 +3300,7 @@ const DIPLOMACY_SPEECH_LINES = {
   GREET: other => leaderName(viewer()) + ' entbietet Euch feierliche Grüße, ' + leaderName(other) + '.',
   GIFT: other => leaderName(other) + ', wir überreichen Euch ein Staatsgeschenk von 3 Gold als Zeichen unserer Wertschätzung.',
   OPEN_BORDERS: other => leaderName(other) + ', lasst uns offene Grenzen zum Wohle beider Reiche vereinbaren.',
+  NON_AGGRESSION: () => 'Wir schlagen einen Nichtangriffspakt für fünf Runden vor.',
   TRADE_PACT: other => leaderName(other) + ', schließen wir ein Handelsabkommen — Karawanen und +3 Gold für beide Seiten!',
   DEMAND_TRIBUTE: other => 'Beugt Euch unserer Stärke, ' + leaderName(other) + ', und zahlt sofort 3 Gold Tribut!',
   MAKE_PEACE: other => 'Genug Blut ist geflossen, ' + leaderName(other) + ' — schließen wir sofort Frieden und Waffenstillstand.',
@@ -3449,14 +3456,21 @@ function renderDiplomacyActions(other) {
     items.unshift({type: 'GREET', label: 'Gruß senden', hint: 'Kontakt aufnehmen · +3 Beziehung'})
   }
   if (!atWar) {
+    const ties = state.v.relations?.[other]
+    if (ties) {
+      const active = ties.pactUntil >= state.round
+      items.push({type:'NON_AGGRESSION', label:'Nichtangriffspakt',
+        hint:active ? 'Bis Runde ' + ties.pactUntil : '5 Runden · Bruch schadet dem Vertrauen', disabled:active})
+    }
+    const cut = ties && !ties.links.length
     items.push(
       {
         type: 'TRADE_PACT',
         label: incomingTrade ? '🤝 Handelsangebot annehmen (+3 Gold)' : '🤝 Handelsabkommen (+3 Gold)',
-        hint: tradeCooldown > 0
+        hint: cut ? 'Straße oder Hafenverbindung fehlt' : tradeCooldown > 0
           ? 'Handelspause noch ' + tradeCooldown + ' R'
           : 'Sofort +3 Gold für beide Reiche (ab Beziehung −10)',
-        disabled: tradeCooldown > 0,
+        disabled: Boolean(cut || tradeCooldown > 0),
       },
       {
         type: 'OPEN_BORDERS',
@@ -3527,7 +3541,7 @@ function renderDiplomacyModal(other = activeDiplomacyCiv) {
   if (!other || !state.profiles[other]) return false
   const record = diplomacyRecord(other)
   const status = diplomacyStatus(other)
-  const relation = Math.max(-100, Math.min(100, Number(record?.relation) || 0))
+  const relation = Math.max(-100, Math.min(100, Number(state.v.relations?.[other]?.score ?? record?.relation) || 0))
   const met = Boolean(record?.met || state.v.neighbors?.includes(other))
   const portrait = $('diplomacy-portrait')
   portrait.src = leaderPortraits[other]
@@ -3545,6 +3559,7 @@ function renderDiplomacyModal(other = activeDiplomacyCiv) {
   const eventNote = $('diplomacy-event-note')
   eventNote.textContent = activeDiplomacyEvent ? diplomacyEventLabel(activeDiplomacyEvent) : record?.last_summary || ''
   eventNote.hidden = !eventNote.textContent
+  appendRelations(eventNote.parentElement, state.v.relations?.[other], state.round)
   $('diplomacy-send').disabled = state.mode !== 'human' || diplomacyChatBusy
   $('diplomacy-chat-input').disabled = state.mode !== 'human' || diplomacyChatBusy
   $('diplomacy-send').textContent = diplomacyChatBusy ? 'Sende…' : 'Senden'
@@ -3712,7 +3727,7 @@ function showDiplomacy() {
     add(body, 'strong', leaderName(realm))
     const status = war ? 'WAR' : contact ? record?.status || 'PEACE' : 'UNKNOWN'
     add(body, 'span', profileName(realm) + ' · ' + diplomacyStatusLabel(status), 'muted')
-    if (record?.met) add(body, 'span', 'Beziehung ' + record.relation + ' · Kontakt seit Runde ' + record.met_round, 'muted')
+    if (record?.met) add(body, 'span', 'Beziehung ' + (state.v.relations?.[realm]?.score ?? record.relation) + ' · Kontakt seit Runde ' + record.met_round, 'muted')
     if (record?.tribute_due) add(card, 'p', 'Tributforderung · ' + record.tribute_due + ' Gold', 'offer')
     for (const deal of partnerDeals(v.contracts, observer, realm)) add(card,'p',dealSummary(deal),'offer')
     const offers = (v.offers || []).filter(([from, to]) =>
@@ -3776,6 +3791,12 @@ function showStats() {
         : ''
       add(card, 'p', 'Forschung: ' + faction.goal + ' · ' + faction.science + ' / ' + target + ' Wissen' + qTail)
       addBar(card, faction.science, target, 'progress-sci')
+    } else if (realm === state.player && canManageOwnRealm() && adminOptions().some(a => a.type === 'RESEARCH')) {
+      const button = add(card, 'button', 'Forschung frei')
+      button.type = 'button'
+      button.id = 'research-notice'
+      button.setAttribute('aria-controls', 'science-menu')
+      button.onclick = openScienceMenu
     } else {
       add(card, 'p', 'Forschung frei', 'muted')
     }

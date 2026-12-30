@@ -3,10 +3,11 @@ import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs'
 import {routes} from './world-routes.js?v=7'
-import {motion} from './world-motion.js?v=units3'
+import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=1'
+import {paintUnit} from './world-unit-paint.mjs?v=1'
 import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=civ4'
-import {drawCityBanner} from './city-banner.mjs?v=civ4'
+import {drawCityBanner} from './city-banner.mjs?v=civ5'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
 import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites2'
@@ -57,9 +58,10 @@ export function createWorld(host, fallback, forceCPU=false) {
   const hemi = new T.HemisphereLight(0xfffaff,0xaaa0a0,1.65)
   scene.add(sun,sun.target,hemi)
   const sky = climate(T,scene,sun,hemi)
-  const traffic = new T.Group(), effects = new T.Group()
-  scene.add(traffic,effects)
-  let travel, routeKey, transition, shifts, library, currentSeason
+  const traffic = new T.Group()
+  scene.add(traffic)
+  const animation=unitAnimator()
+  let travel, routeKey, shifts, library, currentSeason
   function rebuildPlants(){
     release(vegetation)
     flora=nature(T,vegetation,cells,ground.height,library)
@@ -448,8 +450,8 @@ export function createWorld(host, fallback, forceCPU=false) {
     if(cells[hover]) outline(cells[hover],'#fff9de',1.3,.93)
     const cityCells=new Set(data.pieces.filter(p=>p.k==='Stadt').map(p=>p.p))
     const spriteStacks=new Map()
-    for(const p of data.pieces){
-      if(!cells[p.p] || p.k==='Stadt') continue
+    for(const {piece:p} of animation.poses.values()){
+      if(!cells[p.p]) continue
       if(!spriteStacks.has(p.p)) spriteStacks.set(p.p,[])
       spriteStacks.get(p.p).push(p)
     }
@@ -459,24 +461,36 @@ export function createWorld(host, fallback, forceCPU=false) {
       const visible=stack.slice(0,5)
       visible.forEach((p,i)=>{
         const entry=resolveMapSprite(p.k,p.c)
-        const img=loadedSpriteImage(entry)
-        if(!entry || !img) return
+        const base=animation.poses.get(p.id)
+        const pose={...base, target:base.target ? point(base.target.x,base.target.z,.04) : null}
+        if(base.elapsed<0) pose.state='idle'
+        let img=loadedSpriteImage(entry)
+        const sheet=(UNIT_SHEETS[p.c+':'+p.k] || UNIT_SHEETS[p.k])?.[pose.state]
+        if(sheet && img && !pose.reduced){
+          const strip=loadSpriteUrl(sheet.src)?.img
+          pose.frame=strip?.complete && sheetFrame(sheet,strip,pose.progress)
+          if(pose.frame) img=strip
+        }
         const slot=unitSpriteSlot(i,visible.length,inside)
-        const shift=shifts?.get(p.id)?.offset
+        const shift=pose.state==='move' && shifts?.get(p.id)?.offset
         const wx=c.x+slot.dx+(shift?.x||0)
         const wz=c.z+slot.dz+(shift?.z||0)
         const [sx,sy]=point(wx,wz,.04)
         const color=data.colors[p.c] || '#eed7a6'
+        if(!img){
+          if(pose.state!=='idle') paintUnit(ctx,{sx,sy,p,slot},pose,scale)
+          return
+        }
         const rect=computeSpriteDrawRect({
           x:sx, y:sy, hexScale:scale,
-          imgWidth:img.naturalWidth, imgHeight:img.naturalHeight,
+          imgWidth:pose.frame?.[2] || img.naturalWidth, imgHeight:pose.frame?.[3] || img.naturalHeight,
           entry, unitScale:slot.unitScale,
         })
-        drawList.push({sx,sy,rect,img,p,slot,color})
+        drawList.push({sx,sy,rect,img,p,slot,color,pose})
       })
     }
     drawList.sort((a,b)=>a.sy-b.sy)
-    for(const {sx,sy,rect,img,p,slot,color} of drawList){
+    for(const {sx,sy,rect,img,p,slot,color,pose} of drawList){
       ctx.save()
       ctx.beginPath()
       ctx.ellipse(sx,sy,Math.max(8,scale*.34*slot.unitScale),Math.max(4,scale*.15*slot.unitScale),0,0,Math.PI*2)
@@ -489,7 +503,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         ctx.globalAlpha=0.72
         ctx.filter='grayscale(45%) brightness(88%)'
       }
-      ctx.drawImage(img,rect.dx,rect.dy,rect.dw,rect.dh)
+      paintUnit(ctx,{sx,sy,rect,img,p,slot,color},pose,scale)
       ctx.restore()
     }
     // Pass 1: unit HP bars, fortification badges, ready/skipped markers.
@@ -644,22 +658,19 @@ export function createWorld(host, fallback, forceCPU=false) {
     if(!dirty && !hasPulse && !hasFloaters && ((reduced.matches && !flight) || now-last<(cpu?125:spare()?65:32))) return
     if(!dirty && (hasPulse || hasFloaters) && now-last<(cpu?90:32)) return
     try {
+      const dt=last ? (now-last)/1000 : 0
       last=now
       const t=reduced.matches?0:now/1000
       if(flight) flyOver(now)
       if(dirty) view()
       ground.animate?.(t)
-      if(transition){
-        shifts=reduced.matches?null:transition(t)
-        if(!shifts){transition=null;release(effects)}
-        dirty=true
-      }
+      shifts=animation.advance(dt,reduced.matches,angle)
       const light=atmosphere(t)
       flora?.(t,zoom,camera,currentSeason)
       actors?.(t,shifts,light,spare())
       travel?.(t)
       renderer.render(scene,camera)
-      if(dirty || hasPulse || hasFloaters) overlayMap(t)
+      if(dirty || hasPulse || hasFloaters || !reduced.matches) overlayMap(t)
       dirty=false
     } catch(e){pause();fallback(e)}
   }
@@ -739,14 +750,8 @@ export function createWorld(host, fallback, forceCPU=false) {
       travel=routes(T,traffic,data,cells,ground.height)
       routeKey=network
     }
-    if(fresh || before.turn!==data.turn || before.plan.length!==data.plan.length){
-      release(effects)
-      transition=shifts=null
-      if(!fresh && !reduced.matches && (data.turn===before.turn+1 ||
-        (data.turn===before.turn && data.plan.length>before.plan.length))){
-        transition=motion(T,effects,before,data,cells,ground.height)
-      }
-    }
+    animation.sync(before,data,cells,reduced.matches)
+    shifts=animation.advance(0,reduced.matches,angle)
     const readyKinds=readySpriteKinds()
     const nextSpriteKey=[...readyKinds].sort().join(',')
     const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources,nextSpriteKey,spriteRevision])
@@ -1028,13 +1033,11 @@ export function createWorld(host, fallback, forceCPU=false) {
     outCanvas.width = Math.round(cssW * ratio)
     outCanvas.height = Math.round(cssH * ratio)
 
-    const savedEffects = effects.visible
     const savedFogColor = haze.color.getHex()
     const savedFogNear = haze.near
     const savedFogFar = haze.far
 
     try {
-      effects.visible = false
       const snapPitch = T.MathUtils.degToRad(36)
       const snapYaw = -0.14
       const snapDist = 8.4
@@ -1097,7 +1100,6 @@ export function createWorld(host, fallback, forceCPU=false) {
       console.warn('3D-Stadtansicht Fallback:', err)
       return null
     } finally {
-      effects.visible = savedEffects
       haze.color.setHex(savedFogColor)
       haze.near = savedFogNear
       haze.far = savedFogFar

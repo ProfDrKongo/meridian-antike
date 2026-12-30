@@ -1,6 +1,8 @@
 // Civ-3-inspired compact 2D city banner rendered on the overlay canvas
 // on top of all units so garrisons and neighbors never obscure city info.
 
+import {DISEASE_NAMES, diseaseState} from './seuchen.mjs?v=seuchen3'
+
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
 function roundedRect(ctx, x, y, w, h, r) {
@@ -62,6 +64,14 @@ export function formatCityBanner(piece, {showCulture = false, town = null} = {})
   }
 
   const isOwn = piece?.isOwn !== false && 'build' in (piece || {})
+  const health = isOwn && diseaseState(piece)
+  let alert = null
+  if (health && DISEASE_NAMES[health.focus]) {
+    const name = DISEASE_NAMES[health.focus]
+    const risk = health.risk?.[health.focus] ?? 0
+    if (health.phase === 'crisis') alert = {label: '⚠ ' + name + ' · Ausbruch', crisis: true}
+    else if (health.phase === 'warning') alert = {label: '⚠ ' + name + ' ' + risk + '/100', crisis: false}
+  }
   let prodText = '–'
   let prodIdle = true
   if (isOwn) {
@@ -78,6 +88,7 @@ export function formatCityBanner(piece, {showCulture = false, town = null} = {})
   }
 
   return {
+    alert,
     popText,
     isCapital,
     nameText,
@@ -212,6 +223,24 @@ export function drawCityBanner(ctx, {
   ctx.textAlign = 'left'
   ctx.fillStyle = info.prodIdle ? '#a49681' : '#e8d5b3'
   ctx.fillText(info.prodText, left + badgeW + padX, row2Y)
+
+  // Attach a high-contrast tab without covering the city name, HP or production.
+  if (info.alert) {
+    ctx.font = 'bold ' + Math.max(10, subPx) + 'px system-ui, sans-serif'
+    const tabH = Math.max(16, halfH)
+    const tabW = Math.ceil(ctx.measureText(info.alert.label).width) + 10
+    const tabX = Math.max(2, left + totalW - tabW)
+    const tabY = top >= tabH + 2 ? top - tabH : top + h
+    roundedRect(ctx, tabX, tabY, tabW, tabH, rad)
+    ctx.fillStyle = info.alert.crisis ? '#a42e31' : '#ffc34c'
+    ctx.strokeStyle = '#172535'
+    ctx.lineWidth = 1.5
+    ctx.fill()
+    ctx.stroke()
+    ctx.textAlign = 'center'
+    ctx.fillStyle = info.alert.crisis ? '#fff9ec' : '#172535'
+    ctx.fillText(info.alert.label, tabX + tabW / 2, tabY + tabH / 2)
+  }
 
   // Optional green ready indicator dot when city/tile has an open action.
   if (ready) {

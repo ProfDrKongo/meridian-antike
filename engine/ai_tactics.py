@@ -1,5 +1,5 @@
 """One legal tactical order at a time, reevaluated after each simulated action."""
-from engine.game import CIVILIAN_UNITS, distance_on, owned, pair, sight, unit_hp
+from engine.game import CIVILIAN_UNITS, distance_on, owned, pair, sight, unit_max_hp
 from rules.catalog import UNITS
 
 
@@ -17,7 +17,7 @@ def threatened(w, c, p, visible=None):
 
 
 def _wounded(unit):
-    return 2 * unit["hp"] <= unit_hp(unit["k"]) + unit.get("bonus_hp", 0)
+    return 2 * unit["hp"] <= unit_max_hp(unit)
 
 
 def tactical_action(w, c, mode, target, options):

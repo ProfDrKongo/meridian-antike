@@ -16,6 +16,25 @@ export function diseaseState(city) {
   return state && state.phase ? state : null
 }
 
+const PREVENTION = {
+  pest: ['Speicherhof'],
+  malaria: ['Entwässerung'],
+  cholera: ['Brunnen', 'Abwasserkanal'],
+}
+
+export function healthAdvice(city) {
+  const state = diseaseState(city)
+  if (city?.isOwn === false || !state || !['signs', 'warning', 'crisis'].includes(state.phase)) return ''
+  const projects = PREVENTION[state.focus]
+  if (!projects) return ''
+  const next = projects.find(name => !city.buildings?.includes(name))
+  const name = DISEASE_NAMES[state.focus]
+  if (!next) return name + ' · ' + projects.join(' und ') + ' vorhanden'
+  if (city.build === next) return name + ' · ' + next + ' im Bau'
+  if (city.queue?.includes(next)) return name + ' · ' + next + ' geplant'
+  return name + ' vorbeugen · ' + next + ' bauen'
+}
+
 export const turnsText = n => n + (n === 1 ? ' Zug' : ' Züge')
 export const signedText = value => (value > 0 ? '+' : value < 0 ? '−' : '±') + Math.abs(value)
 

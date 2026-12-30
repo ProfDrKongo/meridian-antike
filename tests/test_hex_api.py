@@ -86,8 +86,8 @@ class HexAPI(unittest.TestCase):
             self.assertIn('id="start-screen"', response.text)
             self.assertIn('id="menu"', response.text)
             self.assertRegex(response.text, r"style\.css\?v=[\w.-]+")
-            self.assertIn("meridian_screens.js?v=maps1", response.text)
-            self.assertIn("meridian_screens.css?v=maps1", response.text)
+            self.assertIn("meridian_screens.js?v=maps2", response.text)
+            self.assertIn("meridian_screens.css?v=maps2", response.text)
             self.assertIn("imperium.css?v=portrait1", response.text)
             self.assertRegex(response.text, r'type="module" src="game\.js\?v=[\w.-]+"')
             self.assertIn('id="finance-menu"', response.text)
@@ -387,7 +387,13 @@ class HexAPI(unittest.TestCase):
                     async def slow_decide(world, model_name=None):
                         ai_started.set()
                         await ai_release.wait()
-                        return await real_decide(world, model_name=model_name)
+                        # Exercise the actual planning and merge logic independently of local model latency.
+                        def strategy_reply(request):
+                            return httpx.Response(200, json=dict(done=True, message=dict(
+                                content='{"mode":"RESEARCH","target":"Archiv","reason":"Wissen"}'
+                            )))
+                        async with httpx.AsyncClient(transport=httpx.MockTransport(strategy_reply)) as model:
+                            return await real_decide(world, client=model, model_name=model_name)
 
                     with patch.object(app, "decide", side_effect=slow_decide):
                         step_task = asyncio.create_task(

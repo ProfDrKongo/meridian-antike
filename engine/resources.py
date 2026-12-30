@@ -2,6 +2,8 @@
 from collections import Counter
 from random import Random
 
+from engine import network
+
 FOOD = {
     "Weizen": ("FARM", "IRRIGATION"), "Gerste": ("FARM", "IRRIGATION"),
     "Rinder": ("PASTURE",), "Schafe": ("PASTURE",),
@@ -79,16 +81,23 @@ def extra_builds(w, p):
 
 
 def domestic(w, c, center=None):
+    """Collect domestic goods on the national network or in one local district."""
     from engine.game import borders, improvement_at
     if w.get("economy_version") != 6:
         return {}
+    if center is not None:
+        centers = {center}
+    elif w.get("network_version") == 1:
+        centers = {w["cities"][key]["p"] for key in network.home_network(w, c)}
+    else:
+        centers = None  # pre-network games share goods across all cities
     land = borders(w)
     result = Counter()
     city_tiles = set()
     for town in w.get("cities", {}).values():
         p = town["p"]
         city_tiles.add(p)
-        if town["c"] == c and (center is None or p == center):
+        if town["c"] == c and (centers is None or p in centers):
             name = resource(w, p)
             if name in CATALOG:
                 result[name] += 1
@@ -97,16 +106,16 @@ def domestic(w, c, center=None):
         if p in city_tiles:
             continue
         town, owner = land.get(p, (None, None))
-        if owner == c and (center is None or town == center):
+        if owner == c and (centers is None or town in centers):
             name = resource(w, p)
             if improvement_at(w, p) in CATALOG.get(name, ()):
                 result[name] += 1
     return dict(result)
 
 
-def luxury(w, c):
+def luxury(w, c, center=None):
     from engine.contracts import supply
-    return min(3, len(LUXURY.keys() & supply(w, c).keys())) if w.get("economy_version") == 6 else 0
+    return min(3, len(LUXURY.keys() & supply(w, c, center).keys())) if w.get("economy_version") == 6 else 0
 
 
 def bonus(w, town):
@@ -115,7 +124,7 @@ def bonus(w, town):
     from engine.game import borders, improvement_at, road_at
     from rules.antike import WONDERS
     c = town["c"]
-    goods = supply(w, c)
+    goods = supply(w, c, town["p"])
     tech = w["civs"][c]["tech"]
     project = town.get("build")
     buildings = town.get("buildings", ())
@@ -137,8 +146,12 @@ def bonus(w, town):
         science += int("Papyrus" in goods and "Nilometer" in buildings)
         work += int("Stein" in goods and project in WONDERS)
     elif c == "B":
-        gold += int(any(road_at(w, p) for p, _ in local) and
-                    ("Pferde" in goods or "Satrapenpalast" in buildings))
+        if w.get("network_version") == 1:
+            linked = any(str(town["p"]) in (route["from"], route["to"])
+                         for route in network.connections(w, c))
+        else:
+            linked = any(road_at(w, p) for p, _ in local)
+        gold += int(linked and ("Pferde" in goods or "Satrapenpalast" in buildings))
     elif c == "C":
         work += int(any(k == "WORKS" for _, k in local))
         gold += int("Seide" in goods and "Akademie" in buildings)
@@ -181,7 +194,10 @@ def view(w, c, visible):
             preview = deepcopy(observed)
             apply(preview, c, action)
             previews.setdefault(unit, {})[action["improvement"]] = tile_yields(preview, w["units"][unit]["p"])
+    deals = w.get("contracts", [])
+    if w.get("network_version") == 1:
+        deals = [d for d in deals if network.connected(w, d["seller"], d["buyer"])]
     return dict(resources=deposits, resourceWorks=CATALOG, supply=supply(w, c), roads=roads,
                 luxury=luxury(w, c), buildPreview=previews, tileYields=yields,
                 citySupply={k: city_supply(w, town) for k, town in owned(w, c, "cities").items()},
-                contracts=[d for d in w.get("contracts", []) if c in (d["seller"], d["buyer"])])
+                contracts=[d for d in deals if c in (d["seller"], d["buyer"])])

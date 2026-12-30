@@ -1,6 +1,8 @@
 """Bilateral access to one domestic resource per side, without stockpiles."""
 from collections import Counter
 
+from engine import network
+
 OFFER_ROUNDS = 2
 CONTRACT_ROUNDS = 5
 GOLD_PRICE = 3
@@ -28,7 +30,8 @@ def _ledger(w, civ=None):
         seller, buyer = deal["seller"], deal["buyer"]
         link = pair(seller, buyer)
         if (deal["until"] <= w["round"] or link in w["wars"] or link in used_pairs
-                or seller not in w["civs"] or buyer not in w["civs"]):
+                or seller not in w["civs"] or buyer not in w["civs"]
+                or not network.connected(w, seller, buyer)):
             continue
         give, take = deal["give"], deal["take"]
         barter = deal["active"] and take != "Gold"
@@ -65,11 +68,19 @@ def trade_balance(w, c):
                 exportable=dict(+free[c]))
 
 
-def supply(w, c):
+def supply(w, c, center=None):
+    """Goods available nationally, or in one city at tile center.
+
+    Disconnected towns keep their own goods. Neither export reservations nor
+    imports reach them until a connection to the national network exists.
+    """
     from engine.resources import domestic
 
     if w.get("economy_version") != 6:
         return {}
+    if center is not None and w.get("network_version") == 1:
+        if str(center) not in network.home_network(w, c):
+            return domestic(w, c, center)
     if not w.get("contracts"):
         return domestic(w, c)
     deals, free = _ledger(w, c)
@@ -120,7 +131,8 @@ def options(w, c):
     payments = sorted(CATALOG)
     for other in contacts(w, c):
         link = pair(c, other)
-        if link in occupied or link in w["wars"] or embargo(w, c, other):
+        if (link in occupied or link in w["wars"] or embargo(w, c, other)
+                or not network.connected(w, c, other)):
             continue
         for give in goods:
             for take in payments:

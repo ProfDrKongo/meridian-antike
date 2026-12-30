@@ -1,4 +1,5 @@
-import {phaseText, riskText} from './seuchen.mjs?v=seuchen2'
+import {phaseText, riskText} from './seuchen.mjs?v=seuchen3'
+import {appendRelations, relationParts} from './relation-panel.mjs?v=relations1'
 import {terms} from './resources.mjs'
 
 export const advisors = [
@@ -71,8 +72,9 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
   const cities = Object.entries(v.cities || {}).filter(([, c]) => c.c === me)
   const units = Object.entries(v.units || {}).filter(([, u]) => u.c === me)
   const record = id => v.diplomacy?.[[me,id].sort().join('|')] || {}
+  const hasRelations = Boolean(v.relations)
   const known = Object.keys(profiles).filter(id => id !== me &&
-    (v.neighbors?.includes(id) || record(id).met || dealsWith(id)))
+    (v.neighbors?.includes(id) || record(id).met || dealsWith(id) || v.relations?.[id]))
   function dealsWith(id) {
     return v.contracts?.some(d => (d.seller === id && d.buyer === me) || (d.buyer === id && d.seller === me))
   }
@@ -139,20 +141,21 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
       const missingGoods = [...new Set([...(council.strategic || []), ...(council.luxury || [])])]
         .filter(g => (v.supply?.[g] ?? 0) === 0)
         .sort()
-      return report(goods.length + ' Güterarten · ' + routes.length + ' Straßenrouten' +
+      return report(goods.length + ' Güterarten · ' + routes.length + ' Handelsrouten' +
         (known.length ? '' : ' · Für den ersten Kontakt einen Herrscher unter Ausland (F4) wählen.'),
         table('Warenbilanz', ['Gut', 'Kategorie', 'Verfügbar', 'Einfuhr', 'Ausfuhr'],
           goods.map(g => [g, council.strategic?.includes(g) ? 'Strategisch' :
             council.luxury?.includes(g) ? 'Luxus' : 'Sonstige', v.supply?.[g] ?? 0, ...(balance ? [balance.imports?.[g] ?? 0, balance.exports?.[g] ?? 0] : flows[g] || [0, 0])])),
-        table('Handelspartner · Reich zum Verhandeln wählen', ['Reich', 'Geben → Erhalten', 'Status'],
+        table('Handelspartner · Reich zum Verhandeln wählen', ['Reich', 'Geben → Erhalten', 'Status', ...(hasRelations ? ['Verbindung'] : [])],
           known.map(id => {
             const d = deals.find(d => d.seller === id || d.buyer === id)
             return [partner(id), d ? terms(d, d.buyer === me) : unavailable,
               d ? dealStatus(d) : record(id).embargo_until > state.round
-                ? 'Handelssperre' + remaining(record(id).embargo_until) : status(id)]
+                ? 'Handelssperre' + remaining(record(id).embargo_until) : status(id),
+              ...(hasRelations ? [v.relations[id] ? relationParts(v.relations[id]).routes : unavailable] : [])]
           })),
-        table('Straßenrouten', ['Von', 'Nach', 'Länge', 'Gold/R'], routes.map(r =>
-          [v.cities?.[r.from]?.name || r.from, v.cities?.[r.to]?.name || r.to, r.length, r.gold])),
+        table('Handelsrouten', ['Von', 'Nach', 'Länge', 'Gold/R', 'Weg'], routes.map(r =>
+          [v.cities?.[r.from]?.name || r.from, v.cities?.[r.to]?.name || r.to, r.length, r.gold, r.kind === 'harbor' ? 'Hafenroute' : 'Straße'])),
         table('Export · Einfuhr ist nicht weiterverkaufbar', ['Gut', 'Eigenproduktion', 'Frei für Angebote'],
           goods.map(g => [g, balance?.domestic?.[g] ?? (balance ? 0 : unavailable),
             balance?.exportable?.[g] ?? (balance ? 0 : unavailable)])),
@@ -196,6 +199,7 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
         table('Beziehungen', ['Reich', 'Status', 'Beziehung', 'Erstkontakt', 'Abkommen und Angebote'], known.map(id => {
           const rec = record(id)
           const links = [
+            relationParts(v.relations?.[id], state.round).pact,
             rec.open_borders && 'Offene Grenzen',
             rec.tribute_due && 'Tribut gefordert · ' + rec.tribute_due + ' Gold',
             rec.embargo_until > state.round && 'Handelssperre' + remaining(rec.embargo_until),
@@ -205,20 +209,24 @@ export function advisorReport(index, state = {}, policy = {}, status = () => 'Ko
             ...deals.filter(d => d.seller === id || d.buyer === id)
               .map(d => dealStatus(d) + ' · ' + terms(d, d.buyer === me)),
           ].filter(Boolean)
-          return [partner(id), status(id), rec.relation, rec.met_round ? 'Runde ' + rec.met_round : unavailable,
+          return [partner(id), status(id), v.relations?.[id]?.score ?? rec.relation, rec.met_round ? 'Runde ' + rec.met_round : unavailable,
             links.join(' / ') || unavailable]
         })),
         table('Erstkontakt aufnehmen', ['Reich', 'Gesandtschaft'],
           Object.keys(profiles).filter(id => id !== me && !known.includes(id))
             .map(id => [partner(id), 'Gruß senden oder Gespräch beginnen'])),
-        table('Diplomatie-Matrix & Grenzdruck', ['Reich', 'Status', 'Handel', 'Offene Grenzen', 'Grenzdruck'],
+        table('Diplomatie-Matrix & Grenzdruck', ['Reich', 'Status', 'Handel', 'Offene Grenzen', 'Grenzdruck',
+          ...(hasRelations ? ['Einflüsse und Wege'] : [])],
           known.map(id => {
             const rec = record(id)
             const activeDeal = deals.some(d => d.active && (d.seller === id || d.buyer === id))
             const tradeLabel = rec.embargo_until > state.round ? 'Sperre' : activeDeal ? 'Aktiv' : 'Keiner'
             const borderLabel = rec.open_borders ? 'Ja' : 'Nein'
-            const pressure = rec.border_pressure ?? rec.pressure ?? (v.neighbors?.includes(id) ? 'Nachbar' : 'Fern')
-            return [partner(id), status(id), tradeLabel, borderLabel, pressure]
+            const relation = v.relations?.[id]
+            const pressure = relation?.factors?.border ?? rec.border_pressure ?? rec.pressure ?? (v.neighbors?.includes(id) ? 'Nachbar' : 'Fern')
+            const row = [partner(id), status(id), tradeLabel, borderLabel, pressure]
+            if (hasRelations) row.push(relation ? {relation, round: state.round, sortValue: relation.score} : unavailable)
+            return row
           })))
     case 4: {
       const goalsText = culture.goals
@@ -310,7 +318,9 @@ function renderReport(host, report, navigate) {
         const tr = element(body, 'tr')
         for (const value of row) {
           const cell = element(tr, 'td')
-          if (value?.kind) {
+          if (value?.relation) {
+            appendRelations(cell, value.relation, value.round)
+          } else if (value?.kind) {
             const btn = element(cell, 'button', value.label)
             btn.type = 'button'
             btn.onclick = () => navigate(value.kind, value.id)

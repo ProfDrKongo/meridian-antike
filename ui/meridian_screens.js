@@ -229,6 +229,13 @@
     updateDifficultyHint()
   }
 
+  // A queued in-game dialog must not enter the top layer over the start screen.
+  gameShell?.addEventListener?.('beforetoggle', event => {
+    if (!startScreen.hidden && event.newState === 'open' && event.target.matches('dialog')) {
+      event.preventDefault()
+    }
+  }, true)
+
   function showStart(options = {}) {
     realm.value = options.realm || 'A'
     updateLeaderPreview()
@@ -240,19 +247,16 @@
         : LOWEST_DIFFICULTY
       updateDifficultyHint()
     }
-    if (gameShell && typeof gameShell.querySelectorAll === 'function') {
-      for (const dlg of gameShell.querySelectorAll('dialog[open]')) {
-        dlg.close?.()
-      }
-    }
     continueButton.hidden = !options.canContinue
     message.textContent = ''
-    startScreen.hidden = false
-    gameShell.hidden = true
+    // Hide the HUD before the menu is revealed or a closing dialog restores focus.
     gameShell.inert = true
-    gameShell.setAttribute?.('aria-hidden', 'true')
+    gameShell.hidden = true
     document.body?.classList?.add('is-start-screen')
+    startScreen.hidden = false
+    for (const dlg of gameShell.querySelectorAll?.('dialog[open]') ?? []) dlg.close()
     realm.focus()
+    gameShell.setAttribute?.('aria-hidden', 'true')
   }
 
   function showGame() {
@@ -263,7 +267,11 @@
     document.body?.classList?.remove('is-start-screen')
     message.textContent = ''
     message.classList?.remove('is-error')
-    window.requestAnimationFrame?.(() => document.getElementById('menu')?.focus?.())
+    window.requestAnimationFrame?.(() => {
+      if (startScreen.hidden && !gameShell.hidden && !gameShell.querySelector?.('dialog[open]')) {
+        document.getElementById('menu')?.focus?.()
+      }
+    })
   }
 
   function setBusy(busy) {

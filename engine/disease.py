@@ -147,6 +147,13 @@ def already_helped(s):
     return s.get("helped", 0) == crisis_id(s)
 
 
+def _trade_endpoint(w, t):
+    """Only active routes serving this city contribute, never isolated roads."""
+    from engine.network import connections
+    city_id = str(t["p"])
+    return any(city_id in (r["from"], r["to"]) for r in connections(w, t["c"]))
+
+
 def triggers(w, t):
     """Auslöser des eigenen Zugs. Mehrfach gleiche Merkmale zählen einmal."""
     from engine.game import improvement_at
@@ -159,6 +166,9 @@ def triggers(w, t):
     if pasture and not s["paused"]:  # "Weide ruhen lassen" entfernt den Auslöser.
         pest = max(0, rules.STEP * (1 + int(t["pop"] >= 3))
                    - rules.STORE_CUT * (rules.STORE in buildings))
+    network = w.get("network_version") == 1
+    if network and rules.STORE not in buildings and _trade_endpoint(w, t):
+        pest += rules.TRADE_RISK
     spy = spy_state(s)
     if spy and spy.get("state") == "exposed":
         # Eingeschleppte Pest: Ratten zwischen den Marktständen, +20 je Zug.
@@ -171,6 +181,9 @@ def triggers(w, t):
           and any(p in cells and w["tiles"][p] == "Fluss" for p in w.get("delta", ()))):
         # Delta statt Sumpf: halber Schritt je Stadt, auch in der Regenzeit.
         malaria = rules.STEP // 2
+    elif (network and rules.DRAIN not in buildings and rainy(w["round"])
+          and any(w["tiles"][p] == "Aue" for p in cells)):
+        malaria = rules.FLOOD_RISK
     return dict(pest=pest, malaria=malaria, cholera=cholera(hygiene(t)))
 
 

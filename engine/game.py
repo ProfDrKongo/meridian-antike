@@ -319,13 +319,15 @@ def hex_map(w, rng, starts):
     w["delta"] = [mouth]
     return terrain
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium"):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", network=False):
     level_config = get_level_config(difficulty)
     rng = Random(seed)
     w = initial_world(seed, [])
     if map_size not in MAP_SIZES:
         raise ValueError("Unbekannte Kartengröße")
     size = MAP_SIZES[map_size]
+    if network:
+        w["network_version"] = 1
     w["map_size"] = map_size
     w["grid"] = dict(width=size.width, height=size.height, layout="odd-r")
     starts = size.starts
@@ -613,7 +615,20 @@ def _update_diplomacy(w, a, b, relation_delta=0, summary=None, **fields):
 def _apply_diplomacy_offer(w, c, other, mode):
     link = pair(c, other)
     incoming = [other, c, mode]
+    if mode == "TRADE" and w.get("network_version"):
+        from engine.network import connected
+        if not connected(w, c, other):
+            raise ValueError("Keine durchgehende Straße oder Hafenverbindung.")
     if mode == "WAR":
+        if w.get("network_version"):
+            record = _diplomacy_record(w, c, other)
+            if (record.get("pact_until", 0) >= w["round"] or record["trade_until"] > w["round"]
+                    or any(d["active"] and pair(d["buyer"], d["seller"]) == link
+                           for d in w.get("contracts", ()))):
+                breaches = record.setdefault("breaches", {})
+                breaches[c] = breaches.get(c, 0) + 1
+            record.update(war_since=w["round"], pact_until=0, trade_until=0)
+            w.get("trades", {}).pop(link, None)
         if link not in w["wars"]:
             w["wars"].append(link)
         contracts.cleanup(w)
@@ -634,6 +649,7 @@ def _apply_diplomacy_offer(w, c, other, mode):
         if mode == "PEACE":
             _diplomacy_record(w, c, other).pop("tribute_due", None)
             w["wars"].remove(link)
+            _diplomacy_record(w, c, other).pop("war_since", None)
             w.setdefault("war_peace", {})[link] = w["round"]
             _update_diplomacy(
                 w, c, other, 5, "Waffenstillstand vereinbart.",
@@ -772,7 +788,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
     """Deterministically execute a direct diplomacy button click with real consequences."""
     valid = (
         "FLATTER", "INSULT", "GREET", "GIFT", "OPEN_BORDERS",
-        "TRADE_PACT", "DEMAND_TRIBUTE", "MAKE_PEACE", "DECLARE_WAR", "REJECT",
+        "TRADE_PACT", "NON_AGGRESSION", "DEMAND_TRIBUTE", "MAKE_PEACE", "DECLARE_WAR", "REJECT",
     )
     if action_kind not in valid:
         raise ValueError(f"Unbekannte Diplomatieaktion: {action_kind}")
@@ -798,7 +814,18 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
     demand_text = None
     outcome = "APPLIED"
 
-    if action_kind == "FLATTER":
+    from engine.relations import accepts
+    if action_kind == "NON_AGGRESSION":
+        if not w.get("network_version") or at_war or record.get("pact_until", 0) >= w["round"]:
+            raise ValueError("Nichtangriffspakt derzeit nicht möglich.")
+        if accepts(w, other, player, "PACT"):
+            until = w["round"] + 5
+            reply = f"{title} stimmt einem Nichtangriffspakt bis einschließlich Runde {until} zu."
+            _update_diplomacy(w, player, other, 3, reply, pact_until=until)
+        else:
+            outcome = "REFUSED"
+            reply = f"{title} lehnt den Pakt ab. Es fehlt an Vertrauen."
+    elif action_kind == "FLATTER":
         if record.get("flattered_round") == w["round"]:
             _update_diplomacy(w, player, other, -2, "Übertriebene Schmeichelei durchschaut.")
             reply = f"{title} hebt die Hand: „{player_name}, hohle Lobeshymnen hörten wir in dieser Runde schon genug. Beweist Eure Freundschaft durch Taten oder Gold!“"
@@ -809,7 +836,9 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             _update_diplomacy(w, player, other, gain, "Hofschmeichelei wohlwollend aufgenommen.")
             if at_war:
                 reply = f"{title} nickt kühl: „Selbst im Krieg erkennt Ihr unsere Größe an, {player_name}. Vielleicht ist Frieden doch nicht unmöglich.“"
-            elif record["relation"] >= 16 and w["round"] >= max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0)):
+            elif (record["relation"] >= 16
+                  and w["round"] >= max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
+                  and (not w.get("network_version") or accepts(w, other, player, "TRADE"))):
                 triggered = "OFFER_TRADE"
                 demand_text = "Handelsabkommen: Beide Reiche erhalten sofort +3 Gold."
                 if [other, player, "TRADE"] not in w["offers"]:
@@ -874,7 +903,10 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         if w["round"] < trade_until:
             raise ValueError(f"Handelskarawanen ruhen noch bis Runde {trade_until}.")
         incoming_trade = [other, player, "TRADE"] in w["offers"]
-        if record["relation"] < -10 and not incoming_trade:
+        if w.get("network_version") and not accepts(w, other, player, "TRADE") and not incoming_trade:
+            outcome = "REFUSED"
+            reply = f"{title} lehnt ab. Prüft die Handelsverbindung und das Verhältnis der Reiche."
+        elif not w.get("network_version") and record["relation"] < -10 and not incoming_trade:
             _update_diplomacy(w, player, other, -1, "Handelsabkommen wegen schlechter Beziehung abgelehnt.")
             outcome = "REFUSED"
             reply = f"{title} lehnt ab: „Verbessert zuerst unser Verhältnis, {player_name} (aktuell {before_rel}, benötigt mindestens −10), bevor wir Karawanen senden.“"
@@ -911,7 +943,9 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
         if not at_war:
             raise ValueError("Es herrscht derzeit kein Krieg mit diesem Reich.")
         incoming_peace = [other, player, "PEACE"] in w["offers"]
-        if incoming_peace or record["relation"] >= -45 or my_units >= their_units:
+        willing = (accepts(w, other, player, "PEACE") if w.get("network_version")
+                   else record["relation"] >= -45 or my_units >= their_units)
+        if incoming_peace or willing:
             if not incoming_peace:
                 w["offers"].append([other, player, "PEACE"])
             _apply_diplomacy_offer(w, player, other, "PEACE")
@@ -970,8 +1004,8 @@ def improvement_at(w, p):
 def road_at(w, p):
     roads = w.get("roads", {})
     entry = roads.get(p, roads.get(str(p)))
-    if isinstance(entry, dict) and not entry.get("pillaged"):
-        return True
+    if isinstance(entry, dict):
+        return not entry.get("pillaged")
     return improvement_at(w, p) == "ROAD"
 
 def _fresh_water_near(w, p):
@@ -1034,71 +1068,27 @@ def tile_work_parts(w, p):
 
 def road_trade_routes(w, c):
     """Return sorted, JSON-safe active trade routes formed by unbroken ROAD chains."""
-    road_tiles = {
-        int(p) for p, entry in w.get("improvements", {}).items()
-        if isinstance(entry, dict) and entry.get("kind") == "ROAD" and not entry.get("pillaged")
-    } | {
-        int(p) for p, entry in w.get("roads", {}).items()
-        if isinstance(entry, dict) and not entry.get("pillaged")
-    }
-    if not road_tiles:
-        return []
-    # Map each road tile to a connected-component ID via deterministic BFS.
-    comp = {}
-    cid = 0
-    for start in sorted(road_tiles):
-        if start in comp:
-            continue
-        queue = [start]
-        comp[start] = cid
-        while queue:
-            cur = queue.pop(0)
-            for nxt in neighbors(w, cur):
-                if nxt in road_tiles and nxt not in comp:
-                    comp[nxt] = cid
-                    queue.append(nxt)
-        cid += 1
-
-    # Determine which road components touch each city (on the city tile or adjacent).
-    city_comps = {}
-    for city_id, town in sorted(w.get("cities", {}).items()):
-        touched = {
-            comp[q] for q in nearby_on(w, town["p"], 1) if q in comp
-        }
-        if touched:
-            city_comps[city_id] = touched
-
+    from engine.network import connections
     routes = []
-    city_ids = sorted(city_comps.keys())
-    for i, id_a in enumerate(city_ids):
-        city_a = w["cities"][id_a]
-        for id_b in city_ids[i + 1:]:
-            city_b = w["cities"][id_b]
-            if not (city_a["c"] == c or city_b["c"] == c):
-                continue
-            if not (city_comps[id_a] & city_comps[id_b]):
-                continue
-            other = city_b["c"] if city_a["c"] == c else city_a["c"]
-            if other != c and pair(c, other) in w.get("wars", ()):
-                continue
-            dist = distance_on(w, city_a["p"], city_b["p"])
-            bonus = 1 + (city_a["pop"] + city_b["pop"]) // 2 + dist // 4
-            if "Markt" in city_a.get("buildings", ()) or "Satrapenpalast" in city_a.get("buildings", ()):
-                bonus += 1
-            if "Markt" in city_b.get("buildings", ()) or "Satrapenpalast" in city_b.get("buildings", ()):
-                bonus += 1
-            if has_wonder(w, c, "Seidenstraßen-Tor"):
-                bonus += 1
-            if w.get("economy_version") == 6:
-                bonus += int(resources.luxury(w, c) > 0)
-                bonus += int((c == "B" and other != c) or (c == "D" and dist <= 5))
-            routes.append({
-                "from": id_a,
-                "to": id_b,
-                "civs": [city_a["c"], city_b["c"]],
-                "length": dist,
-                "gold": int(bonus),
-            })
+    for edge in connections(w, c):
+        city_a = w["cities"][edge["from"]]
+        city_b = w["cities"][edge["to"]]
+        other = city_b["c"] if city_a["c"] == c else city_a["c"]
+        dist = distance_on(w, city_a["p"], city_b["p"])
+        bonus = 1 + (city_a["pop"] + city_b["pop"]) // 2 + dist // 4
+        if "Markt" in city_a.get("buildings", ()) or "Satrapenpalast" in city_a.get("buildings", ()):
+            bonus += 1
+        if "Markt" in city_b.get("buildings", ()) or "Satrapenpalast" in city_b.get("buildings", ()):
+            bonus += 1
+        if has_wonder(w, c, "Seidenstraßen-Tor"):
+            bonus += 1
+        if w.get("economy_version") == 6:
+            bonus += int(resources.luxury(w, c) > 0)
+            bonus += int((c == "B" and other != c) or (c == "D" and dist <= 5))
+        route = dict(edge, length=dist, gold=int(bonus))
+        if not w.get("network_version"):
+            route.pop("kind")
+        routes.append(route)
     return routes
 
 
@@ -1410,8 +1400,10 @@ def legal(w,c):
     for k,(_,deps) in tech_catalog(c).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
             opts.append(dict(type="RESEARCH",tech=k))
+    from engine.network import connected
     for b in contacts(w,c):
         link = pair(c,b)
+        can_trade = connected(w, c, b)
         record = w.get("diplomacy", {}).get(diplomacy_pair_key(c,b), _diplomacy_defaults())
         outgoing = {offer[2] for offer in w["offers"] if offer[:2] == [c,b]}
         incoming = {offer[2] for offer in w["offers"] if offer[:2] == [b,c]}
@@ -1423,7 +1415,7 @@ def legal(w,c):
             if not record.get("open_borders") and record.get("relation", 0) >= -5:
                 opts.append(dict(type="OPEN_BORDERS", other=b))
             trade_until = max(record.get("trade_until", 0), w.get("trades", {}).get(link, 0))
-            if (w["round"] >= trade_until and record.get("relation", 0) >= -10
+            if (can_trade and w["round"] >= trade_until and record.get("relation", 0) >= -10
                     and not ({"TRADE", "TRADE_PACT"} & (outgoing | incoming))):
                 opts.append(dict(type="TRADE_PACT", other=b))
         elif "PEACE" not in outgoing:
@@ -1441,7 +1433,7 @@ def legal(w,c):
             modes = []
             if war_ready:
                 modes.append("WAR")
-            if w["round"] >= max(record.get("trade_until", 0), w.get("trades",{}).get(link,0)):
+            if can_trade and w["round"] >= max(record.get("trade_until", 0), w.get("trades",{}).get(link,0)):
                 modes.append("TRADE")
         for mode in modes:
             if [c,b,mode] not in w["offers"]:
@@ -1450,10 +1442,10 @@ def legal(w,c):
             opts.append(dict(type="DIPLOMACY",other=b,mode="REJECT"))
     return opts
 
-def _happiness_mult(w, civ=None):
+def _happiness_mult(w, civ=None, center=None):
     happy = _rule_value(w,"happiness_offset")
     if civ is not None:
-        happy += resources.luxury(w, civ)
+        happy += resources.luxury(w, civ, center)
         happy += w.get("civ_rules", {}).get(civ, {}).get("player", {}).get("happiness_offset", 0)
     if happy < -3:
         return 0.5
@@ -1523,7 +1515,7 @@ def income(w,t, *, base=False):
         result[2]+=2
     if w.get("economy_version") == 6:
         result = [a + b for a, b in zip(result, resources.bonus(w, t))]
-    mult = _happiness_mult(w, c)
+    mult = _happiness_mult(w, c, t['p'])
     result = [result[0]] + [int(value * mult) for value in result[1:]]
     policy = w["civs"][c].get("economy_policy", "BALANCED")
     if policy == "MERCANTILISM":
@@ -1575,7 +1567,7 @@ def work_breakdown(w, t):
         work_supply = resources.bonus(w, t)[1]
     subtotal = (t["pop"] + work_terrain + work_improvements
                 + work_buildings + work_wonders + work_supply)
-    mult = _happiness_mult(w, c)
+    mult = _happiness_mult(w, c, t['p'])
     scaled = int(subtotal * mult)
     policy = int(w["civs"][c].get("economy_policy", "BALANCED") == "WAR_ECONOMY")
     local = income(w, t)[1] - scaled - policy if civic.enabled(w) else 0
