@@ -383,14 +383,14 @@ class DiplomacyChatTests(unittest.TestCase):
             # Every single direct action & chat frame passes audit.verify()!
             self.assertEqual(verify("diplo-live"), 9)
 
-    def test_four_rulers_names_addressing_and_portraits(self):
+    def test_five_rulers_names_addressing_and_portraits(self):
         from engine.game import execute_diplomacy_interaction
-        expected = {"A": "Echnaton", "B": "Xerxes", "C": "Sunzi", "D": "Salomon"}
+        expected = {"A": "Echnaton", "B": "Xerxes", "C": "Sunzi", "D": "Salomon", "E": "K’inich Janaab’ Pakal"}
         for civ, leader in expected.items():
             self.assertEqual(ollama_client.PROFILES[civ]["leader"], leader)
         self.assertEqual(ollama_client.DYNASTIES, {
             "A": "ägyptisches Reich", "B": "Achämenidenreich",
-            "C": "Han-Dynastie", "D": "Königreich Israel",
+            "C": "Han-Dynastie", "D": "Königreich Israel", "E": "Hof von Palenque",
         })
 
         # Engine, API profiles and UI modules share one ruler-name source.

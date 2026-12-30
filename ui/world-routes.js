@@ -1,4 +1,4 @@
-import {visibleRoads} from './resources.mjs'
+import {visibleRoads} from './resources.mjs?v=marine1'
 import {isPavedRoad} from './world-roads.mjs?v=roads1'
 
 // Cosmetic traffic uses only cells, cities, and real built roads in the current visible frame.

@@ -1,4 +1,4 @@
-import {resolveBuildingAsset} from './project-info.mjs?v=info2'
+import {resolveBuildingAsset} from './project-info.mjs?v=info5'
 
 export function renderBuildRecommendations(host, {cityId, city, recommendations, options, add, resolveUnit, start}) {
   host.replaceChildren()

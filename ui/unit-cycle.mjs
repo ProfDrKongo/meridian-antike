@@ -31,7 +31,7 @@ export function createUnitCycleState() {
   }
 }
 
-const ACTIONABLE_UNIT_TYPES = new Set(['MOVE', 'ATTACK', 'BUILD', 'FOUND_CITY'])
+const ACTIONABLE_UNIT_TYPES = new Set(['MOVE', 'ATTACK', 'BUILD', 'FOUND_CITY', 'EMBARK'])
 
 export function hasActionableUnitOrder(unitId, options = []) {
   return options.some(action => action && action.unit === unitId && ACTIONABLE_UNIT_TYPES.has(action.type))

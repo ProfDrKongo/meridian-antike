@@ -184,7 +184,7 @@ class IsraelCivilizationTests(unittest.TestCase):
                     {"A": "ai", "B": "ai", "C": "ai"},
                 )
 
-                for bad in ("E", "israel", ""):
+                for bad in ("F", "israel", ""):
                     rejected = client.post(
                         f"/new?mode=human&player={bad}&seed=19&difficulty=emperor"
                     )

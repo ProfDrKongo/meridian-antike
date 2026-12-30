@@ -1,5 +1,5 @@
 import {stages, monument} from './world-civic.js?v=high7'
-import {visibleResources,visibleRoads} from './resources.mjs'
+import {visibleResources,visibleRoads} from './resources.mjs?v=marine1'
 import {buildRoadMeshes} from './world-roads.mjs?v=roads2'
 
 // One draw call per shape, including buildings and tiny details across all realms.
@@ -10,7 +10,7 @@ export function models(T, group, data, cells, height) {
   const transform = new T.Object3D()
   const chimneys = []
   const gold = '#ffbd43', wood = '#66391d', stone = '#e0b583', iron = '#263448'
-  const silk = {A:'#154ec0', B:'#ae1941', C:'#078882', D:'#4238b8', X:'#382e35'}
+  const silk = {A:'#154ec0', B:'#ae1941', C:'#078882', D:'#4238b8', E:'#26666b', X:'#382e35'}
   const pi = Math.PI
   let ox, oy, oz, scale
   function origin(x,z,s=1) {
@@ -59,7 +59,7 @@ export function models(T, group, data, cells, height) {
     const has=b=>piece.buildings?.includes(b)
     const festival=piece.golden||piece.festival
     const at=(x,z,s=1)=>origin(cell.x+x,cell.z+z,s)
-    const woodTone={A:'#9d693a',B:'#a95b3a',C:'#ae3824',D:'#815739'}[c]
+    const woodTone={A:'#9d693a',B:'#a95b3a',C:'#ae3824',D:'#815739',E:'#344e62'}[c]
     // A plaza with paving and a raised civic platform. Rooflines follow the local style.
     if(tier>=3||has('Festplatz')){
       for(let j=0;j<5;j++) for(let k=0;k<3;k++){
@@ -174,8 +174,8 @@ export function models(T, group, data, cells, height) {
   function city(piece,cell) {
     origin(cell.x,cell.z)
     const {c}=piece, cloth=silk[c] || iron
-    const plaster=c==='D'?'#f7f0df':c==='C'?'#f2dfc1':'#ffe1a0'
-    const roof=c==='D'?'#c9973e':c==='C'?'#193f50':c==='B'?'#1c6788':'#c88340'
+    const plaster=c==='E'?'#f2e7ca':c==='D'?'#f7f0df':c==='C'?'#f2dfc1':'#ffe1a0'
+    const roof=c==='E'?'#26767b':c==='D'?'#c9973e':c==='C'?'#193f50':c==='B'?'#1c6788':'#c88340'
     const tier=stages.indexOf(piece.stage)+1
     const has=b=>piece.buildings?.includes(b)
     const hasMarket=has('Markt')||has('Karawanserei')
@@ -245,6 +245,20 @@ export function models(T, group, data, cells, height) {
       box(gold,0,.70,0,.756,.025,.66)
       box(plaster,0,.733,0,.69,.038,.58)
       for(let i=-3;i<=3;i++) box(stone,i*.099,.79,.246,.05,.083,.05)
+    } else if (c==='E') {
+      // Raised limestone platform with a jade cornice and a broad stairway.
+      const tiers = has('Stufenpyramide') ? 6 : 3
+      for (let i=0;i<tiers;i++) {
+        const w=.72-i*.073
+        box(plaster,0,.19+i*.078,-.05,w,.08,w*.86)
+        box(stone,0,.223+i*.078,-.05,w+.012,.017,w*.86+.012)
+        box(plaster,0,.19+i*.078,.31-i*.036,.145,.076,.085)
+      }
+      const top=.15+tiers*.078
+      box('#235e67',0,top+.1,-.05,.275,.2,.2)
+      box(iron,0,top+.075,.054,.084,.15,.02)
+      box(roof,0,top+.215,-.05,.32,.045,.25)
+      box(plaster,0,top+.27,-.1,.204,.082,.046)
     } else if (c==='D') {
       // Jerusalem limestone Temple sanctuary with cedar bands & bronze pillars Boaz and Jachin
       box(plaster,0,.35,-.04,.46,.42,.56)
@@ -422,7 +436,7 @@ export function models(T, group, data, cells, height) {
     const {cloth, roof, plaster} = palette
     const has = b => built.includes(b)
     const at = (x, z, s = 1) => origin(cell.x + x, cell.z + z, s)
-    const woodTone = {A: '#9d693a', B: '#a95b3a', C: '#ae3824', D: '#815739'}[c] || wood
+    const woodTone = {A: '#9d693a', B: '#a95b3a', C: '#ae3824', D: '#815739', E: '#344e62'}[c] || wood
 
     // Ensure non-tiered cities also display Palace, Fountain, Temple/Shrine & Wonders
     if (!tier) {
@@ -480,7 +494,7 @@ export function models(T, group, data, cells, height) {
       }
     }
     // Hafenlager / Großer Leuchtturm: coastal wooden quay & stone breakwater facing adjacent Meer
-    if (has('Hafenlager') || piece.wonders?.includes('Großer Leuchtturm')) {
+    if ((has('Hafenlager') || has('Hafen')) || piece.wonders?.includes('Großer Leuchtturm')) {
       const seaNeighbor = cells.find(q => q !== cell && q.kind === 'Meer' && Math.hypot(q.x - cell.x, q.z - cell.z) < 1.76)
       if (seaNeighbor) {
         const ang = Math.atan2(seaNeighbor.z - cell.z, seaNeighbor.x - cell.x)
@@ -492,7 +506,7 @@ export function models(T, group, data, cells, height) {
         }
         box(stone, -Math.cos(ang) * .18, .10, -Math.sin(ang) * .18, .18, .16, .16, -ang)
         put('roof', '#9e5330', -Math.cos(ang) * .18, .21, -Math.sin(ang) * .18, .22, .07, .20, -ang)
-      } else if (has('Hafenlager')) {
+      } else if ((has('Hafenlager') || has('Hafen'))) {
         at(-.36, -.45)
         box(stone, 0, .085, 0, .27, .17, .21)
         put('roof', '#b86839', 0, .205, 0, .29, .08, .23)
@@ -514,7 +528,7 @@ export function models(T, group, data, cells, height) {
     }
 
     // Bibliothek / Schreibschule / Archiv / Stadtarchiv / Akademie / Lehrhaus: colonnaded hall of scrolls
-    if (has('Bibliothek') || has('Schreibschule') || has('Archiv') || has('Stadtarchiv') || has('Akademie') || has('Lehrhaus')) {
+    if (has('Bibliothek') || has('Schreibschule') || has('Archiv') || has('Stadtarchiv') || has('Akademie') || has('Lehrhaus') || has('Observatorium')) {
       at(-.19, -.54)
       box(stone, 0, .04, 0, .26, .08, .21)
       box(plaster, 0, .15, -.01, .21, .16, .16)
@@ -1315,7 +1329,14 @@ export function models(T, group, data, cells, height) {
       origin(cell.x+.254,cell.z+.22)
       for(let i=-1;i<=1;i++)
         put('pyramid',ore[name] || '#ac9479',i*.102,.079,i*.039,.165,i?.22:.325,.183,.47,i*.32)
-    }else if(name==='Fische' && !kind){
+    }else if(['Perlenbänke','Korallenriffe','Meersalz'].includes(name) && !kind){
+      origin(cell.x-.22,cell.z+.12)
+      for(let j=-1;j<=1;j++){
+        if(name==='Meersalz') put('pyramid','#edf5f2',j*.12,.07,0,.18,.17,.14)
+        else if(name==='Perlenbänke') ball('#e5eeff',j*.11,.07,j*.05,.10,.10,.10)
+        else box('#6ac1b1',j*.12,.09,.04,.055,.32,.08,0,j*.57)
+      }
+    }else if(['Fische','Fischschwarm','Thunfisch'].includes(name) && !kind){
       origin(cell.x-.233,cell.z+.16)
       for(const s of [-1,1]){
         ball('#c6e7ea',s*.082,.025,s*.075,.209,.078,.079,.26)
@@ -1352,6 +1373,11 @@ export function models(T, group, data, cells, height) {
         box('#56bfd2',j*.118+.057,.058,0,.029,.051,.502)
       }
       box('#56bfd2',0,.055,.237,.633,.067,.067)
+    }else if(imp.kind==='SALT_WORKS'){
+      for(const s of [-1,1]) box('#e4edea',s*.13,.09,0,.24,.055,.42)
+    }else if(imp.kind==='PEARL_DIVER'){
+      ball('#2c6e7c',0,.08,0,.63,.17,.23)
+      for(const s of [-1,0,1]) ball('#f6f3e7',s*.1,.18,0,.09,.09,.09)
     }else if(imp.kind==='FISHERY'){
       for(let j=-3;j<=3;j++) box('#b77a41',j*.081,.095,0,.074,.035,.28)
       for(const s of [-1,1]) box(wood,s*.204,.168,-.094,.039,.383,.039)

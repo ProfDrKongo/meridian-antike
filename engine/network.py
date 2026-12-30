@@ -5,11 +5,12 @@ from itertools import combinations
 
 def connections(w, c):
     from engine.game import neighbors, pair, road_at, water_tile
+    from engine.naval import is_city_blockaded
     towns = w["cities"]
     roads = {int(p) for key in ("roads", "improvements") for p in w.get(key, {})
              if road_at(w, int(p))}
-    ports = {key for key, t in towns.items() if "Hafenlager" in t.get("buildings", ())
-             and not t.get("harbor_pillaged")} if w.get("network_version") else set()
+    ports = {key for key, t in towns.items() if {"Hafen", "Hafenlager"}.intersection(t.get("buildings", ()))
+             and not t.get("harbor_pillaged") and not is_city_blockaded(w, t)} if w.get("network_version") else set()
     links = {}
     for kind, nodes in (("road", roads), ("harbor", ports)):
         if not nodes or (kind == "harbor" and len(ports) < 2):

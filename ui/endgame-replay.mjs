@@ -25,6 +25,7 @@ const DEFAULT_COLORS = {
   B: '#ff9284',
   C: '#79e0ff',
   D: '#a79eff',
+  E: '#86c9bd',
   X: '#c8a878',
 }
 

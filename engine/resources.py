@@ -21,6 +21,32 @@ LUXURY = {
 CATALOG = {**FOOD, **STRATEGIC, **LUXURY}
 EXTRA = {"PASTURE": (1, 1, 0, 0), "ORCHARD": (1, 0, 1, 0),
          "FISHERY": (2, 0, 0, 0), "WORKS": (0, 1, 1, 0)}
+
+# The land generator requires every CATALOG resource on land. Seed sea deposits independently.
+MARINE_FOOD = {
+    "Fischschwarm": ("FISHERY",),
+    "Korallenriffe": ("FISHERY",),
+    "Thunfisch": ("FISHERY",),
+}
+MARINE_LUXURY = {
+    "Perlenbänke": ("PEARL_DIVER",),
+    "Meersalz": ("SALT_WORKS",),
+}
+MARINE_CATALOG = {**MARINE_FOOD, **MARINE_LUXURY}
+# Base yields on coastal water tiles with a marine deposit (food, work, gold, science).
+MARINE_BASE_YIELDS = {
+    "Fischschwarm": (2, 0, 0, 0),
+    "Perlenbänke": (0, 0, 2, 0),
+    "Korallenriffe": (1, 0, 0, 1),
+    "Thunfisch": (2, 1, 0, 0),
+    "Meersalz": (0, 0, 2, 0),
+}
+MARINE_IMPROVED_BONUS = {
+    "FISHERY": (1, 0, 0, 0),
+    "PEARL_DIVER": (0, 0, 1, 0),
+    "SALT_WORKS": (0, 0, 1, 0),
+}
+MARINE_RESOURCE_LIST = tuple(MARINE_BASE_YIELDS)
 HABITAT = {
     "Aue": ("Weizen", "Gerste", "Rinder", "Pferde", "Schafe", "Seide"),
     "Forst": ("Holz", "Zedernholz", "Seide"),
@@ -68,7 +94,38 @@ def generate(w, starts, budget):
 
 
 def resource(w, p):
-    return w.get("resources", {}).get(str(p))
+    return w.get("resources", {}).get(str(p)) or w.get("marine_resources", {}).get(str(p))
+
+
+def marine_resource(w, p):
+    return w.get("marine_resources", {}).get(str(p))
+
+
+def generate_marine_resources(w, density: float = 1.0):
+    """Deterministically populate coastal sea tiles with marine resources."""
+    from engine.naval import is_coastal_water
+    rng = Random(int(w.get("seed", 19)) * 7919 + 41)
+    coastal = [p for p in range(len(w["tiles"])) if is_coastal_water(w, p)]
+    if not coastal:
+        return {}
+    rng.shuffle(coastal)
+    target = min(len(coastal), max(len(MARINE_RESOURCE_LIST), round(len(coastal) * 0.24 * density)))
+    chosen = coastal[:target]
+    result = {}
+    for idx, p in enumerate(chosen):
+        if idx < len(MARINE_RESOURCE_LIST):
+            name = MARINE_RESOURCE_LIST[idx]
+        else:
+            name = rng.choice(MARINE_RESOURCE_LIST)
+        result[str(p)] = name
+    return {str(p): result[str(p)] for p in sorted(int(k) for k in result)}
+
+
+def marine_builds(w, p):
+    name = marine_resource(w, p)
+    if not name:
+        return ()
+    return MARINE_CATALOG.get(name, ())
 
 
 def extra_builds(w, p):
@@ -82,7 +139,8 @@ def extra_builds(w, p):
 
 def domestic(w, c, center=None):
     """Collect domestic goods on the national network or in one local district."""
-    from engine.game import borders, improvement_at
+    from engine.game import borders, improvement_at, improvement_entry
+    from engine.naval import is_city_blockaded
     if w.get("economy_version") != 6:
         return {}
     if center is not None:
@@ -110,12 +168,27 @@ def domestic(w, c, center=None):
             name = resource(w, p)
             if improvement_at(w, p) in CATALOG.get(name, ()):
                 result[name] += 1
+    # Count each deposit once, even if a fishing boat and a port both serve it.
+    ports = {town["p"] for town in w["cities"].values()
+             if town["c"] == c and "Hafen" in town.get("buildings", ())
+             and not town.get("harbor_pillaged") and not is_city_blockaded(w, town)}
+    for key, name in w.get("marine_resources", {}).items():
+        p = int(key)
+        local, owner = land.get(p, (None, None))
+        if owner != c or (centers is not None and local not in centers) or w["tiles"][p] != "Meer":
+            continue
+        entry = improvement_entry(w, p)
+        if isinstance(entry, dict) and entry.get("pillaged"):
+            continue
+        if local in ports or improvement_at(w, p) in MARINE_CATALOG.get(name, ()):
+            result[name] += 1
     return dict(result)
 
 
 def luxury(w, c, center=None):
     from engine.contracts import supply
-    return min(3, len(LUXURY.keys() & supply(w, c, center).keys())) if w.get("economy_version") == 6 else 0
+    lux_keys = LUXURY.keys() | MARINE_LUXURY.keys()
+    return min(3, len(lux_keys & supply(w, c, center).keys())) if w.get("economy_version") == 6 else 0
 
 
 def bonus(w, town):
@@ -128,8 +201,8 @@ def bonus(w, town):
     tech = w["civs"][c]["tech"]
     project = town.get("build")
     buildings = town.get("buildings", ())
-    food = int(bool(FOOD.keys() & goods.keys()))
-    gold = int(bool(LUXURY.keys() & goods.keys()) and "Markt" in buildings)
+    food = int(bool((FOOD.keys() | MARINE_FOOD.keys()) & goods.keys()))
+    gold = int(bool((LUXURY.keys() | MARINE_LUXURY.keys()) & goods.keys()) and "Markt" in buildings)
     science = int(("Archiv" in tech and "Papyrus" in goods) or
                   ("Maurer" in tech and "Kupfer" in goods and "Zinn" in goods))
     work = int(any(ore in goods and project in projects for ore, projects in (
@@ -166,7 +239,7 @@ def city_supply(w, town):
     local = domestic(w, town["c"], town["p"])
     food = income(w, town)[0]
     terrain = Counter(w["tiles"][p] for p, (center, _) in borders(w).items() if center == town["p"])
-    health = int(bool(FOOD.keys() & local.keys())) + int("Aquädukt" in town.get("buildings", ()))
+    health = int(bool((FOOD.keys() | MARINE_FOOD.keys()) & local.keys())) + int("Aquädukt" in town.get("buildings", ()))
     if w.get("culture_version") == 7:
         from engine.culture import effects
         health += effects(w, town)["health"]
@@ -181,6 +254,7 @@ def view(w, c, visible):
     if w.get("economy_version") != 6:
         return {}
     deposits = {p: resource(w, p) for p in sorted(visible) if resource(w, p)}
+    marine_deposits = {p: marine_resource(w, p) for p in sorted(visible) if marine_resource(w, p)}
     roads = {int(p): entry for p, entry in w.get("roads", {}).items() if int(p) in visible}
     # Do not expose a road just beyond sight through a neighbor's yield.
     observed = dict(w, roads={str(p): entry for p, entry in roads.items()},
@@ -197,7 +271,8 @@ def view(w, c, visible):
     deals = w.get("contracts", [])
     if w.get("network_version") == 1:
         deals = [d for d in deals if network.connected(w, d["seller"], d["buyer"])]
-    return dict(resources=deposits, resourceWorks=CATALOG, supply=supply(w, c), roads=roads,
+    return dict(resources=deposits, marineResources=marine_deposits,
+                resourceWorks={**CATALOG, **MARINE_CATALOG}, supply=supply(w, c), roads=roads,
                 luxury=luxury(w, c), buildPreview=previews, tileYields=yields,
                 citySupply={k: city_supply(w, town) for k, town in owned(w, c, "cities").items()},
                 contracts=[d for d in deals if c in (d["seller"], d["buyer"])])

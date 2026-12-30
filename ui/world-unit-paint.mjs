@@ -1,4 +1,5 @@
 /** Screen-space unit effects. Only the animation controller owns time and state. */
+import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
 const TAU = 2 * Math.PI
 const clamp = t => Math.max(0, Math.min(1, t))
 function ramp(t, a, b) {
@@ -61,7 +62,7 @@ function projectile(ctx, x, y, tx, ty, t, size, stone) {
   ctx.moveTo(-2 * length, 0)
   ctx.lineTo(0, 0)
   ctx.stroke()
-  ctx.fillStyle = stone ? '#786759' : '#fff3cd'
+  ctx.fillStyle = stone ? '#7a97a9' : '#fff3cd'
   ctx.strokeStyle = '#39281d'
   ctx.lineWidth = 1
   ctx.beginPath()
@@ -94,7 +95,7 @@ export function paintUnit(ctx, {sx, sy, rect, img, p, slot}, pose = {}, scale = 
   const size = Math.max(14, scale * (slot?.unitScale ?? 1))
   const target = pose.target
   const ranged = pose.ranged
-  const boat = p.k === 'Trireme' || p.k === 'Nil-Bote'
+  const boat = isNavalUnitKind(p.k)
   let dx = 0, dy = 0, tilt = 0, stretch = 1, alpha = 1, flash = 0
   ctx.save()
   if (state === 'idle') {
@@ -163,7 +164,7 @@ export function paintUnit(ctx, {sx, sy, rect, img, p, slot}, pose = {}, scale = 
   } else if (state === 'attack' && target) {
     const tx = target[0], ty = target[1] - size * .37
     if (ranged) projectile(ctx, sx + f * size * .16, sy - size * .55, tx, ty,
-      (t - .30) / .44, size, p.k === 'Katapult')
+      (t - .30) / .44, size, p.k === 'Katapult' || p.k === 'Kriegsgaleone')
     burst(ctx, tx, ty, (t - (ranged ? .74 : .48)) / .25, size, sparks)
   } else if (state === 'death') {
     burst(ctx, sx, sy, (t - .51) / .49, size, boat ? water : earth)

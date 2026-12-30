@@ -6,7 +6,9 @@ export const resources = {
   Pferde:'🐎', Holz:'🪵', Stein:'🪨',
   Salz:'🧂', Gold:'🪙', Weihrauch:'🏺',
   Edelsteine:'💎', Seide:'🧵', Papyrus:'📜',
-  Zedernholz:'🌲'
+  Zedernholz:'🌲',
+  Fischschwarm:'🐟🐟', Perlenbänke:'🦪', Korallenriffe:'🪸',
+  Thunfisch:'🐠', Meersalz:'◈'
 }
 
 export function resourceName(name){

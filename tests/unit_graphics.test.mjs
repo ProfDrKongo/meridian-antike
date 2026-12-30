@@ -129,6 +129,27 @@ test('MeridianScreens resolves every catalog unit to an existing painted image a
 
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
   assert.ok(manifest.sprites, 'manifest.json must declare sprites section')
+  assert.equal(screens.leaderInfo('E').portrait, '/assets/images/maya/pakal.webp')
+  for (const kind of ['Wache', 'Bote', 'Siedler', 'Bauarbeiter']) {
+    const entry = manifest.sprites[kind.toLowerCase()].civs.E
+    assert.equal(screens.resolveUnitAsset(kind, 'E').sprite, entry.path)
+    assert.equal(resolveMapSprite(kind, 'E').src, entry.path)
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'images', entry.file)))
+  }
+  const holkan = screens.resolveUnitAsset('Holkan', 'E')
+  assert.equal(holkan.sprite, manifest.sprites.holkan.path)
+  assert.equal(holkan.sprite, resolveMapSprite('holkan', 'Maya').src)
+  assert.equal(holkan.fallback, resolveMapSprite('Holkan', 'E').fallback)
+  assert.equal(normalizeSpriteCiv('Maya'), 'E')
+  for (const slug of ['pakal', 'holkan', 'kalenderkunde', 'observatorium', 'stufenpyramide']) {
+    const file = manifest.images['maya-' + slug].file
+    assert.equal(file, 'maya/' + slug + '.webp')
+    const webp = fs.readFileSync(path.join(root, 'assets', 'images', file))
+    assert.equal(webp.toString('ascii', 8, 12), 'WEBP')
+    const svg = fs.readFileSync(path.join(root, 'data', 'maya', 'artwork', slug + '.svg'), 'utf8')
+    assert.match(svg, /<svg .*viewBox=/)
+    assert.doesNotMatch(svg, /<script|<image|href="(?!#)/)
+  }
   for (const [key, unitName] of [
     ['archer', 'Schütze'],
     ['chariot', 'Streitwagen'],
@@ -180,7 +201,7 @@ test('world-sprites anchors all 4 webp billboards onto hex footpoints and world-
   assert.ok(fullCount > 20 && skipCount === 0, `expected Schütze 3D figure skipped (${skipCount} vs ${fullCount})`)
 })
 
-test('manifest, world-sprites, world-models, and MeridianScreens wire all 16 faction sprites with fallbacks', () => {
+test('manifest, world-sprites, world-models, and MeridianScreens wire all 20 faction sprites with fallbacks', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'images', 'manifest.json'), 'utf8'))
   const civEntries = [
     ['wache', 'Wache'],
@@ -193,6 +214,7 @@ test('manifest, world-sprites, world-models, and MeridianScreens wire all 16 fac
     ['B', 'Persia'],
     ['C', 'China'],
     ['D', 'Israel'],
+    ['E', 'Maya'],
   ]
   const seenPaths = new Set()
 
@@ -220,7 +242,7 @@ test('manifest, world-sprites, world-models, and MeridianScreens wire all 16 fac
       assert.equal(CIV_UNIT_SPRITES[civId][unitName].src, civEntry.path)
     }
   }
-  assert.equal(seenPaths.size, 16, 'expected 16 unique faction sprite files')
+  assert.equal(seenPaths.size, 20, 'expected 20 unique faction sprite files')
 
   // All entries must have grounded footpoints in [0.84, 0.90]
   const allEntries = allMapSpriteEntries()

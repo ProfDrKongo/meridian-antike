@@ -1,13 +1,16 @@
 /**
  * Shared placement, scaling, and footpoint-anchoring rules for high-resolution
- * 2D .webp unit sprites rendered on the 3D strategic map overlay canvas.
+ * 2D WebP and SVG unit sprites rendered on the 3D strategic map overlay canvas.
  *
  * Keeps WebGL2 and CPU software renderers 100% consistent and falls back
  * gracefully to procedural 3D miniatures in world-models.js whenever a unit
  * has no mapped sprite or its image is still loading / failed to load.
  */
 
-export const SHARED_SPRITE_UNITS = Object.freeze(['Schütze', 'Streitwagen', 'Hoplit', 'Trireme'])
+export const SHARED_SPRITE_UNITS = Object.freeze([
+  'Schütze', 'Streitwagen', 'Hoplit', 'Trireme',
+  'Flussbarke', 'Galeere', 'Großtransporter', 'Kriegsgaleone',
+])
 
 const CIV_ALIASES = Object.freeze({
   a: 'A',
@@ -21,11 +24,14 @@ const CIV_ALIASES = Object.freeze({
   china: 'C',
   d: 'D',
   israel: 'D',
+  e: 'E',
+  maya: 'E',
 })
 
 const UNIT_ALIASES = Object.freeze({
   wache: 'Wache',
   guard: 'Wache',
+  holkan: 'Holkan',
   bote: 'Bote',
   messenger: 'Bote',
   scout: 'Bote',
@@ -42,6 +48,11 @@ const UNIT_ALIASES = Object.freeze({
   hoplit: 'Hoplit',
   hoplite: 'Hoplit',
   trireme: 'Trireme',
+  flussbarke: 'Flussbarke',
+  galeere: 'Galeere',
+  großtransporter: 'Großtransporter',
+  grosstransporter: 'Großtransporter',
+  kriegsgaleone: 'Kriegsgaleone',
 })
 
 export function normalizeSpriteCiv(civ) {
@@ -81,6 +92,30 @@ export const MAP_UNIT_SPRITES = Object.freeze({
     scale: 1.66,
     footAnchorY: 0.84,
   }),
+  Flussbarke: Object.freeze({
+    src: '/assets/images/aegypten-nil-bote.webp',
+    fallback: '/assets/images/trireme.webp',
+    scale: 1.44,
+    footAnchorY: 0.85,
+  }),
+  Galeere: Object.freeze({
+    src: '/assets/images/trireme.webp',
+    fallback: '/assets/images/aegypten-nil-bote.webp',
+    scale: 1.62,
+    footAnchorY: 0.84,
+  }),
+  'Großtransporter': Object.freeze({
+    src: '/assets/images/trireme.webp',
+    fallback: '/assets/images/aegypten-nil-bote.webp',
+    scale: 1.78,
+    footAnchorY: 0.84,
+  }),
+  Kriegsgaleone: Object.freeze({
+    src: '/assets/images/trireme.webp',
+    fallback: '/assets/images/aegypten-nil-bote.webp',
+    scale: 1.88,
+    footAnchorY: 0.84,
+  }),
   Wache: Object.freeze({
     src: '/assets/images/wache.webp',
     fallback: '/assets/images/wache.webp',
@@ -108,6 +143,38 @@ export const MAP_UNIT_SPRITES = Object.freeze({
 })
 
 export const CIV_UNIT_SPRITES = Object.freeze({
+  E: Object.freeze({
+    Wache: Object.freeze({
+      src: '/assets/images/maya/maya-wache.webp',
+      fallback: '/assets/images/wache.webp',
+      scale: 1.46,
+      footAnchorY: 0.88,
+    }),
+    Bote: Object.freeze({
+      src: '/assets/images/maya/maya-bote.webp',
+      fallback: '/assets/images/bote.webp',
+      scale: 1.24,
+      footAnchorY: 0.86,
+    }),
+    Siedler: Object.freeze({
+      src: '/assets/images/maya/maya-Siedler.webp',
+      fallback: '/assets/images/siedler.webp',
+      scale: 1.56,
+      footAnchorY: 0.85,
+    }),
+    Bauarbeiter: Object.freeze({
+      src: '/assets/images/maya/maya-Bauarbeiter.webp',
+      fallback: '/assets/images/bauarbeiter.webp',
+      scale: 1.4,
+      footAnchorY: 0.86,
+    }),
+    Holkan: Object.freeze({
+      src: '/assets/images/maya/holkan.webp',
+      fallback: '/assets/images/wache.webp',
+      scale: 1.48,
+      footAnchorY: 0.87,
+    }),
+  }),
   A: Object.freeze({
     Wache: Object.freeze({
       src: '/assets/images/52ad00c2-4dc7-4456-8484-5b55999268e1.webp',

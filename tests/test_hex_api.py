@@ -86,7 +86,7 @@ class HexAPI(unittest.TestCase):
             self.assertIn('id="start-screen"', response.text)
             self.assertIn('id="menu"', response.text)
             self.assertRegex(response.text, r"style\.css\?v=[\w.-]+")
-            self.assertIn("meridian_screens.js?v=maps2", response.text)
+            self.assertIn("meridian_screens.js?v=maps4", response.text)
             self.assertIn("meridian_screens.css?v=maps2", response.text)
             self.assertIn("imperium.css?v=portrait1", response.text)
             self.assertRegex(response.text, r'type="module" src="game\.js\?v=[\w.-]+"')

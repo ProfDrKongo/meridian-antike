@@ -2,7 +2,7 @@
 
 Generates 256x256 supersampled (512x512 -> LANCZOS) WebP illustrations for all 35 buildings
 into assets/images/buildings/<slug>.webp, registers them in assets/images/manifest.json,
-and writes ui/assets/buildings/manifest.json covering all 35 buildings + 13 wonders/monuments.
+and writes ui/assets/buildings/manifest.json covering generated buildings, custom artwork and wonders.
 
 Style rules:
 - Consistent 3/4 isometric elevated viewpoint matching the world map
@@ -118,6 +118,8 @@ def make_backdrop() -> Image.Image:
     """Cool slate-blue / petrol radial studio backdrop without any border or text."""
     img = Image.new("RGBA", (SIZE, SIZE), (12, 23, 36, 255))
     px = img.load()
+    if px is None:
+        raise ValueError("Cannot initialize the backdrop pixel buffer")
     cx, cy = SIZE * 0.5, SIZE * 0.42
     for y in range(SIZE):
         ny = (y - cy) / (SIZE * 0.65)
@@ -639,7 +641,9 @@ def main() -> None:
 
     # Verify inventory completeness against live rule tables
     rule_buildings = set(BASIC_BUILDINGS) | set(UNIQUE_BUILDINGS) | set(PROJECTS) | set(DISEASE_BUILDINGS)
-    spec_buildings = {name for name, *_ in BUILDING_SPECS}
+    # Preserve the hand-authored Maya releases when rebuilding the procedural set.
+    custom = {"Observatorium": ("observatorium", "✦"), "Stufenpyramide": ("stufenpyramide", "▲")}
+    spec_buildings = {name for name, *_ in BUILDING_SPECS} | set(custom)
     missing_b = rule_buildings - spec_buildings
     extra_b = spec_buildings - rule_buildings
     if missing_b or extra_b:
@@ -655,6 +659,13 @@ def main() -> None:
     asset_manifest = json.loads(ASSET_MANIFEST.read_text("utf8"))
     images_section = asset_manifest.setdefault("images", {})
     ui_entries: dict[str, dict] = {}
+    for name, (slug, icon) in custom.items():
+        rel = f"maya/{slug}.webp"
+        if not (ROOT / "assets" / "images" / rel).is_file():
+            raise SystemExit(f"Missing Maya artwork: {rel}")
+        images_section[f"maya-{slug}"] = {"file": rel}
+        ui_entries[name] = dict(id=name, slug=slug, kind="Sondergebäude",
+                                path=f"/assets/images/{rel}", monumental=False, icon=icon)
 
     for name, slug, kind, archetype, icon in BUILDING_SPECS:
         out_path = OUT_DIR / f"{slug}.webp"

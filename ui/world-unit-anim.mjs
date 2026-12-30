@@ -49,7 +49,7 @@ export function unitAnimator() {
       if (!from || !to || !visible.has(to.p) || !visible.has(from.p)) continue
       const start=cells[from.p], end=cells[to.p]
       if (!start || !end) continue
-      const ranged = /schütze|schleuderer|katapult/i.test(from.k) ||
+      const ranged = /schütze|schleuderer|katapult|kriegsgaleone/i.test(from.k) ||
         Math.hypot(end.x-start.x,end.z-start.z)>1.8
       const facing = Math.sign(end.x-start.x) || 1
       poses.set(id,{...idle(from,facing), state:'attack', ranged, target:end, origin:start})

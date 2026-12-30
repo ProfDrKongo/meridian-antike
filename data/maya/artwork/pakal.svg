@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img">
+  <title>K’inich Janaab’ Pakal · Ajaw von Palenque</title>
+  <defs>
+    <radialGradient id="sky" cx="46%" cy="35%" r="74%"><stop stop-color="#29606a"/><stop offset="1" stop-color="#0b172a"/></radialGradient>
+    <linearGradient id="jade" x2="0.7" y2="1"><stop stop-color="#a0d4cc"/><stop offset=".45" stop-color="#21a69a"/><stop offset="1" stop-color="#085568"/></linearGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff5c9"/><stop offset=".62" stop-color="#e0e5d8"/><stop offset="1" stop-color="#608795"/></linearGradient>
+    <g id="plume" stroke="#113043" stroke-width="2">
+      <path fill="url(#jade)" d="M0-38Q-20-64 0-108Q20-64 0-38Z"/>
+      <path stroke="#fff1bc" d="M0-42v-47"/>
+      <circle cy="-58" r="6" fill="url(#gold)"/>
+    </g>
+  </defs>
+  <rect width="256" height="256" fill="url(#sky)"/>
+  <circle cx="128" cy="128" r="117" fill="#102536" stroke="url(#gold)" stroke-width="4"/>
+  <circle cx="128" cy="128" r="109" fill="none" stroke="#59c7b2" stroke-dasharray="2 8" stroke-width="4"/>
+  <g transform="translate(128 135)">
+    <use href="#plume" transform="rotate(-75)"/>
+    <use href="#plume" transform="rotate(-60)"/>
+    <use href="#plume" transform="rotate(-45)"/>
+    <use href="#plume" transform="rotate(-30)"/>
+    <use href="#plume" transform="rotate(-15)"/>
+    <use href="#plume" transform="rotate(0)"/>
+    <use href="#plume" transform="rotate(15)"/>
+    <use href="#plume" transform="rotate(30)"/>
+    <use href="#plume" transform="rotate(45)"/>
+    <use href="#plume" transform="rotate(60)"/>
+    <use href="#plume" transform="rotate(75)"/>
+  </g>
+  <g stroke="#0d2735" stroke-width="3" stroke-linejoin="round">
+    <path d="M58 195q68-57 140 0-75 76-140 0Z" fill="url(#gold)"/>
+    <path d="M73 174l56 31 53-32-3 19-50 30-54-30Z" fill="url(#jade)"/>
+    <path d="M91 111h76l-4 51-19 25h-32l-19-24Z" fill="url(#gold)"/>
+    <path d="M128 118h38l-6 44-17 23h-15Z" fill="#85bac2" stroke="none"/>
+    <path d="M78 100q47-31 100 0l-7 27q-42-17-86 0Z" fill="url(#jade)"/>
+    <path fill="#fff1c8" d="M128 68l21 32-21 25-21-25Z"/>
+    <circle cx="128" cy="98" r="9" fill="#117d76"/>
+    <path d="M104 137l16-3-3 9-9-1Zm48 0-16-3 3 9 9-1Z" fill="#122d3c"/>
+    <path d="M128 134l-5 20h11m-20 10q14 6 28 0" fill="none"/>
+    <circle cx="84" cy="149" r="17" fill="url(#gold)"/><circle cx="172" cy="149" r="17" fill="url(#gold)"/>
+    <circle cx="84" cy="149" r="10" fill="url(#jade)"/><circle cx="172" cy="149" r="10" fill="url(#jade)"/>
+    <circle cx="128" cy="207" r="14" fill="url(#gold)"/><circle cx="128" cy="207" r="8" fill="url(#jade)"/>
+  </g>
+</svg>

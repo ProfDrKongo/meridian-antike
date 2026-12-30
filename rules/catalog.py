@@ -7,7 +7,7 @@ YIELDS = {"Hügel":[0,2,3,0],"Aue":[3,1,0,0],"Forst":[1,3,0,0],"Salzpfanne":[1,1
           "Meer":[0,0,0,0],"Gebirge":[0,0,0,0],"Wüste":[0,1,0,0],"Fluss":[2,1,1,0],"Sumpf":[1,0,0,1]}
 IMPASSABLE = frozenset(("Meer", "Gebirge"))
 WATER_TERRAINS = frozenset(("Meer", "Fluss"))
-WATER_UNITS = frozenset(("Nil-Bote", "Trireme"))
+WATER_UNITS = frozenset(("Nil-Bote", "Trireme", "Flussbarke", "Galeere", "Großtransporter", "Kriegsgaleone"))
 
 
 def is_water_unit(kind: str | None) -> bool:
@@ -35,8 +35,13 @@ UNITS = {"Wache":[9,2,4,1,None],"Bote":[6,1,2,1,None],
          "Königsbote":[10,3,3,1,"Reiterei"],
          "Armbrustschütze":[15,5,4,2,"Mechanik"],
          "Han-Pionier":[12,3,0,0,"Maurer"],
+         "Holkan":[12,3,4,1,"Kalenderkunde"],
          "Schleuderer":[10,3,4,2,"Schriftrollen"],
          "Makkabäer":[13,4,5,1,"Maurer"],
+         "Flussbarke":[8,2,1,1,"Archiv"],
+         "Galeere":[11,3,4,1,"Bogen"],
+         "Großtransporter":[16,5,2,1,"Optik"],
+         "Kriegsgaleone":[20,6,6,2,"Belagerung"],
          "Bauarbeiter":(8,2,0,0,None)}
 # Imported fleets may use the sprite name. Keep the existing recruitment list.
 UNITS["Trireme"] = UNITS["Nil-Bote"].copy()
@@ -44,6 +49,7 @@ UNITS["Trireme"] = UNITS["Nil-Bote"].copy()
 TECH = {"Bogen":[12,[]],"Archiv":[16,[]],"Gilde":[18,[]],
         "Optik":[26,["Archiv","Bogen"]],"Signal":[85,["Optik","Gilde"]],
         "Wagenbau":[12,["Bogen"]],"Reichsstraße":[12,["Bogen"]],"Mechanik":[12,["Bogen"]],
+        "Kalenderkunde":[12,["Bogen"]],
         "Schriftrollen":[12,["Bogen"]],
         "Reiterei":[18,["Bogen"]],"Belagerung":[34,["Maurer"]],
         "Maurer":(30,[])}

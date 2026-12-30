@@ -184,6 +184,10 @@ def triggers(w, t):
     elif (network and rules.DRAIN not in buildings and rainy(w["round"])
           and any(w["tiles"][p] == "Aue" for p in cells)):
         malaria = rules.FLOOD_RISK
+    if (t["c"] == "E" and t["pop"] >= w["civs"]["E"]["traits"]["tropicalPopulation"]
+            and not {rules.WELL, rules.DRAIN, rules.SEWER}.intersection(buildings)
+            and any(w["tiles"][p] in ("Forst", rules.SUMP) for p in cells)):
+        malaria += rules.STEP
     return dict(pest=pest, malaria=malaria, cholera=cholera(hygiene(t)))
 
 

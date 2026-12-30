@@ -18,6 +18,22 @@
     "constraints": "square 512x512 webp buildings, soft contact shadow, no text, no frames, no watermarks"
   },
   "entries": {
+    "Observatorium": {
+      "id": "Observatorium",
+      "slug": "observatorium",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/maya/observatorium.webp",
+      "monumental": false,
+      "icon": "✦"
+    },
+    "Stufenpyramide": {
+      "id": "Stufenpyramide",
+      "slug": "stufenpyramide",
+      "kind": "Sondergebäude",
+      "path": "/assets/images/maya/stufenpyramide.webp",
+      "monumental": false,
+      "icon": "▲"
+    },
     "Kornspeicher": {
       "id": "Kornspeicher",
       "slug": "kornspeicher",
@@ -49,6 +65,14 @@
       "path": "/assets/images/buildings/kaserne.webp",
       "monumental": false,
       "icon": "⚔"
+    },
+    "Hafen": {
+      "id": "Hafen",
+      "slug": "hafen",
+      "kind": "Gebäude",
+      "path": "/assets/images/buildings/hafen.webp",
+      "monumental": false,
+      "icon": "⚓"
     },
     "Stadtmauer": {
       "id": "Stadtmauer",

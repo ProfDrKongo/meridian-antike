@@ -37,6 +37,8 @@ def soft_edge_vignette(img: Image.Image, inner: float = 0.72, outer: float = 1.0
     rgba = img.convert("RGBA")
     overlay = Image.new("RGBA", (w, h), (*BG_COLOR, 0))
     px = overlay.load()
+    if px is None:
+        raise ValueError("Cannot initialize the vignette pixel buffer")
     cx, cy = w * 0.5, h * 0.5
     inv_rx = 1.0 / (w * 0.5)
     inv_ry = 1.0 / (h * 0.5)
@@ -86,6 +88,9 @@ def main() -> None:
         if slug == "wonder-apadana":
             dst = WONDERS_DIR / "wonder-apadana.webp"
             process_wonder(src, dst)
+        elif slug in ("observatorium", "stufenpyramide"):
+            dst = BUILDINGS_DIR.parent / "maya" / f"{slug}.webp"
+            process_building(src, dst)
         else:
             dst = BUILDINGS_DIR / f"{slug}.webp"
             process_building(src, dst)

@@ -25,6 +25,7 @@ DYNASTIES = {
     "B": "Achämenidenreich",
     "C": "Han-Dynastie",
     "D": "Königreich Israel",
+    "E": "Hof von Palenque",
 }
 SYSTEM = (ROOT/"system.txt").read_text(encoding="utf-8")
 MODEL = os.getenv("MODEL","qwen2.5:7b")
@@ -724,6 +725,7 @@ def _diplomacy_fallback(w, player, other, message="", history=()):
         "B": "In den Hallen von Susa",
         "C": "Unter dem Mandat des Himmels in Chang’an",
         "D": "Auf dem Berg Zion in Jerusalem",
+        "E": "Am Hof von Palenque",
     }.get(other, "An unserem Hof")
 
     recent_user = " ".join(

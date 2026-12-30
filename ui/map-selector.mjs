@@ -10,7 +10,7 @@ import {
   renderMapPreviewCanvas,
   saveMapConfig,
   serializeMapConfig,
-} from './map-config.mjs?v=mapcfg2'
+} from './map-config.mjs?v=mapcfg3'
 
 const worldWaterLabels = {low: 'Wenig', normal: 'Normal', high: 'Viel'}
 
@@ -20,6 +20,17 @@ export function applyMapSelection(config, patch) {
   const fallback = next.map_type === 'world_map' && next.size !== 'large'
   if (fallback) next.map_type = 'continents'
   return {config: next, fallback}
+}
+
+export function mayaSelection(player, size, requested) {
+  const selected = player === 'E'
+  const available = !selected && size !== 'tiny'
+  return {
+    include: selected || (available && Boolean(requested)),
+    available,
+    label: selected ? 'Maya als eigenes Reich gewählt'
+      : available ? 'Maya als zusätzliches KI-Reich' : 'Winzig bietet Platz für zwei Reiche',
+  }
 }
 
 export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} = {}) {
@@ -34,6 +45,8 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   const nativeSize = byId('start-map-size')
 
   let config = loadMapConfig(typeof localStorage !== 'undefined' ? localStorage : null)
+  const maya = byId('include-maya')
+  let extraMaya = Boolean(maya?.checked)
   const nativeWorld = byId('start-world-map')
   const nativeHint = byId('start-map-hint')
   const defaultHint = nativeHint?.textContent
@@ -60,10 +73,11 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
 
   const scheduler = createPreviewScheduler(
     async (payload, player, signal) => {
-      const res = await fetch('/api/map/preview', {
+      const include = mayaSelection(player, payload.size, extraMaya).include
+      const res = await fetch('/api/map/preview' + (include ? '?include_maya=true' : ''), {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Meridian': '1'},
-        body: JSON.stringify({map_config: payload, player}),
+        body: JSON.stringify({map_config: payload, player, include_maya: include}),
         signal,
       })
       if (!res.ok) {
@@ -128,7 +142,14 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
       worldHint.hidden = !hint
     }
     nativeWorld?.setAttribute('aria-pressed', String(worldActive))
-    if (nativeHint) nativeHint.textContent = hint || defaultHint
+    const selection = mayaSelection(getPlayer(), config.size, extraMaya)
+    if (maya) {
+      maya.disabled = !selection.available
+      maya.checked = selection.include
+      byId('maya-start-label').textContent = selection.label
+    }
+    const count = config.size === 'tiny' ? 2 : selection.include ? 5 : 4
+    if (nativeHint) nativeHint.textContent = hint || defaultHint.replace('4 Reiche', count + ' Reiche')
     const effectiveType = fallback ? 'continents' : config.map_type
     for (const [id, btn] of typeButtons) {
       btn.setAttribute('aria-pressed', String(effectiveType === id))
@@ -259,6 +280,15 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
   tabRealm?.addEventListener('click', () => showTab('realm'))
   tabWorld?.addEventListener('click', () => showTab('world'))
 
+  function updatePlayers() {
+    paintActiveStates()
+    if (!paneWorld?.hidden) scheduler.schedule(config, getPlayer())
+  }
+  maya?.addEventListener('change', () => {
+    extraMaya = maya.checked
+    updatePlayers()
+  })
+  byId('start-realm')?.addEventListener('change', updatePlayers)
   nativeWorld?.addEventListener('click', () => {
     updateConfig({map_type: 'world_map'}, {refreshPreview: false})
     showTab('world')
@@ -280,8 +310,10 @@ export function createMapSelector({onChange = () => {}, getPlayer = () => 'A'} =
 
   return {
     getConfig: () => serializeMapConfig(config),
+    includeMaya: (player, size) => mayaSelection(player, size, extraMaya).include,
     restoreWorldSelection() {
       if (config.map_type === 'world_map') syncNativeControls()
+      updatePlayers()
     },
     isCustomized: () => customized,
     showTab,

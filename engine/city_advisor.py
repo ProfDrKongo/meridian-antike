@@ -73,6 +73,12 @@ def recommendations(w, c, orders):
             reason = "An der Grenze fehlt zusätzlicher Schutz." if pressure else "Die Stadt hat keine Garnison."
             scores["Wache"] = (106, reason)
             scores["Schütze"] = (110 if pressure else 103, reason)
+        if c == "E":
+            if not guarded or pressure:
+                scores["Holkan"] = (112, "Speerträger sichern den Zugang zur Stadt.")
+            scores["Observatorium"] = (79, "Sternbeobachtung verbessert Forschung und Ernteplanung.")
+            if w.get("culture_victory"):
+                scores["Stufenpyramide"] = (81, "Zeremonien fördern Kultur und Prestige.")
         if pressure:
             scores["Stadtmauer"] = (108, "Die nahe Grenze erhöht das Angriffsrisiko.")
             scores["Wachturm"] = (107, "Die nahe Grenze erhöht das Angriffsrisiko.")

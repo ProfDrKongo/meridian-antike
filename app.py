@@ -18,9 +18,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
 from ai.state import StateSerializer, disease_chronicle
-from engine import contracts, culture, disease, mapgen, resources
+from engine import contracts, culture, disease, mapgen, resources, naval
 from engine.game import (
-    new_hex, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
+    new_hex, pair, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
     apply_diplomacy_chat_outcome, resolve_diplomacy_proposal, city_max_hp, unit_max_hp, normalize_naval_units,
     economy_summary, economy_advisor, execute_civic_management,
@@ -208,7 +208,12 @@ def view(game,n,mode,w,event) -> Frame:
     # UI-only advisor rows; kept out of the AI prompt snapshot.
     if v:
         # Keep the five-field enemy tuples and stored replay frames unchanged.
-        v["units"] = {key: dict(u, maxHp=unit_max_hp(u)) for key, u in v["units"].items()}
+        v["units"] = {
+            key: dict(u, maxHp=unit_max_hp(u), **naval.unit_contract_fields(w, u))
+            for key, u in v["units"].items()
+        }
+        v["navalBonuses"] = naval.CIV_NAVAL_BONUSES
+        v["shipSpecs"] = naval.SHIP_SPECS
         v["visibleMaxHp"] = {}
         if human and event.get("actor") != player:
             # Expose only commands already observable in the player's sight.
@@ -224,6 +229,11 @@ def view(game,n,mode,w,event) -> Frame:
         for ref, *_ in v.get("visibleEnemies", ()):
             group, key = ref.split(":", 1)
             piece = w[group][key]
+            if group == "units" and piece.get("cargo_ids"):
+                # Only a warning, never passenger identities, types or slot counts.
+                treaty = w.get("diplomacy", {}).get(diplomacy_pair_key(viewer, piece["c"]), {})
+                if treaty.get("open_borders") and pair(viewer, piece["c"]) not in w["wars"]:
+                    v.setdefault("alliedCargoWarnings", []).append(ref)
             v["visibleMaxHp"][ref] = city_max_hp(w, piece) if group == "cities" else unit_max_hp(piece)
         v["economyAdvisor"] = economy_advisor(w, viewer)
         if human:
@@ -243,7 +253,7 @@ def view(game,n,mode,w,event) -> Frame:
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
-                event=event,v=v,profiles=PROFILES,model=MODEL,tech=tech_catalog(viewer),
+                event=event,v=v,profiles={k: p for k, p in PROFILES.items() if k != "E" or k in w["civs"]},model=MODEL,tech=tech_catalog(viewer),
                 catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS | extra,
                 basicBuildings=BASIC_BUILDINGS | extra,uniqueBuildings=UNIQUE_BUILDINGS,
                 buildingEffects=BUILDING_EFFECTS | effects,unitEffects=UNIT_EFFECTS,
@@ -269,7 +279,9 @@ def api_map_preview_get(
     resources: str = "balanced",
     seed: int = 19,
     player: str = "A",
+    include_maya: bool = False,
 ):
+    player = "E" if player == "maya" else player
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     try:
@@ -283,14 +295,14 @@ def api_map_preview_get(
                 "resources": resources,
                 "seed": seed,
             },
-            player=player,
+            player=player, include_maya=include_maya,
         )
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
 
 
 @app.post("/api/map/preview")
-async def api_map_preview_post(request: Request):
+async def api_map_preview_post(request: Request, include_maya: bool = False):
     try:
         body = await request.json()
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -301,17 +313,22 @@ async def api_map_preview_post(request: Request):
         raise HTTPException(400, "Request muss ein JSON-Objekt sein")
     raw_cfg = body.get("map_config", body)
     player = body.get("player", "A")
+    player = "E" if player == "maya" else player
+    include_maya = body.get("include_maya", include_maya)
+    if not isinstance(include_maya, bool):
+        raise HTTPException(400, "include_maya muss ein Wahrheitswert sein.")
     if player not in CIV_IDS:
         raise HTTPException(400, f"Unbekanntes Reich: {player!r}. Erlaubt: {', '.join(CIV_IDS)}.")
     try:
-        return mapgen.preview_map(raw_cfg, player=player)
+        return mapgen.preview_map(raw_cfg, player=player, include_maya=include_maya)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
 
 
 @app.post("/new")
 async def create(request: Request, mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
-                 map_size:str="medium", max_rounds:int|None=None):
+                 map_size:str="medium", max_rounds:int|None=None, include_maya:bool=False):
+    player = "E" if player == "maya" else player
     raw_map_config = None
     try:
         body_bytes = await request.body()
@@ -332,6 +349,8 @@ async def create(request: Request, mode:str="human",seed:int=19,player:str="A",d
     else:
         normalized_cfg = None
 
+    if include_maya and map_size == "tiny" and player != "E":
+        raise HTTPException(400, "Für ein zusätzliches Maya-Reich wird mindestens Klein benötigt.")
     if map_size not in ALL_MAP_SIZES:
         raise HTTPException(400, f"Unbekannte Kartengröße. Erlaubt sind {', '.join(ALL_MAP_SIZES)}.")
     if player not in CIV_IDS:
@@ -345,7 +364,7 @@ async def create(request: Request, mode:str="human",seed:int=19,player:str="A",d
     game = uuid.uuid4().hex
     w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
                 disease=disease, map_size=map_size, human_player=player if mode=="human" else None,
-                max_rounds=max_rounds, network=True, map_config=normalized_cfg)
+                max_rounds=max_rounds, network=True, map_config=normalized_cfg, include_maya=include_maya or player=="E")
     w["player"]=player
     for side in sorted(w["civs"]):
         register_diplomacy_contacts(w, side)
@@ -823,6 +842,29 @@ def api_save_export(game: str):
     )
 
 
+def _valid_cargo(world):
+    """Old saves have no manifest. New manifests and passenger references must agree."""
+    units = world["units"]
+    if not isinstance(units, dict) or not all(isinstance(u, dict) for u in units.values()):
+        return False
+    manifest = {}
+    for ship_id, ship in units.items():
+        cargo = ship.get("cargo_ids", [])
+        if not isinstance(cargo, list):
+            return False
+        for uid in cargo:
+            if not isinstance(uid, str) or uid not in units or uid in manifest:
+                return False
+            passenger = units[uid]
+            if (not naval.unit_slot_cost(passenger.get("k")) or passenger.get("c") != ship.get("c")
+                    or passenger.get("p") != ship.get("p")):
+                return False
+            manifest[uid] = ship_id
+        if cargo and naval.ship_cargo_used(world, ship) > naval.ship_capacity(world, ship["c"], ship.get("k")):
+            return False
+    return all(unit.get("loaded_in") == manifest.get(uid) for uid, unit in units.items())
+
+
 @app.post("/api/save/import")
 async def api_save_import(request: Request):
     try:
@@ -842,6 +884,8 @@ async def api_save_import(request: Request):
         raise HTTPException(422, "Spielstand-Struktur ist beschädigt")
     if raw_world.get("active") not in raw_world["civs"]:
         raise HTTPException(422, "Aktive Fraktion im Spielstand ist ungültig")
+    if not _valid_cargo(raw_world):
+        raise HTTPException(422, "Frachtliste, Schiffsposition oder Ladekapazität ist ungültig")
     world = _normalize_world(deepcopy(raw_world))
     mode = payload.get("mode") if payload.get("mode") in ("human", "arena") else "human"
     event = payload.get("event") if isinstance(payload.get("event"), dict) else {}

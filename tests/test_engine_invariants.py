@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import app
-from engine import game, strategy
+from engine import game, naval, strategy
 from scripts.benchmark_ai import mandate
 
 
@@ -39,7 +39,17 @@ class HitPoints(unittest.TestCase):
 class LongGames(unittest.TestCase):
     def assert_world(self, w):
         for uid, u in w["units"].items():
-            self.assertTrue(game.unit_can_enter(w, u["c"], u["k"], u["p"]), (uid, u))
+            if u.get("loaded_in"):
+                ship = w["units"][u["loaded_in"]]
+                self.assertIn(uid, ship["cargo_ids"])
+                self.assertEqual((u["p"], u["c"]), (ship["p"], ship["c"]))
+                self.assertFalse(game.is_water_unit(u["k"]))
+            else:
+                self.assertTrue(game.unit_can_enter(w, u["c"], u["k"], u["p"]), (uid, u))
+            if u.get("cargo_ids"):
+                self.assertLessEqual(naval.ship_cargo_used(w, u), naval.ship_capacity(w, u["c"], u["k"]))
+                for passenger in u["cargo_ids"]:
+                    self.assertEqual(w["units"][passenger]["loaded_in"], uid)
             self.assertTrue(0 <= u["hp"] <= game.unit_max_hp(u), (uid, u))
         for town in w["cities"].values():
             self.assertTrue(0 <= town["hp"] <= game.city_max_hp(w, town), town)
@@ -55,7 +65,8 @@ class LongGames(unittest.TestCase):
         w = game.new_hex(seed, human_player=None, network=True, culture=True, disease=disease)
         w["sandbox_continue"] = True
         capital = w["units"]["A1"]["p"]
-        sea = next(p for p in range(len(w["tiles"])) if game.water_tile(w, p))
+        sea = next(p for p in range(len(w["tiles"]))
+                   if naval.is_coastal_water(w, p))
         game.spawn(w, "A", sea, "Nil-Bote")
         # A vulnerable outpost guarantees a real capture without eliminating B.
         outpost = next(p for p in game.neighbors(w, capital) if game.passable(w, p)

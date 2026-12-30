@@ -5,11 +5,15 @@ function hasWonder(wonders, name) {
   return Boolean(wonders[name])
 }
 
+const holkanCover = new Set(['Forst', 'Sumpf', 'Hügel'])
+const rangedUnits = new Set(['Schütze', 'Armbrustschütze', 'Schleuderer', 'Katapult', 'Kriegsgaleone'])
+
 export function estimateCombatPreview({
   attacker,
   targetKind,
   target,
   baseDamage,
+  attackerRange = rangedUnits.has(attacker?.k) ? 2 : 1,
   attackerTile = '',
   targetTile = '',
   attackerInOwnBorder = false,
@@ -45,6 +49,20 @@ export function estimateCombatPreview({
   }
 
   let reduction = 0
+  if (attacker?.k === 'Holkan' && holkanCover.has(attackerTile)) {
+    damage += 1
+    bonuses.push({label: 'Holkan · ' + attackerTile, value: 1})
+  }
+  if (targetKind === 'units' && target?.k === 'Holkan') {
+    const mounted = attacker?.k === 'Reiter' || attacker?.k === 'Streitwagen'
+    if (holkanCover.has(targetTile) && attackerRange === 1 && !mounted) {
+      reduction += 1
+      reductions.push({label: 'Holkan-Deckung', value: 1})
+    } else if (mounted && targetTile && !holkanCover.has(targetTile)) {
+      damage += 1
+      bonuses.push({label: 'Offenes Gelände', value: 1})
+    }
+  }
   if (isHex && targetKind === 'units' && targetTile === 'Forst') {
     reduction += 1
     reductions.push({label: 'Forst', value: 1})

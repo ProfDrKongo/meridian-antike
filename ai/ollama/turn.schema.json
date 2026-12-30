@@ -73,6 +73,8 @@
                   "REPAIR",
                   "PASTURE",
                   "FISHERY",
+                  "PEARL_DIVER",
+                  "SALT_WORKS",
                   "ORCHARD",
                   "WORKS"
                 ]
@@ -85,9 +87,9 @@
             "additionalProperties": false,
             "properties": {
               "type": {"type": "string", "enum": ["DEAL"]},
-              "other": {"type": "string", "enum": ["A", "B", "C", "D"]},
-              "give": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz"]},
-              "take": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz"]}
+              "other": {"type": "string", "enum": ["A", "B", "C", "D", "E"]},
+              "give": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz", "Fischschwarm", "Perlenbänke", "Korallenriffe", "Thunfisch", "Meersalz"]},
+              "take": {"type": "string", "enum": ["Weizen", "Gerste", "Rinder", "Schafe", "Fische", "Datteln", "Kupfer", "Zinn", "Eisen", "Pferde", "Holz", "Stein", "Salz", "Gold", "Weihrauch", "Edelsteine", "Seide", "Papyrus", "Zedernholz", "Fischschwarm", "Perlenbänke", "Korallenriffe", "Thunfisch", "Meersalz"]}
             },
             "required": ["type", "other", "give", "take"]
           },
@@ -196,8 +198,13 @@
                   "K\u00f6nigsbote",
                   "Armbrustsch\u00fctze",
                   "Han-Pionier",
+                  "Holkan",
                   "Schleuderer",
                   "Makkab\u00e4er",
+                  "Flussbarke",
+                  "Galeere",
+                  "Gro\u00dftransporter",
+                  "Kriegsgaleone",
                   "Lagerhaus",
                   "Werkstatt",
                   "Karawanserei",
@@ -232,11 +239,14 @@
                   "Bibliothek",
                   "Markt",
                   "Kaserne",
+                  "Hafen",
                   "Stadtmauer",
                   "Aqu\u00e4dukt",
                   "Nilometer",
                   "Satrapenpalast",
                   "Akademie",
+                  "Observatorium",
+                  "Stufenpyramide",
                   "Lehrhaus",
                   "Gro\u00dfe Pyramiden",
                   "Gro\u00dfe Bibliothek",
@@ -277,6 +287,7 @@
                   "Wagenbau",
                   "Reichsstra\u00dfe",
                   "Mechanik",
+                  "Kalenderkunde",
                   "Schriftrollen",
                   "Reiterei",
                   "Belagerung"
@@ -304,7 +315,8 @@
                   "A",
                   "B",
                   "C",
-                  "D"
+                  "D",
+                  "E"
                 ]
               },
               "mode": {
@@ -349,7 +361,8 @@
                   "A",
                   "B",
                   "C",
-                  "D"
+                  "D",
+                  "E"
                 ]
               }
             },
@@ -443,7 +456,7 @@
             "properties": {
               "type": {"type": "string", "enum": ["ACCEPT_HELP"]},
               "city": {"type": "string", "minLength": 1, "maxLength": 16},
-              "other": {"type": "string", "enum": ["A", "B", "C", "D"]}
+              "other": {"type": "string", "enum": ["A", "B", "C", "D", "E"]}
             },
             "required": ["type", "city", "other"]
           },
@@ -474,6 +487,7 @@
                   "Wagenbau",
                   "Reichsstra\u00dfe",
                   "Mechanik",
+                  "Kalenderkunde",
                   "Schriftrollen",
                   "Reiterei",
                   "Belagerung"
@@ -481,6 +495,36 @@
               }
             },
             "required": ["type", "tech"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["EMBARK"]},
+              "unit": {"type": "string", "minLength": 1, "maxLength": 16},
+              "ship": {"type": "string", "minLength": 1, "maxLength": 16}
+            },
+            "required": ["type", "unit", "ship"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["DISEMBARK"]},
+              "unit": {"type": "string", "minLength": 1, "maxLength": 16},
+              "to": {"type": "integer", "minimum": 0, "maximum": 474}
+            },
+            "required": ["type", "unit", "to"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {"type": "string", "enum": ["DISEMBARK_ALL"]},
+              "ship": {"type": "string", "minLength": 1, "maxLength": 16},
+              "to": {"type": "integer", "minimum": 0, "maximum": 474}
+            },
+            "required": ["type", "ship", "to"]
           },
           {
             "type": "object",

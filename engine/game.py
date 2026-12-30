@@ -1,8 +1,8 @@
-from engine import resources, contracts, culture as civic, disease as sickness
+from engine import maya, resources, contracts, culture as civic, disease as sickness, naval
 from rules.maps import MAP_SIZES
 from rules.antike import (
-    BASIC_BUILDINGS, BUILDINGS, CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
-    build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
+    BASIC_BUILDINGS, BUILDINGS, CIV_IDS, CLASSIC_CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
+    unique_buildings_for, build_work, catalog, costs, city_hp, next_city_name, rush_gold, tech_catalog,
 )
 import json
 from collections import Counter
@@ -16,7 +16,10 @@ from rules.catalog import DELTA_BONUS, RUIN_YIELD, YIELDS, UNITS, TECH, END, N, 
 CELLS = range(N*N)
 MAX_HP = 8
 BASE_HEAL = 1
-UPKEEP = {"Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0}
+UPKEEP = {
+    "Wache": 1, "Bote": 0, "Siedler": 0, "Bauarbeiter": 0, "Han-Pionier": 0,
+    "Flussbarke": 0, "Galeere": 1, "Großtransporter": 1, "Kriegsgaleone": 2,
+}
 OVERSEAS_FREE_RADIUS = 2
 DIPLOMACY_ACTION_TYPES = frozenset({
     *contracts.ACTIONS, "DIPLOMACY", "GREET", "GIFT", "OPEN_BORDERS", "TRADE_PACT",
@@ -28,7 +31,7 @@ ECONOMY_POLICIES = {
     "WAR_ECONOMY": "Kriegswirtschaft",
 }
 CIVILIAN_UNITS = frozenset({
-    "Bote", "Siedler", "Bauarbeiter", "Nil-Bote", "Königsbote", "Han-Pionier",
+    "Bote", "Siedler", "Bauarbeiter", "Nil-Bote", "Königsbote", "Han-Pionier", "Flussbarke",
 })
 
 def distance(a,b):
@@ -67,10 +70,12 @@ def nearby_on(w, p, radius):
 def unit_hp(kind):
     if kind in ("Bauarbeiter", "Han-Pionier"):
         return 6
-    if kind == "Makkabäer":
+    if kind in ("Holkan", "Makkabäer"):
         return 9
     if kind == "Unsterbliche":
         return 10
+    if is_water_unit(kind):
+        return int(naval.ship_spec(kind).get("hp", MAX_HP))
     return MAX_HP
 
 def unit_max_hp(unit):
@@ -95,9 +100,11 @@ def city_max_hp(w, town):
 
 def spawn(w,c,p,k,bonus_hp=0):
     if is_water_unit(k) and not unit_can_enter(w, c, k, p):
-        raise ValueError("Boote benötigen Wasser oder einen eigenen Hafen.")
+        raise ValueError("Schiffe benötigen befahrbares Wasser oder einen eigenen/verbündeten Hafen.")
     w["civs"][c]["serial"] += 1
-    unit = dict(c=c,p=p,k=k,hp=unit_hp(k)+bonus_hp,used=False,fortified=False)
+    unit: dict[str, Any] = dict(c=c,p=p,k=k,hp=unit_hp(k)+bonus_hp,used=False,fortified=False)
+    if is_water_unit(k) and naval.ship_capacity(w, c, k) > 0:
+        unit["cargo_ids"] = []
     if bonus_hp:
         unit["bonus_hp"] = bonus_hp
     w["units"][c+str(w["civs"][c]["serial"])] = unit
@@ -193,6 +200,8 @@ def place_civilization(w, c, p, scout=None):
                         deficit_streak=0, deficit_rounds=0, bankruptcy_level=0,
                         last_bankruptcy_action="", economy_notice="")
     w.setdefault("economy_events", {})[c] = dict(trade=0, loot=0)
+    if c == "E":
+        w["civs"][c]["traits"] = maya.traits(p)
     city(w,c,p)
     spawn(w,c,p,"Wache")
     occupied = {u["p"] for u in w["units"].values()}
@@ -370,16 +379,17 @@ def _generate_configured_resources(w, starts, budget):
     return {str(p): name for p, name in fallback.items()}
 
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False, map_config: dict | None = None):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False, map_config: dict | None = None, include_maya: bool = False):
     level_config = get_level_config(difficulty)
-    if map_config is not None or map_size == "tiny":
+    include_maya = include_maya or human_player == "E"
+    if map_config is not None or map_size == "tiny" or include_maya:
         from engine.mapgen import RESOURCE_MULTIPLIERS, generate_configured_map, normalize_map_config
         from rules.maps import ALL_MAP_SIZES
         cfg = normalize_map_config(map_config, seed=seed, size=map_size)
         w = initial_world(cfg["seed"], [])
         if network:
             w["network_version"] = 1
-        generated = generate_configured_map(cfg, player=human_player or "A")
+        generated = generate_configured_map(cfg, player=human_player or "A", include_maya=include_maya)
         w["map_size"] = cfg["size"]
         w["map_config"] = cfg
         w["grid"] = generated["grid"]
@@ -389,7 +399,11 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
         spec = ALL_MAP_SIZES[cfg["size"]]
         budget = max(4, int(round(spec.deposits_per_category * RESOURCE_MULTIPLIERS[cfg["resources"]])))
         starts = generated["starts"]
+        w["active"] = generated["civ_ids"][0]
         w["resources"] = _generate_configured_resources(w, starts, budget)
+        w["marine_resources"] = resources.generate_marine_resources(
+            w, density=RESOURCE_MULTIPLIERS[cfg["resources"]]
+        )
         wetlands = sickness.wetland_sites(w, starts)
         for c, p in zip(generated["civ_ids"], starts):
             place_civilization(w, c, p)
@@ -437,9 +451,10 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
             break
     else:
         raise ValueError("Keine zusammenhängende Karte mit ausreichenden Rohstoffen")
-    for c, p in zip(CIV_IDS, starts):
+    w["marine_resources"] = resources.generate_marine_resources(w)
+    for c, p in zip(CLASSIC_CIV_IDS, starts):
         place_civilization(w, c, p, p + 1)
-    for c in CIV_IDS:
+    for c in CLASSIC_CIV_IDS:
         remember(w, c)
     _set_difficulty(w, difficulty, human_player, level_config, civ_models)
     ensure_diplomacy(w)
@@ -470,12 +485,23 @@ def city_has_water_access(w, town):
 
 
 def unit_can_enter(w, c, unit_kind, q):
-    """Check domain-specific terrain legality for land and water units."""
+    """Check domain-specific terrain legality for land and water units.
+
+    Hard land-tile lock: ships may NEVER enter regular land tiles. The only
+    land exception is an own or allied (open-borders, non-war) coastal/river
+    city acting as a port. Non-ocean ships are also barred from deep sea.
+    """
+    if type(q) is not int or not 0 <= q < len(w["tiles"]):
+        return False
     if is_water_unit(unit_kind):
         town = w["cities"].get(str(q))
         if town:
-            return town["c"] == c and city_has_water_access(w, town)
-        return water_tile(w, q)
+            return naval.is_allied_port_city(w, c, q)
+        if not water_tile(w, q):
+            return False
+        if naval.is_deep_sea(w, q) and not naval.is_ocean_capable(unit_kind):
+            return False
+        return True
     return passable(w, q)
 
 
@@ -497,15 +523,25 @@ def normalize_naval_units(w):
         occupied = {u["p"] for u in w["units"].values() if u["c"] != c}
         owned_towns = [t for t in owned(w, c, "cities").values() if t["p"] not in occupied]
         ports = [t["p"] for t in owned_towns if city_has_water_access(w, t)]
+        # Prefer home ports, then a legal neighboring anchorage if borders
+        # closed while this fleet was visiting a foreign port.
+        if not ports and (water_tile(w, p) or str(p) in w["cities"]):
+            ports = [q for q in neighbors(w, p) if q not in occupied and unit_can_enter(w, c, k, q)]
         if ports:
             unit["p"] = min(ports, key=lambda q: (distance_on(w, p, q), q))
             unit["fortified"] = False
+            naval.sync_cargo_positions(w, unit)
         else:
             # Legacy 9x9 maps have no rivers or sea.
             unit["k"] = "Bote"
             if owned_towns and (p in occupied or str(p) in w["cities"] or not passable(w, p)):
                 unit["p"] = min((t["p"] for t in owned_towns), key=lambda q: (distance_on(w, p, q), q))
                 unit["fortified"] = False
+            unit["hp"] = min(unit_max_hp(unit), unit["hp"])
+            for cid in unit.pop("cargo_ids", []):
+                if cid in w["units"]:
+                    w["units"][cid].pop("loaded_in", None)
+                    w["units"][cid]["p"] = unit["p"]
 
 
 def ruin_at(w, p, terrain):
@@ -513,7 +549,7 @@ def ruin_at(w, p, terrain):
 
 
 def terrain_features(w, known):
-    """Static overlays for discovered cells only. Depth never changes movement."""
+    """Static overlays for discovered cells only. Unmarked sea is deep water."""
     cells = sorted(known)
     tiles = w["tiles"]
     return dict(
@@ -545,9 +581,14 @@ def sight(w,c):
     seen = {p for p,(_,owner) in borders(w).items() if owner==c}
     for key in ("units","cities"):
         for o in owned(w,c,key).values():
+            if key == "units" and o.get("loaded_in"):
+                continue
             kind = o.get("k")
-            if kind == "Nil-Bote":
-                radius = 4
+            if is_water_unit(kind):
+                radius = int(naval.ship_spec(kind).get("sight", 3))
+                # Ägypten (A): +1 Sichtweite an Küsten und Flüssen
+                if c == "A" and naval.water_class(w, o["p"]) in ("river", "coast"):
+                    radius += 1
             elif kind in ("Bote", "Königsbote"):
                 radius = 4 if c == "B" else 3
             else:
@@ -691,6 +732,8 @@ def _update_diplomacy(w, a, b, relation_delta=0, summary=None, **fields):
         record["met_round"] = w.get("round", 1)
     record["relation"] = max(-100, min(100, record["relation"] + relation_delta))
     record.update(fields)
+    if fields.get("open_borders") is False:
+        normalize_naval_units(w)
     record["status"] = _diplomacy_status(w, a, b, record)
     if summary is not None:
         record["last_summary"] = str(summary)[:200]
@@ -779,6 +822,7 @@ def apply_diplomacy_chat_outcome(world, player, other, relation_delta=0,
             w["civs"][left]["known"].sort()
     if record["relation"] <= -10 and record.get("open_borders"):
         record["open_borders"] = False
+        normalize_naval_units(w)
 
     if triggered_action == "DECLARE_WAR" and link not in w["wars"]:
         _apply_diplomacy_offer(w, other, player, "WAR")
@@ -1011,6 +1055,7 @@ def execute_diplomacy_interaction(world, player, other, action_kind):
             _update_diplomacy(w, player, other, -10, f"{amount} Gold Tribut erpresst.")
             if record["relation"] <= -10:
                 record["open_borders"] = False
+                normalize_naval_units(w)
             reply = f"{title} knirscht mit den Zähnen: „Angesichts Eurer Übermacht zahlen wir {amount} Gold, {player_name} — doch vergessen werden wir diese Demütigung nie!“"
         else:
             _update_diplomacy(w, player, other, -12, "Tributforderung empört zurückgewiesen.", open_borders=False)
@@ -1132,7 +1177,13 @@ def tile_yields(w, p):
         result[1] += 2
     elif kind == "TRADING_POST":
         result[2] += 2
-    if w.get("economy_version") == 6 and kind in resources.EXTRA:
+    terrain = canonical_terrain(w["tiles"][p])
+    mres = resources.marine_resource(w, p) if terrain == "Meer" else None
+    if mres and mres in resources.MARINE_BASE_YIELDS:
+        result = [a + b for a, b in zip(result, resources.MARINE_BASE_YIELDS[mres])]
+        if kind in resources.MARINE_IMPROVED_BONUS:
+            result = [a + b for a, b in zip(result, resources.MARINE_IMPROVED_BONUS[kind])]
+    elif w.get("economy_version") == 6 and kind in resources.EXTRA:
         result = [a + b for a, b in zip(result, resources.EXTRA[kind])]
     if kind == "ROAD" or road_at(w, p):
         linked = any(road_at(w, q) for q in neighbors(w, p))
@@ -1169,6 +1220,9 @@ def road_trade_routes(w, c):
         if w.get("economy_version") == 6:
             bonus += int(resources.luxury(w, c) > 0)
             bonus += int((c == "B" and other != c) or (c == "D" and dist <= 5))
+        if c == "E":
+            goods = contracts.supply(w, c, city_a["p"] if city_a["c"] == c else city_b["p"])
+            bonus += int(any(goods.get(k, 0) for k in w["civs"][c]["traits"]["tradeGoods"]))
         route = dict(edge, length=dist, gold=int(bonus))
         if not w.get("network_version"):
             route.pop("kind")
@@ -1182,10 +1236,16 @@ def _destinations(w, c, unit, occupied):
     is_naval = is_water_unit(kind)
     def open_tile(q):
         town = w["cities"].get(str(q))
-        if q in occupied or not unit_can_enter(w, c, kind, q) or (town and town["c"] != c):
+        if q in occupied or not unit_can_enter(w, c, kind, q):
+            return False
+        if town and town["c"] != c:
+            if is_naval and naval.is_allied_port_city(w, c, q):
+                return True
             return False
         owner = territory.get(q, (None, None))[1]
         if owner and owner != c:
+            if is_naval and pair(c, owner) in w["wars"]:
+                return True
             record = w.get("diplomacy", {}).get(diplomacy_pair_key(c, owner), {})
             return bool(record.get("open_borders"))
         return True
@@ -1193,7 +1253,6 @@ def _destinations(w, c, unit, occupied):
     start = unit["p"]
     first = [q for q in neighbors(w, start) if open_tile(q)]
     terrain = canonical_terrain(w["tiles"][start])
-    start_town = w["cities"].get(str(start))
     on_road = False if is_naval else unit.get("started_road", road_at(w, start))
     fast = (
         on_road
@@ -1201,8 +1260,9 @@ def _destinations(w, c, unit, occupied):
         or (kind == "Streitwagen" and terrain in ("Aue", "Wüste"))
         or (is_naval and (
             terrain in WATER_TERRAINS
-            or bool(start_town and start_town["c"] == c and city_has_water_access(w, start_town))
+            or naval.is_allied_port_city(w, c, start)
         ))
+        or (c == "E" and not is_naval and terrain in maya.WOODLAND)
         or (kind == "Schleuderer" and terrain in ("Hügel", "Wüste"))
         or (kind in ("Bote", "Reiter", "Königsbote") and has_wonder(w, c, "Großer Leuchtturm"))
     )
@@ -1239,7 +1299,7 @@ def stack_move_destinations(w, c, unit_ids):
     start = None
     for uid in unit_ids:
         u = w["units"].get(uid)
-        if not u or u["c"] != c or u["used"] or u.get("workshop") == "BUILD":
+        if not u or u["c"] != c or u["used"] or u.get("loaded_in") or u.get("workshop") == "BUILD":
             return []
         if start is None:
             start = u["p"]
@@ -1409,14 +1469,28 @@ def legal(w,c):
     opts.extend(sickness.options(w, c))
     f = w["civs"][c]
     land = borders(w)
-    occupied = {u["p"] for u in w["units"].values()}
-    enemy_occupied = {u["p"] for u in w["units"].values() if u["c"] != c}
+    occupied = {u["p"] for u in w["units"].values() if not u.get("loaded_in")}
+    enemy_occupied = {u["p"] for u in w["units"].values() if u["c"] != c and not u.get("loaded_in")}
+    own_ships = {
+        uid: u for uid, u in owned(w, c, "units").items()
+        if is_water_unit(u["k"]) and naval.ship_capacity(w, c, u["k"]) > 0
+    }
     if f.get("economy_policy_changed_round", 0) != w["round"]:
         for policy in ECONOMY_POLICIES:
             if policy != f.get("economy_policy", "BALANCED"):
                 opts.append(dict(type="ECONOMY_POLICY", policy=policy))
     for i,u in owned(w,c,"units").items():
         opts.append(dict(type="DISBAND", unit=i))
+        if u.get("loaded_in"):
+            if not u["used"]:
+                for q in naval.disembark_targets(w, c, u["loaded_in"]):
+                    opts.append(dict(type="DISEMBARK", unit=i, to=q))
+            continue
+        if is_water_unit(u["k"]) and naval.ship_cargo_ids(u):
+            cargo = [cid for cid in naval.ship_cargo_ids(u) if cid in w["units"]]
+            if cargo and all(not w["units"][cid]["used"] for cid in cargo):
+                for q in naval.disembark_targets(w, c, i):
+                    opts.append(dict(type="DISEMBARK_ALL", ship=i, to=q))
         if u.get("fortified", False):
             opts.append(dict(type="UNFORTIFY",unit=i))
         if u["used"]:
@@ -1430,23 +1504,39 @@ def legal(w,c):
                 and remaining != "MOVE" and _can_build_on_tile(w, c, p, land)):
             for imp in buildable(w, p):
                 opts.append(dict(type="BUILD", unit=i, improvement=imp))
+        if is_water_unit(u["k"]) and u["k"] in ("Flussbarke", "Nil-Bote", "Großtransporter"):
+            mbuilds = resources.marine_builds(w, p)
+            if mbuilds and improvement_at(w, p) is None:
+                owner = land.get(p, (None, None))[1]
+                if owner in (None, c):
+                    for imp in mbuilds:
+                        opts.append(dict(type="BUILD", unit=i, improvement=imp))
+        if not is_water_unit(u["k"]) and remaining != "BUILD":
+            for ship_id, ship_u in own_ships.items():
+                if naval.can_embark(w, c, i, ship_id)[0]:
+                    opts.append(dict(type="EMBARK", unit=i, ship=ship_id))
         if remaining != "BUILD":
             for q in _destinations(w, c, u, enemy_occupied):
                 opts.append(dict(type="MOVE",unit=i,to=q))
         if (u["k"]=="Siedler" and p not in land and passable(w,p)
-                and not any(unit_id!=i and other["p"]==p
+                and not any(unit_id!=i and other["p"]==p and not other.get("loaded_in")
                             for unit_id,other in w["units"].items())):
             opts.append(dict(type="FOUND_CITY",unit=i))
         reach = UNITS[u["k"]][3]
         for key in ("units","cities"):
             for j,v in w[key].items():
+                if key == "units" and v.get("loaded_in"):
+                    continue
                 if pair(c,v["c"]) in w["wars"] and distance_on(w,p,v["p"])<=reach and reach:
+                    if is_water_unit(u["k"]) and not is_water_unit(v.get("k")):
+                        if not naval.coastal_bombard_power(u["k"]) or not city_has_water_access(w, v):
+                            continue
                     if (key=="cities" and v["p"] in occupied
                             and not _fortified_garrison(w,v)):
                         continue
                     opts.append(dict(type="ATTACK",unit=i,target=key+":"+j))
     unit_catalog = catalog(c)
-    special_building = SPECIAL[c]["building"]
+    unique = unique_buildings_for(c)
     wonders_built = w.get("wonders_built", {})
     wonders = WONDERS | civic.WONDERS if modern else WONDERS
     buildings = BASIC_BUILDINGS | civic.BUILDINGS if modern else BASIC_BUILDINGS
@@ -1469,7 +1559,9 @@ def legal(w,c):
                 continue
             if not need or need in f["tech"]:
                 opts.append(dict(type=order,city=j,item=k))
-        for bname,(_bwork,_bgold,btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():
+        for bname,(_bwork,_bgold,btech) in {**buildings, **unique}.items():
+            if bname == "Hafen" and not naval.harbor_site(w, t):
+                continue
             if (bname not in t.get("buildings",())
                     and bname != t["build"] and bname not in t.get("queue", ())
                     and (not modern or civic.permitted(w, t, bname))
@@ -1547,6 +1639,7 @@ def income(w,t, *, base=False):
     has_floodplain = False
     has_sea = False
     has_highland = False
+    causeway = False
     for p,(center,_) in borders(w).items():
         if center==t["p"]:
             terrain = canonical_terrain(w["tiles"][p])
@@ -1554,6 +1647,14 @@ def income(w,t, *, base=False):
             has_floodplain |= terrain in ("Aue", "Fluss")
             has_sea |= terrain == "Meer"
             has_highland |= terrain in ("Hügel", "Gebirge")
+            if c == "E" and terrain in maya.WOODLAND and road_at(w, p):
+                causeway = True
+    if c == "E":
+        result[3] += int(t["p"] == maya.core(w))
+        result[0] += int(causeway)
+        if "Observatorium" in buildings:
+            result[3] += 2
+            result[0] += int(w["round"] % w["civs"][c]["traits"]["calendarPeriod"] == 0)
     paused = sickness.pasture_pause(w, t)
     drained = sickness.drain_food(w, t)
     if paused or drained:
@@ -1574,6 +1675,13 @@ def income(w,t, *, base=False):
         result[3]+=2
     if "Markt" in buildings:
         result[2]+=2
+    if "Hafen" in buildings:
+        harbor_gold = 3 if c == "D" else 2
+        if naval.is_city_blockaded(w, t) or t.get("harbor_pillaged"):
+            harbor_gold = 0
+        result[2] += harbor_gold
+        if not t.get("harbor_pillaged") and is_water_unit(t.get("build")):
+            result[1] += 3
     if "Nilometer" in buildings and has_floodplain:
         result[1]+=2
         result[3]+=1
@@ -1641,6 +1749,8 @@ def work_breakdown(w, t):
         has_floodplain |= terrain in ("Aue", "Fluss")
         has_highland |= terrain in ("Hügel", "Gebirge")
     work_buildings = 0
+    if "Hafen" in buildings and not t.get("harbor_pillaged") and is_water_unit(t.get("build")):
+        work_buildings += 3
     if "Nilometer" in buildings and has_floodplain:
         work_buildings += 2
     if "Lehrhaus" in buildings and has_highland:
@@ -1925,6 +2035,8 @@ def _complete_city_project(w, c, city_id, town):
                     civic.advance(other_city)
         town.update(build=None, work=0)
         return True
+    if item == "Hafen" and not naval.harbor_site(w, town):
+        return False
     if item in BUILDINGS or item in civic.BUILDINGS or item in sickness.BUILDINGS:
         town.setdefault("buildings", []).append(item)
         if item in civic.PROJECTS:
@@ -1939,7 +2051,7 @@ def _complete_city_project(w, c, city_id, town):
         bonus_hp = 2 if "Kaserne" in town.get("buildings", ()) else 0
         bonus_hp += int("Arsenal" in town.get("buildings", ()))
         land = borders(w)
-        water_adj = [p for p in neighbors(w, town["p"]) if water_tile(w, p)
+        water_adj = [p for p in neighbors(w, town["p"]) if water_tile(w, p) and unit_can_enter(w, c, item, p)
                      and land.get(p, (None, None))[1] == c]
         free_water = [p for p in water_adj if not any(unit["p"] == p for unit in w["units"].values())]
         safe_water = [p for p in water_adj if not any(unit["p"] == p and unit["c"] != c for unit in w["units"].values())]
@@ -1984,21 +2096,37 @@ def finish(w,c):
         int(round(BASE_HEAL * _rule_value(w,"heal_mult")))
         if _rule_value(w,"bonus_heal_enabled") else 0
     )
-    for u in owned(w,c,"units").values():
+    sunk_ids = []
+    for uid, u in list(owned(w, c, "units").items()):
+        if uid not in w["units"]:
+            continue
         limit = unit_max_hp(u)
         u["hp"] = min(limit, max(0, u["hp"]))
         worked = u.pop("workshop", None)
         u.pop("started_road", None)
-        if not u["used"] and not worked and u["hp"] < limit:
+        if not u["used"] and not worked and u["hp"] < limit and not u.get("loaded_in"):
             heal = 2 if land.get(u["p"], (None, None))[1] == c else 1
             if u["k"] == "Unsterbliche":
                 heal += 1
             if has_wonder(w, c, "Hängende Gärten"):
                 heal += 1
+            heal += naval.harbor_repair_bonus(w, c, u)
             u["hp"] = min(limit, u["hp"] + heal)
+        elif is_water_unit(u["k"]) and u["hp"] < limit:
+            h_bonus = naval.harbor_repair_bonus(w, c, u)
+            if h_bonus > 0:
+                u["hp"] = min(limit, u["hp"] + h_bonus)
         if bonus_heal > 0 and u["hp"] < limit:
             u["hp"] = min(limit, u["hp"] + bonus_heal)
+        storm = naval.storm_attrition_damage(w, c, u)
+        if storm > 0:
+            u["hp"] -= storm
+            if u["hp"] <= 0:
+                sunk_ids.append(uid)
+                continue
         u["used"] = False
+    for uid in sunk_ids:
+        naval.destroy_unit_and_cargo(w, uid)
     if has_wonder(w, c, "Große Bibliothek"):
         science_earned = 3
     if has_wonder(w, c, "Großer Leuchtturm"):
@@ -2072,7 +2200,7 @@ def finish(w,c):
             picked = _bankruptcy_disband_candidate(w, c)
             if picked is not None:
                 uid, unit = picked
-                del w["units"][uid]
+                naval.destroy_unit_and_cargo(w, uid)
                 action_text = f"{unit['k']} ({uid}) wegen Zahlungsunfähigkeit aufgelöst."
             else:
                 action_text = "Keine überzählige Militäreinheit zur Auflösung vorhanden."
@@ -2178,7 +2306,13 @@ def apply(w,c,a):
         if k == "FORTIFY":
             u["used"] = True
     elif k == "DISBAND":
-        del w["units"][a["unit"]]
+        naval.destroy_unit_and_cargo(w, a["unit"])
+    elif k == "EMBARK":
+        naval.apply_embark(w, c, a["unit"], a["ship"])
+    elif k == "DISEMBARK":
+        naval.apply_disembark(w, c, a["unit"], a["to"])
+    elif k == "DISEMBARK_ALL":
+        naval.apply_disembark_all(w, c, a["ship"], a["to"])
     elif k == "MOVE_STACK":
         dest = a["to"]
         for uid in a["units"]:
@@ -2186,6 +2320,8 @@ def apply(w,c,a):
             u["used"] = True
             u["fortified"] = False
             u["p"] = dest
+            if is_water_unit(u["k"]):
+                naval.sync_cargo_positions(w, u)
             if (u["k"] in ("Bauarbeiter", "Han-Pionier") and not u.get("workshop")
                     and not is_city_tile(w, u["p"])
                     and any(distance_on(w, u["p"], t["p"]) <= (2 if u["k"] == "Han-Pionier" else 1)
@@ -2239,6 +2375,8 @@ def apply(w,c,a):
         if k in ("MOVE", "BUILD"):
             if k == "MOVE":
                 u["p"] = a["to"]
+                if is_water_unit(u["k"]):
+                    naval.sync_cargo_positions(w, u)
             else:
                 imp = a["improvement"]
                 pos = u["p"]
@@ -2299,7 +2437,21 @@ def apply(w,c,a):
         else:
             key,j = a["target"].split(":")
             v = w[key][j]
-            damage = UNITS[u["k"]][2]
+            damage = UNITS[u["k"]][2] + maya.damage_modifier(w, u, v)
+            if is_water_unit(u["k"]):
+                spec = naval.ship_spec(u["k"])
+                if key == "units" and is_water_unit(v["k"]):
+                    if naval.ship_spec(v["k"]).get("light"):
+                        damage += int(spec.get("ram_bonus", 0))
+                    # Persien (B): Kriegs- & Flankendoktrin (+2 Ramm-/Flankenschaden im Seekampf)
+                    if c == "B":
+                        damage += 2
+                else:
+                    if spec.get("coastal_bombard", 0) > 0:
+                        damage = int(spec["coastal_bombard"])
+                    # Persien (B): +1 Bonus gegen blockierte oder küstennahe Ziele
+                    if c == "B":
+                        damage += 1
             if u["k"] == "Katapult" and key == "cities":
                 damage += 2
             if u["k"] == "Armbrustschütze":
@@ -2319,6 +2471,8 @@ def apply(w,c,a):
             reduction = 0
             if w.get("grid") and key=="units" and w["tiles"][v["p"]]=="Forst":
                 reduction += 1
+            if key == "units" and is_water_unit(v["k"]) and resources.marine_resource(w, v["p"]) == "Korallenriffe":
+                reduction += 1
             if key == "units" and v.get("fortified", False):
                 reduction += 2 if _fortified_in_own_city(w, v) else 1
             elif key == "cities":
@@ -2336,7 +2490,7 @@ def apply(w,c,a):
                     if v["c"]=="X":
                         f["gold"] += 3
                         _record_economy_receipt(w, c, "loot", 3)
-                    del w[key][j]
+                    naval.destroy_unit_and_cargo(w, j)
                 else:
                     b = v["c"]
                     v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
@@ -2391,7 +2545,7 @@ def legal_admin(w, c):
             if order["type"] in ("PRIORITY", "CANCEL", "SPECIALIST"):
                 opts.append(order)
     unit_catalog = catalog(c)
-    special_building = SPECIAL[c]["building"]
+    unique = unique_buildings_for(c)
     wonders_built = w.get("wonders_built", {})
     wonders = WONDERS | civic.WONDERS if modern else WONDERS
     buildings = BASIC_BUILDINGS | civic.BUILDINGS if modern else BASIC_BUILDINGS
@@ -2410,7 +2564,9 @@ def legal_admin(w, c):
                 continue
             if not need or need in f["tech"]:
                 candidates.append(k)
-        for bname, (_bwork, _bgold, btech) in {**buildings, special_building: BUILDINGS[special_building]}.items():
+        for bname, (_bwork, _bgold, btech) in {**buildings, **unique}.items():
+            if bname == "Hafen" and not naval.harbor_site(w, t):
+                continue
             if (bname not in t.get("buildings", ())
                     and (not modern or civic.permitted(w, t, bname))
                     and (not sickness.enabled(w) or sickness.permitted(t, bname))
@@ -2452,7 +2608,7 @@ def execute_civic_management(world, player, actions):
         for idx, a in enumerate(actions, 1):
             if not isinstance(a, dict) or a.get("type") not in ADMIN_ACTION_TYPES:
                 raise ValueError(f"Aktion {idx} ist im Verwaltungsmodus nicht erlaubt: {a!r}")
-            if any(type(a[key]) is not int for key in ("index", "delta") if key in a):
+            if any(type(a[key]) is not int for key in ("index", "delta", "to") if key in a):
                 raise ValueError("Ganzzahl erwartet")
             if a["type"] == "PRODUCE":
                 cid = a.get("city")
@@ -2489,8 +2645,12 @@ class ActionValidator:
         w = deepcopy(world)
         talked = set()
         for n,a in enumerate(actions,1):
-            if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta") if key in a):
+            if isinstance(a, dict) and any(type(a[key]) is not int for key in ("index", "delta", "to") if key in a):
                 raise ValueError("Ganzzahl erwartet")
+            if isinstance(a, dict) and a.get("type") == "EMBARK":
+                ok, reason = naval.can_embark(w, c, a.get("unit", ""), a.get("ship", ""))
+                if not ok:
+                    raise ValueError(reason)
             if isinstance(a, dict) and a.get("type") == "BUILD":
                 unit = w["units"].get(a.get("unit"))
                 if unit and is_city_tile(w, unit["p"]):

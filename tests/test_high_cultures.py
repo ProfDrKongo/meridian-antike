@@ -162,7 +162,7 @@ class Cities(unittest.TestCase):
         self.assertGreater(after_town["rate"], before_town["rate"])
         finish(active,"A")
         self.assertGreater(active["civs"]["A"]["prestige"], 0)
-        self.assertEqual(len(set(culture.TRADITIONS.values())), 4)
+        self.assertEqual(len(set(culture.TRADITIONS.values())), 5)
 
     def test_monument_race_and_queue_cleanup(self):
         for name in culture.WONDERS:

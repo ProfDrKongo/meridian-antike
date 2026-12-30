@@ -1,9 +1,14 @@
 (() => {
   const UNIT_SPRITE_FALLBACKS = Object.freeze({
+    Holkan: '/assets/images/wache.webp',
     Schütze: '/assets/images/schuetze.webp',
     Streitwagen: '/assets/images/aegypten-streitwagen.webp',
     Hoplit: '/assets/images/wache.webp',
     Trireme: '/assets/images/aegypten-nil-bote.webp',
+    Flussbarke: '/assets/images/aegypten-nil-bote.webp',
+    Galeere: '/assets/images/trireme.webp',
+    'Großtransporter': '/assets/images/trireme.webp',
+    Kriegsgaleone: '/assets/images/trireme.webp',
     Wache: '/assets/images/wache.webp',
     Bote: '/assets/images/bote.webp',
     Siedler: '/assets/images/siedler.webp',
@@ -43,6 +48,10 @@
     Hoplit: '/assets/images/hoplites.webp',
     Trireme: '/assets/images/trireme.webp',
     'Nil-Bote': '/assets/images/aegypten-nil-bote.webp',
+    Flussbarke: '/assets/images/aegypten-nil-bote.webp',
+    Galeere: '/assets/images/trireme.webp',
+    'Großtransporter': '/assets/images/trireme.webp',
+    Kriegsgaleone: '/assets/images/trireme.webp',
     Unsterbliche: '/assets/images/perser-unsterbliche.webp',
     'Königsbote': '/assets/images/perser-koenigsbote.webp',
     Armbrustschütze: '/assets/images/china-armbrustschuetze.webp',
@@ -51,6 +60,14 @@
     Makkabäer: '/assets/images/israel-makkabaeer.webp',
   })
   const UNIT_SPRITES = Object.freeze({
+    E: Object.freeze({
+      ...SHARED_UNIT_SPRITES,
+      Wache: '/assets/images/maya/maya-wache.webp',
+      Bote: '/assets/images/maya/maya-bote.webp',
+      Siedler: '/assets/images/maya/maya-Siedler.webp',
+      Bauarbeiter: '/assets/images/maya/maya-Bauarbeiter.webp',
+      Holkan: '/assets/images/maya/holkan.webp',
+    }),
     A: Object.freeze({
       ...SHARED_UNIT_SPRITES,
       Siedler: '/assets/images/5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp',
@@ -97,20 +114,28 @@
     'Han-Pionier': '🧰',
     Schleuderer: '🎯',
     Makkabäer: '🛡',
+    Holkan: '⚔',
     Hoplit: '🛡',
     Trireme: '⛵',
+    Flussbarke: '🛶',
+    Galeere: '⛵',
+    'Großtransporter': '🚢',
+    Kriegsgaleone: '⚓',
   })
   const BUILDING_ICONS = Object.freeze({
     Kornspeicher: '🌾',
     Bibliothek: '📚',
     Markt: '⚖',
     Kaserne: '⚔',
+    Hafen: '⚓',
     Stadtmauer: '🏰',
     Aquädukt: '💧',
     Nilometer: '𓆣',
     Satrapenpalast: '🏛',
     Akademie: '🎓',
     Lehrhaus: '📜',
+    Observatorium: '✦',
+    Stufenpyramide: '▲',
   })
   const WONDER_ICONS = Object.freeze({
     'Große Pyramiden': '▲',
@@ -122,7 +147,7 @@
     'Großer Leuchtturm': '🗼',
     'Seidenstraßen-Tor': '🪙',
   })
-  const CIV_COLORS = Object.freeze({ A: '#f4c76b', B: '#e97d63', C: '#6fd2cf', D: '#a79eff', X: '#c8a878' })
+  const CIV_COLORS = Object.freeze({ A: '#f4c76b', B: '#e97d63', C: '#6fd2cf', D: '#a79eff', E: '#86c9bd', X: '#c8a878' })
   const LEADERS = Object.freeze({
     A: Object.freeze({
       name: 'Echnaton',
@@ -143,6 +168,11 @@
       name: 'Salomon',
       realm: 'Israel · Jerusalem',
       portrait: '/assets/images/koenig-salomo-jerusalem.webp',
+    }),
+    E: Object.freeze({
+      name: 'K’inich Janaab’ Pakal',
+      realm: 'Ajaw · Maya · Palenque',
+      portrait: '/assets/images/maya/pakal.webp',
     }),
   })
 
@@ -205,7 +235,7 @@
     const info = LEADERS[realm?.value] || LEADERS.A
     if (leaderPortrait) {
       leaderPortrait.src = info.portrait
-      leaderPortrait.alt = 'Porträt · ' + info.name
+      leaderPortrait.alt = (realm.value === 'E' ? 'Emblem · ' : 'Porträt · ') + info.name
     }
     if (leaderNameEl) leaderNameEl.textContent = info.name
     if (leaderRealmEl) leaderRealmEl.textContent = info.realm

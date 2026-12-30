@@ -57,6 +57,12 @@
     }
   },
   "sprites": {
+    "holkan": {
+      "file": "maya/holkan.webp",
+      "path": "/assets/images/maya/holkan.webp",
+      "unit": "Holkan",
+      "fallback": "/assets/images/wache.webp"
+    },
     "archer": {
       "file": "archer.webp",
       "path": "/assets/images/archer.webp",
@@ -75,6 +81,30 @@
       "unit": "Hoplit",
       "fallback": "/assets/images/wache.webp"
     },
+    "flussbarke": {
+      "file": "aegypten-nil-bote.webp",
+      "path": "/assets/images/aegypten-nil-bote.webp",
+      "unit": "Flussbarke",
+      "fallback": "/assets/images/trireme.webp"
+    },
+    "galeere": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Galeere",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
+    "grosstransporter": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Großtransporter",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
+    "kriegsgaleone": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Kriegsgaleone",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
     "trireme": {
       "file": "trireme.webp",
       "path": "/assets/images/trireme.webp",
@@ -85,6 +115,12 @@
       "unit": "Wache",
       "fallback": "/assets/images/wache.webp",
       "civs": {
+        "E": {
+          "realm": "Maya",
+          "file": "maya/maya-wache.webp",
+          "path": "/assets/images/maya/maya-wache.webp",
+          "fallback": "/assets/images/wache.webp"
+        },
         "A": {
           "realm": "Egypt",
           "file": "52ad00c2-4dc7-4456-8484-5b55999268e1.webp",
@@ -115,6 +151,12 @@
       "unit": "Bote",
       "fallback": "/assets/images/bote.webp",
       "civs": {
+        "E": {
+          "realm": "Maya",
+          "file": "maya/maya-bote.webp",
+          "path": "/assets/images/maya/maya-bote.webp",
+          "fallback": "/assets/images/bote.webp"
+        },
         "A": {
           "realm": "Egypt",
           "file": "9f7e7ea2-c98f-4f86-957c-b9d6c23f1cd3.webp",
@@ -145,6 +187,12 @@
       "unit": "Siedler",
       "fallback": "/assets/images/siedler.webp",
       "civs": {
+        "E": {
+          "realm": "Maya",
+          "file": "maya/maya-Siedler.webp",
+          "path": "/assets/images/maya/maya-Siedler.webp",
+          "fallback": "/assets/images/siedler.webp"
+        },
         "A": {
           "realm": "Egypt",
           "file": "5820e3c5-05fa-4b0d-88b8-41c61a1004da.webp",
@@ -175,6 +223,12 @@
       "unit": "Bauarbeiter",
       "fallback": "/assets/images/bauarbeiter.webp",
       "civs": {
+        "E": {
+          "realm": "Maya",
+          "file": "maya/maya-Bauarbeiter.webp",
+          "path": "/assets/images/maya/maya-Bauarbeiter.webp",
+          "fallback": "/assets/images/bauarbeiter.webp"
+        },
         "A": {
           "realm": "Egypt",
           "file": "87b2d8e6-b8c2-48d3-a460-4e4aa7ca8406.webp",
@@ -203,6 +257,21 @@
     }
   },
   "images": {
+    "maya-pakal": {
+      "file": "maya/pakal.webp"
+    },
+    "maya-kalenderkunde": {
+      "file": "maya/kalenderkunde.webp"
+    },
+    "maya-holkan": {
+      "file": "maya/holkan.webp"
+    },
+    "maya-observatorium": {
+      "file": "maya/observatorium.webp"
+    },
+    "maya-stufenpyramide": {
+      "file": "maya/stufenpyramide.webp"
+    },
     "1f6544e8-091d-4015-8f70-a9a3329e88c5": {
       "file": "1f6544e8-091d-4015-8f70-a9a3329e88c5.webp",
       "footAnchorY": 0.9609
@@ -443,6 +512,30 @@
       "file": "tech-wagenbau.webp",
       "footAnchorY": 0.9609
     },
+    "flussbarke": {
+      "file": "aegypten-nil-bote.webp",
+      "path": "/assets/images/aegypten-nil-bote.webp",
+      "unit": "Flussbarke",
+      "fallback": "/assets/images/trireme.webp"
+    },
+    "galeere": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Galeere",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
+    "grosstransporter": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Großtransporter",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
+    "kriegsgaleone": {
+      "file": "trireme.webp",
+      "path": "/assets/images/trireme.webp",
+      "unit": "Kriegsgaleone",
+      "fallback": "/assets/images/aegypten-nil-bote.webp"
+    },
     "trireme": {
       "file": "trireme.webp",
       "footAnchorY": 0.9609
@@ -514,6 +607,9 @@
     },
     "building-kaserne": {
       "file": "buildings/kaserne.webp"
+    },
+    "building-hafen": {
+      "file": "buildings/hafen.webp"
     },
     "building-stadtmauer": {
       "file": "buildings/stadtmauer.webp"

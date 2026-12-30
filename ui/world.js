@@ -1,16 +1,17 @@
 import * as T from './vendor/three.module.js'
 import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
-import {resources, visibleResources} from './resources.mjs'
-import {routes} from './world-routes.js?v=7'
-import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=2'
-import {paintUnit} from './world-unit-paint.mjs?v=1'
+import {resources, visibleResources} from './resources.mjs?v=marine1'
+import {routes} from './world-routes.js?v=8'
+import {unitAnimator, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=3'
+import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
+import {paintUnit} from './world-unit-paint.mjs?v=2'
 import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=civ4'
+import {models} from './world-models.js?v=civ6'
 import {drawCityBanner} from './city-banner.mjs?v=civ5'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
-import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites2'
+import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites4'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -406,7 +407,7 @@ export function createWorld(host, fallback, forceCPU=false) {
       if(data.colors[c.owner]) outline(c,data.colors[c.owner],showCulture?3:1.7,.96,c.owner)
     }
     for(const t of data.targets){
-      outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',found:'#ffcf52'}[t.kind],2.7,.84)
+      outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',embark:'#86dbb3',land:'#efd68a',found:'#ffcf52'}[t.kind],2.7,.84)
     }
     if(showResources && !showCulture && data.resources){
       ctx.save()
@@ -523,6 +524,21 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.fillRect(x-length/2-1,top-1,length+2,4)
       ctx.fillStyle=p.hp<p.maxHp*.4?'#ff855a':color
       ctx.fillRect(x-length/2,top,length*clamp(p.hp/p.maxHp,0,1),2)
+      if(isNavalUnitKind(p.k)){
+        ctx.save()
+        ctx.fillStyle='#132e40'
+        ctx.strokeStyle=color
+        ctx.beginPath()
+        ctx.arc(x+17,top,7,0,Math.PI*2)
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle='#fff9ea'
+        ctx.font='bold 10px system-ui'
+        ctx.textAlign='center'
+        ctx.textBaseline='middle'
+        ctx.fillText(p.c,x+17,top)
+        ctx.restore()
+      }
       if(p.fortified){
         const fx=c.x+(offset?.x||0), fz=c.z+(offset?.z||0)
         const [ux,uy]=point(fx,fz,.02)
@@ -569,6 +585,25 @@ export function createWorld(host, fallback, forceCPU=false) {
       ctx.textAlign='center'
       ctx.textBaseline='middle'
       ctx.fillText(label,sx,sy-2)
+      ctx.restore()
+    }
+    for(const target of data.targets){
+      if(target.kind!=='embark' && target.kind!=='land') continue
+      const cell=cells[target.cell], board=target.kind==='embark'
+      const [x,y]=point(cell.x,cell.z,.14)
+      ctx.save()
+      ctx.fillStyle='#132e40'
+      ctx.strokeStyle=board?'#86dbb3':'#efd68a'
+      ctx.lineWidth=1.6
+      ctx.beginPath()
+      ctx.arc(x,y+scale*.33,11,0,Math.PI*2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle=ctx.strokeStyle
+      ctx.font='bold 14px "Segoe UI Symbol",sans-serif'
+      ctx.textAlign='center'
+      ctx.textBaseline='middle'
+      ctx.fillText(board?'⚓':'⇩',x,y+scale*.33)
       ctx.restore()
     }
     const hoverTarget = hover >= 0 ? data.targets.find(item => item.cell === hover && item.kind === 'attack' && item.preview) : null
@@ -992,7 +1027,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     draftRoute=null
     draftRouteInvalid=false
     dragUnit=null
-    if(target?.kind!=='attack' && drag && routeUnit && route?.length &&
+    if((!target || target.kind==='move') && drag && routeUnit && route?.length &&
       data.onRouteComplete?.(routeUnit,route,routeInvalid)) return
     if(i>=0 && (!moved || (drag && target && target.kind!=='found'))){
       cursor=i

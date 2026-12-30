@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img">
+  <title>Stufenpyramide von Palenque</title>
+  <defs>
+    <radialGradient id="sky" cx="46%" cy="35%" r="74%"><stop stop-color="#29606a"/><stop offset="1" stop-color="#0b172a"/></radialGradient>
+    <linearGradient id="jade" x2="0.7" y2="1"><stop stop-color="#a0d4cc"/><stop offset=".45" stop-color="#21a69a"/><stop offset="1" stop-color="#085568"/></linearGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff5c9"/><stop offset=".62" stop-color="#e0e5d8"/><stop offset="1" stop-color="#608795"/></linearGradient>
+    <g id="tier" stroke="#132c3b" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M-100 0V17L0 67V50Z" fill="#99b6bb"/>
+      <path d="M100 0V17L0 67V50Z" fill="#637584"/>
+      <path d="M-100 0 0-50 100 0 0 50Z" fill="#fff1cd"/>
+      <path d="M-100 3 0 53 100 3" fill="none" stroke="#f9dda1" stroke-width="3"/>
+      <path d="M-100 9 0 59 100 9M-80 19v8m25 5v8m24 4v8m61-8v8m24-20v8m26-21v8" fill="none" opacity=".45"/>
+    </g>
+    <g id="palm" stroke="#113441" stroke-width="1">
+      <path d="M-2 0Q-3-22 4-38Q1-24 3 0Z" fill="#7e999e"/>
+      <path fill="url(#jade)" d="M4-34Q-17-40-18-22Q-9-33 4-34Q-6-29-2-15L6-32Q12-31 16-21Q19-35 6-37Q12-43 24-37Q19-51 5-39Q5-49-9-52Q-3-42 4-34Z"/>
+    </g>
+  </defs>
+  <rect width="256" height="256" fill="url(#sky)"/>
+  <ellipse cx="128" cy="189" rx="118" ry="48" fill="#03111c" opacity=".56"/>
+  <use href="#palm" transform="translate(30 154) scale(1.2)"/>
+  <use href="#palm" transform="translate(221 143) scale(-1 1)"/>
+  <use href="#tier" transform="translate(128 155) scale(1.1)"/>
+  <use href="#tier" transform="translate(128 142) scale(.93)"/>
+  <use href="#tier" transform="translate(128 130) scale(.79)"/>
+  <use href="#tier" transform="translate(128 119) scale(.66)"/>
+  <use href="#tier" transform="translate(128 109) scale(.55)"/>
+  <use href="#tier" transform="translate(128 100) scale(.46)"/>
+  <g stroke="#203247" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M93 101V69l35-17v67Z" fill="#c2d0cb"/>
+    <path d="M128 119V52l35 17v32Z" fill="#79888b"/>
+    <path fill="#142436" d="M104 107V84l13 6v24m19 0V91l7-4v24m7-3V84l7-4v24"/>
+    <path fill="url(#jade)" d="M88 64v9l40 20 40-20v-9l-40-19Z"/>
+    <path fill="#ffefcb" d="M88 64l40-20 40 20-40 20Z"/>
+    <path fill="url(#gold)" d="M104 58V42l6 3V33l8 4V24l18 9v11l10 5v9l6 3v21Z"/>
+    <path fill="#125363" d="M111 55V48l8 4v7m5 3V41l8 4v21m5 2v-9l8 4v9"/>
+    <path fill="#d7e4dc" d="M99 106l22 11-45 89-35-16Z"/>
+    <path fill="#557483" d="M76 206v7l46-87-1-9Z"/>
+    <path stroke="#314c61" fill="none" d="M50 184l26 12m-22-20 25 12m-20-20 24 12m-19-20 23 12m-18-20 22 11m-17-19 21 11m-16-19 20 10m-15-18 19 10m-14-18 18 9m-13-17 17 9"/>
+    <path stroke="#ffedc1" stroke-width="3" d="M99 106l-58 84m80-73-45 89"/>
+  </g>
+  <use href="#palm" transform="translate(191 205) scale(-.84 .84)"/>
+</svg>

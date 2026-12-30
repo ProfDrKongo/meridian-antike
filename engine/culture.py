@@ -63,9 +63,11 @@ def defense(t):
 
 
 def upkeep(w, t):
+    from engine.maya import extra_upkeep
+    extra = extra_upkeep(w, t) + int("Stufenpyramide" in t.get("buildings", ()))
     if not enabled(w):
-        return len(t.get("buildings", ()))
-    base = sum(PROJECTS[b][2] if b in PROJECTS else 1 for b in t["buildings"])
+        return len(t.get("buildings", ())) + extra
+    base = extra + sum(PROJECTS[b][2] if b in PROJECTS else 1 for b in t["buildings"])
     return max(0, base + government(w, t["c"])[3])
 
 
@@ -74,6 +76,9 @@ def effects(w, t):
     for b in t["buildings"]:
         if b in PROJECTS:
             result.update(PROJECTS[b][-1])
+    if t["c"] == "E":
+        result["culture"] += int("Kalenderkunde" in w["civs"]["E"]["tech"])
+        result["culture"] += 3 * int("Stufenpyramide" in t["buildings"])
     for role in t.get("specialists", ()):
         result.update(SPECIALISTS[role])
     for name, info in w["wonders_built"].items():
@@ -105,8 +110,8 @@ def civic(w, t, food, effects_) -> Progress:
     pop = t["pop"]
     capacity = 4 + effects_["capacity"] + 2 * sum(b in ("Kornspeicher", "Aquädukt") for b in t["buildings"])
     health = effects_["health"] + int("Aquädukt" in t["buildings"])
-    if w.get("economy_version") == 6:
-        health += int(bool(resources.FOOD.keys() & resources.domestic(w, c, t["p"]).keys()))
+    local_goods = resources.domestic(w, c, t["p"])
+    health += int(bool((resources.FOOD.keys() | resources.MARINE_FOOD.keys()) & local_goods.keys()))
     festival = t.get("festival_until", 0) > w["round"]
     bloom = bool(golden(w, c))
     stress = max(0, pop - capacity)
@@ -127,6 +132,7 @@ def civic(w, t, food, effects_) -> Progress:
     if "Tempel" in t["buildings"]:
         stability += int(festival)
     rate = 1 + pop // 4 + effects_["culture"] + 2 * len(t["wonders"]) + 3 * festival + 2 * bloom
+    rate += int("Perlenbänke" in local_goods)
     growth = max(0, food - max(0, pop - 2) - stress + min(health, 3))
     if stability < 0:
         growth //= 2
@@ -333,6 +339,8 @@ def end_turn(w, c):
     achievements = goals(w, c)
     culture = achievements["Kultur"][0]
     prestige = culture // 50 + achievements["Wunder"][0]
+    if c == "E":
+        prestige += sum(t["c"] == c and "Stufenpyramide" in t["buildings"] for t in w["cities"].values())
     if prestige > f.get("prestige", 0):
         for other in contacts(w, c):
             if "".join(sorted((c, other))) not in w["wars"]:

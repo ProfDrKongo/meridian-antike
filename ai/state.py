@@ -159,7 +159,8 @@ class StateSerializer:
                     tradeCooldowns=cooldowns,
                     visibleEnemies=[[key+":"+i,o["c"],o["p"],o.get("k") or o.get("name"),o["hp"]]
                         for key in ("units","cities") for i,o in w[key].items()
-                        if o["c"]!=c and o["p"] in visible],
+                        if o["c"]!=c and o["p"] in visible
+                        and not (key == "units" and o.get("loaded_in"))],
                     options=legal(w,c),
                     **(extra),
                     **({"wondersBuilt": wonders} if wonders else {}))

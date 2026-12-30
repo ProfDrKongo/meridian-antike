@@ -4,7 +4,7 @@ from rules.catalog import UNITS
 
 
 def _hostiles(w, c, visible):
-    return [u for u in w["units"].values() if u["p"] in visible
+    return [u for u in w["units"].values() if not u.get("loaded_in") and u["p"] in visible
             and pair(c, u["c"]) in w["wars"] and UNITS[u["k"]][3]]
 
 
@@ -24,7 +24,8 @@ def tactical_action(w, c, mode, target, options):
     """Defend home first. Offensive orders need a supporting force or a certain kill."""
     if mode == "IDLE" or not any(c in war for war in w["wars"]):
         return None
-    troops = {i: u for i, u in owned(w, c, "units").items() if u["k"] not in CIVILIAN_UNITS}
+    troops = {i: u for i, u in owned(w, c, "units").items() if not u.get("loaded_in") and not u.get("cargo_ids")
+              and u["k"] not in CIVILIAN_UNITS}
     if not troops:
         return None
     towns = {t["p"] for t in owned(w, c, "cities").values()}
@@ -32,7 +33,7 @@ def tactical_action(w, c, mode, target, options):
     enemies = _hostiles(w, c, visible)
     healthy = {i: u for i, u in troops.items() if not _wounded(u)}
     objectives = [t["p"] for key in ("cities", "units") for t in w[key].values()
-                  if mode == "ATTACK" and t["p"] in visible and pair(c, t["c"]) in w["wars"]
+                  if not t.get("loaded_in") and mode == "ATTACK" and t["p"] in visible and pair(c, t["c"]) in w["wars"]
                   and (not target or t["c"] == target)]
 
     def distance(p, points):

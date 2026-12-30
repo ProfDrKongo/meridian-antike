@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img">
+  <title>Sternwarte der Maya</title>
+  <defs>
+    <radialGradient id="sky" cx="46%" cy="35%" r="74%"><stop stop-color="#29606a"/><stop offset="1" stop-color="#0b172a"/></radialGradient>
+    <linearGradient id="jade" x2="0.7" y2="1"><stop stop-color="#a0d4cc"/><stop offset=".45" stop-color="#21a69a"/><stop offset="1" stop-color="#085568"/></linearGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff5c9"/><stop offset=".62" stop-color="#e0e5d8"/><stop offset="1" stop-color="#608795"/></linearGradient>
+    <g id="tier" stroke="#132c3b" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M-100 0V17L0 67V50Z" fill="#99b6bb"/>
+      <path d="M100 0V17L0 67V50Z" fill="#637584"/>
+      <path d="M-100 0 0-50 100 0 0 50Z" fill="#fff1cd"/>
+      <path d="M-100 3 0 53 100 3" fill="none" stroke="#f9dda1" stroke-width="3"/>
+      <path d="M-100 9 0 59 100 9M-80 19v8m25 5v8m24 4v8m61-8v8m24-20v8m26-21v8" fill="none" opacity=".45"/>
+    </g>
+    <g id="palm" stroke="#113441" stroke-width="1">
+      <path d="M-2 0Q-3-22 4-38Q1-24 3 0Z" fill="#7e999e"/>
+      <path fill="url(#jade)" d="M4-34Q-17-40-18-22Q-9-33 4-34Q-6-29-2-15L6-32Q12-31 16-21Q19-35 6-37Q12-43 24-37Q19-51 5-39Q5-49-9-52Q-3-42 4-34Z"/>
+    </g>
+    <path id="star" d="M0-12 2-2 10 0 2 2 0 12-2 2-10 0-2-2Z" fill="#ffffdd"/>
+  </defs>
+  <rect width="256" height="256" fill="url(#sky)"/>
+  <ellipse cx="128" cy="189" rx="118" ry="48" fill="#03111c" opacity=".56"/>
+  <use href="#palm" transform="translate(30 154) scale(1.2)"/>
+  <use href="#palm" transform="translate(221 143) scale(-1 1)"/>
+  <use href="#tier" transform="translate(128 155) scale(1.1)"/>
+  <use href="#tier" transform="translate(128 142) scale(.93)"/>
+  <use href="#tier" transform="translate(128 130) scale(.79)"/>
+  <g stroke="#142b3a" stroke-width="1.5">
+    <path d="M64 103v30a64 27 0 0 0 128 0v-30Z" fill="url(#gold)"/>
+    <path d="M127 156q62-2 64-26v-27h-64Z" fill="#7c857d" stroke="none"/>
+    <path d="M78 144v-23l10 4v25m22 8v-28h14v30m23-2v-28l13-3v29m12-5v-28l10-6v27" fill="#0c2536"/>
+    <path d="M56 96v11a72 27 0 0 0 144 0V96Z" fill="url(#jade)"/>
+    <ellipse cx="128" cy="96" rx="72" ry="27" fill="#fff1d2"/>
+    <path d="M82 61v34a46 18 0 0 0 92 0V61Z" fill="url(#gold)"/>
+    <path d="M128 112q42 0 45-17V65h-45Z" fill="#7a8988" stroke="none"/>
+    <path d="M92 101V78l9 4v23m15 6V85h10v27m16-2V84l10-2v25m10-4V79l7-3v22" fill="#102337"/>
+    <path d="M77 55v8a51 20 0 0 0 102 0v-8Z" fill="#127976"/>
+    <ellipse cx="128" cy="55" rx="51" ry="19" fill="#ffe5ae"/>
+    <ellipse cx="128" cy="54" rx="39" ry="12" fill="#4a6061"/>
+    <path d="M129 53 89 37v11l40 15 33-14V38Z" fill="url(#gold)"/>
+    <path d="M97 43V29l5 2v14m53-2V29l5-3v15" fill="#d6dfd8"/>
+    <path d="M89 151l26 7-30 52-36-17Z" fill="#cedbcf"/>
+    <path d="M60 187l26 12m-20-20 25 11m-19-19 24 10m-18-17 23 9m-17-16 22 8" fill="none" stroke="#314c61"/>
+  </g>
+  <path d="M36 58 64 29 99 31 130 14 158 27 204 37 220 65" fill="none" stroke="#bde2da" stroke-dasharray="3 4"/>
+  <use href="#star" x="36" y="58"/><use href="#star" x="64" y="29"/>
+  <use href="#star" x="130" y="14"/><use href="#star" x="204" y="37"/><use href="#star" x="220" y="65"/>
+  <use href="#palm" transform="translate(180 205) scale(-.84 .84)"/>
+</svg>

@@ -102,7 +102,7 @@ def worker_action(w, c, options):
     if w.get("economy_version") != 6:
         return None
     workers = {key: u for key, u in game.owned(w, c, "units").items()
-               if u["k"] in WORKERS and not u["used"] and not u.get("fortified")}
+               if not u.get("loaded_in") and u["k"] in WORKERS and not u["used"] and not u.get("fortified")}
     towns = {t["p"]: t for t in game.owned(w, c, "cities").values()}
     if not workers or not towns:
         return None

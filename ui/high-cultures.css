@@ -1,8 +1,8 @@
-#culture-start,#disease-start {
+#maya-start,#culture-start,#disease-start {
   display:flex;gap:.55rem;align-items:center;color:#efe6d2;
   margin-top:.7rem;font-size:.95rem;cursor:pointer
 }
-#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#d8b56b}
+#maya-start input,#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#d8b56b}
 #court {font-size:.87rem;margin-top:8px}
 #court details {margin:0;padding:7px 10px}
 #court p {margin:.3rem 0}
@@ -1104,3 +1104,22 @@ button.city-quick-chip.is-locked:disabled {
 @media (max-height:800px) {
   .civ3-city .city-menu-shell:has(#city-recommendations:not([hidden])) {overflow-y:auto}
 }
+
+/* Naval orders share the tile inspector with the movement stack. */
+#info .naval-dock {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px;
+  margin-bottom:5px; padding:5px 8px; border:1px solid #477785; border-radius:5px;
+  color:#e7f1ee; background:#172e40; font-size:13px;
+}
+#info .naval-dock strong { color:#fff9e9; margin:0 }
+.naval-slots { display:inline-flex; gap:2px; margin-left:6px }
+.naval-slots i { width:7px; height:9px; border:1px solid #85b3bf; border-radius:2px }
+.naval-slots i.filled { background:#80c8c0 }
+#info .naval-dock button {
+  min-height:26px; padding:3px 7px; border:1px solid #527c8d; border-radius:4px;
+  background:#243e52; color:#f8f6e8; font:inherit;
+}
+#info .naval-dock button[aria-pressed=true], #info .naval-dock button:hover { background:#205c66 }
+#info .naval-dock button:focus-visible { outline:2px solid #f8f6e8 }
+#info .naval-dock button[data-naval-kind=embark] { color:#a0e3c6 }
+#info .naval-dock button[data-naval-kind=land], .naval-warning { color:#f1d594 }

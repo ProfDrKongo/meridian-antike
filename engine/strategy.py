@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from engine import contracts, disease, resources
 from engine.ai_roads import WORKERS, worker_action
+from engine.ai_naval import naval_action as _naval_action, fleet_project
 from engine.ai_sites import settler_action
 from engine.ai_tactics import tactical_action, threatened
 from engine.game import (
@@ -16,9 +17,9 @@ from rules.catalog import END, UNITS
 
 MODES = ("EXPAND", "ATTACK", "DEFEND", "RESEARCH", "DIPLOMACY", "IDLE")
 SCOUTS = ("Bote", "Nil-Bote", "Königsbote")
-PROFITABLE_BASIC_GOLD = {"Markt": 2, "Satrapenpalast": 2, "Lehrhaus": 1}
+PROFITABLE_BASIC_GOLD = {"Markt": 2, "Hafen": 2, "Satrapenpalast": 2, "Lehrhaus": 1}
 LARGE_MAP_UPGRADES = (
-    "Brunnen", "Große Bibliothek", "Große Pyramiden", "Großer Leuchtturm",
+    "Brunnen", "Hafen", "Große Bibliothek", "Große Pyramiden", "Großer Leuchtturm",
     "Hängende Gärten", "Apadana von Persepolis", "Seidenstraßen-Tor",
     "Große Mauer", "Terrakotta-Armee", "Kaiserliches Observatorium",
     "Königlicher Garten", "Tempel von Karnak", "Tempel von Jerusalem",
@@ -152,6 +153,10 @@ def _local_projects(w, town):
                 items.append("Entwässerung")
             if risk["pest"] >= 40 and disease.pasture_tiles(w, town):
                 items.append("Speicherhof")
+    if town["c"] == "E":
+        items.append("Observatorium")
+        if w.get("culture_victory"):
+            items.append("Stufenpyramide")
     if w.get("culture_victory"):
         items.extend(["Theater", "Festplatz", "Heiligtum", "Tempel"])
     if town["pop"] < 5:
@@ -169,13 +174,15 @@ def _production(w, c, mode, options):
     reserve = ledger["treasury"]
     strained = reserve < 0 or margin < 0 or (margin == 0 and reserve < 3)
     scale = w.get("rules", {}).get("upkeep_mult", 1)
-    revenue = ["Karawanserei", "Hafenlager", "Markt", "Münzstätte", "Rathaus"]
+    revenue = ["Karawanserei", "Hafen", "Hafenlager", "Markt", "Münzstätte", "Rathaus"]
     if c == "B":
         revenue.insert(0, "Satrapenpalast")
 
     # A new building must keep its maintenance affordable even under a 3x upkeep shock.
     # Include buildings under construction; their costs are absent from the ledger.
     def upkeep(item):
+        if item == "Stufenpyramide":
+            return 2
         return PROJECTS[item][2] if item in PROJECTS else int(item not in WONDERS and item not in MONUMENTS)
 
     def gold_yield(item):
@@ -216,6 +223,8 @@ def _production(w, c, mode, options):
         if at_war and mode == "DEFEND":
             priorities.extend(["Stadtmauer", "Wachturm"])
         if danger and army < cap:
+            if c == "E":
+                priorities.append("Holkan")
             priorities.extend(["Schütze", "Wache"])
         if (mode == "EXPAND" and "Siedler" not in kinds and len(towns) < _city_goal(w, c)
                 and (not danger or len(towns) > len(danger))):
@@ -243,9 +252,13 @@ def _production(w, c, mode, options):
                           if shock_safe(item) or item in ("Siedler", *WORKERS)
                           or (basic and item == basic["item"])
                           or (at_war and item in ("Stadtmauer", "Wachturm"))]
+    fleet = {} if strained else fleet_project(w, c, mode, kinds, visible)
     ranked = []
     for a in options:
         item, key = a["item"], a["city"]
+        if item in fleet and (shock_safe(item) or reserve >= 15):
+            ranked.append((fleet[item], key, item, a))
+            continue
         if item == "Siedler" and key in danger:
             continue
         if item in priorities:
@@ -262,7 +275,7 @@ def _production(w, c, mode, options):
         if rank is None:
             continue
         wall = at_war and mode == "DEFEND" and item in ("Stadtmauer", "Wachturm")
-        urgent = key in danger and item in ("Stadtmauer", "Wachturm", "Wache", "Schütze")
+        urgent = key in danger and item in ("Stadtmauer", "Wachturm", "Wache", "Schütze", "Holkan")
         if (wall or urgent) and item in priorities:
             rank = priorities.index(item)
         elif item == "Siedler":
@@ -504,9 +517,14 @@ def expand(w, c, plan):
     # Re-evaluate tactical choices after every move. Reserve room for civic orders
     # and the health routine run by the strategy client.
     limit = 7 if disease.enabled(w) else 8
-    for kind in ("DIPLOMACY", "SETTLE", "TACTICS", "RESEARCH", "PRODUCE", "WORK", "SCOUT", "PRODUCE"):
+    for kind in ("DIPLOMACY", "NAVAL", "SETTLE", "TACTICS", "RESEARCH", "PRODUCE", "WORK", "SCOUT", "PRODUCE"):
         if len(actions) >= limit or len(scratch["civs"]) == 1:
             break
+        if kind == "NAVAL":
+            action = _naval_action(scratch, c, options, mode)
+            if action:
+                options = commit(action)
+            continue
         if kind == "SETTLE":
             # A trained settler can finish its expedition even if the next
             # plan switches to research. Only EXPAND recruits new settlers.
@@ -533,7 +551,8 @@ def expand(w, c, plan):
             continue
         if kind == "SCOUT":
             moves = [a for a in options if a["type"] == "MOVE"
-                     and scratch["units"][a["unit"]]["k"] in SCOUTS]
+                     and scratch["units"][a["unit"]]["k"] in SCOUTS
+                     and not scratch["units"][a["unit"]].get("cargo_ids")]
             if moves:
                 action = _move(scratch, c, mode, target, moves)
                 if action:
@@ -560,7 +579,7 @@ def expand(w, c, plan):
                 SPECIAL[c]["tech"], "Maurer", "Wagenbau", "Reichsstraße",
                 "Mechanik", "Reiterei", "Belagerung",
             ]
-            if _aggression(w, c) >= 0.6 and mode in ("ATTACK", "DEFEND"):
+            if c == "E" or _aggression(w, c) >= 0.6 and mode in ("ATTACK", "DEFEND"):
                 research_order[1:1] = ["Bogen", SPECIAL[c]["tech"]]
             action = min(choices, key=lambda a: research_order.index(a["tech"]))
         elif kind == "PRODUCE" and not order:

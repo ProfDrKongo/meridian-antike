@@ -103,7 +103,7 @@ def options(w, c):
         return []
     from engine.game import contacts, pair
     from engine.disease import embargo
-    from engine.resources import CATALOG
+    from engine.resources import CATALOG, MARINE_CATALOG
 
     deals, free = _ledger(w, c)
     occupied = {pair(d["seller"], d["buyer"]) for d in deals}
@@ -128,7 +128,7 @@ def options(w, c):
     goods = sorted(+free[c])
     if not goods:
         return choices
-    payments = sorted(CATALOG)
+    payments = sorted(CATALOG.keys() | MARINE_CATALOG.keys())
     for other in contacts(w, c):
         link = pair(c, other)
         if (link in occupied or link in w["wars"] or embargo(w, c, other)

@@ -1,6 +1,6 @@
 import {phaseText, riskText} from './seuchen.mjs?v=seuchen3'
 import {appendRelations, relationParts} from './relation-panel.mjs?v=relations1'
-import {terms} from './resources.mjs'
+import {terms} from './resources.mjs?v=marine1'
 
 export const advisors = [
   ['Inland', 'perser-siedler.webp'],

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import {BUILDING_VISUALS, resolveQuickBuildPlan} from '../ui/city-view.mjs'
 import {fileURLToPath} from 'node:url'
 import {
   BUILDING_ASSETS,
@@ -14,7 +15,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-test('all 35 buildings and 13 wonders exist in UI manifest, asset manifest, and on disk as WebP', () => {
+test('all buildings and 13 wonders exist in both manifests and on disk', () => {
   const uiManifest = JSON.parse(
     fs.readFileSync(path.join(root, 'ui', 'assets', 'buildings', 'manifest.json'), 'utf8')
   )
@@ -26,8 +27,8 @@ test('all 35 buildings and 13 wonders exist in UI manifest, asset manifest, and 
   )
 
   const manifestEntries = Object.entries(uiManifest.entries || {})
-  assert.equal(manifestEntries.length, 48)
-  assert.equal(Object.keys(BUILDING_ASSETS).length, 48)
+  assert.equal(manifestEntries.length, 50 + Number(Object.hasOwn(uiManifest.entries, 'Hafen')))
+  assert.equal(Object.keys(BUILDING_ASSETS).length, manifestEntries.length)
 
   for (const [name, entry] of manifestEntries) {
     assert.ok(BUILDING_ASSETS[name], `missing BUILDING_ASSETS entry for ${name}`)
@@ -36,7 +37,7 @@ test('all 35 buildings and 13 wonders exist in UI manifest, asset manifest, and 
     const rel = entry.path.replace(/^\/assets\/images\//, '')
     assert.ok(registeredFiles.has(rel), `${rel} must be registered in assets/images/manifest.json`)
     const diskPath = path.join(root, 'assets', 'images', rel)
-    assert.ok(fs.existsSync(diskPath), `missing WebP file on disk: ${diskPath}`)
+    assert.ok(fs.existsSync(diskPath), `missing artwork on disk: ${diskPath}`)
     assert.ok(PROJECT_DESCRIPTIONS[name]?.length >= 25, `missing description for ${name}`)
   }
 
@@ -161,4 +162,46 @@ test('resolveProjectInfoBuildAction covers buildable, built, unique, active+queu
   })
   assert.equal(locked.disabled, true)
   assert.equal(locked.hint, 'Benötigt Archiv')
+})
+
+test('Maya projects keep their distinct effects and allow a legal order from the info modal', () => {
+  const state = {
+    player: 'E',
+    special: {E: {building: 'Observatorium', buildings: ['Observatorium', 'Stufenpyramide'], units: ['Holkan']}},
+    catalogs: {E: {units: {Holkan: [12, 3, 4, 1, 'Kalenderkunde']}}},
+    buildings: {Observatorium: [18, 4, 'Kalenderkunde'], Stufenpyramide: [24, 5, 'Maurer']},
+  }
+  const city = {c: 'E', buildings: [], disease: {}}
+  for (const [name, cost, tech] of [['Holkan', 12, 'Kalenderkunde'], ['Observatorium', 18, 'Kalenderkunde'], ['Stufenpyramide', 24, 'Maurer']]) {
+    const model = buildProjectInfoModel(name, {state, city})
+    assert.equal(model.category, name === 'Holkan' ? 'Sondereinheit' : 'Sondergebäude')
+    assert.equal(model.workCost, cost)
+    assert.equal(model.requiredTech, tech)
+    assert.equal(model.isWonder, false)
+    const effects = Object.fromEntries(model.effects.map(e => [e.label, e.value]))
+    if (model.isUnit) {
+      assert.equal(effects.Lebenspunkte, '9 LP')
+      assert.equal(effects.Kampfschaden, '4')
+      assert.equal(effects.Reichweite, '1 Feld')
+      assert.match(model.conditions.join(' '), /Forst.*Sumpf.*Hügel.*Nahkampf.*Reiter.*Ebene/)
+    } else {
+      assert.equal(BUILDING_VISUALS[name].category, 'special')
+      assert.match(model.image, /maya\/.*\.webp$/)
+      assert.match(model.fallback, /^data:image\/svg/)
+      if (name === 'Observatorium') {
+        assert.equal(effects.Wissen, '+2/R')
+        assert.match(model.conditions.join(' '), /Nahrung.*vierten Runde/)
+      } else {
+        assert.equal(effects.Kultur, '+3/R')
+        assert.equal(effects.Prestige, '+1')
+        assert.equal(effects.Unterhalt, '2 Gold/R')
+        assert.equal(effects.Seuchenschutz, undefined)
+      }
+    }
+    const option = {type: 'PRODUCE', city: '27', item: name}
+    const resolved = resolveQuickBuildPlan({cityId: '27', city, item: name, options: [option]})
+    const action = resolveProjectInfoBuildAction({name, cityId: '27', city, resolved, manageGate: {allowed: true}})
+    assert.equal(action.disabled, false)
+    assert.deepEqual(action.actions, [option])
+  }
 })

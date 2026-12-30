@@ -84,6 +84,7 @@ TRADITIONS = {
     "A": "Regionale Heiligtümer und ägyptische Tempelkulte",
     "B": "Iranische Kulttraditionen und Feuerheiligtümer",
     "C": "Ahnenverehrung, Staatsrituale und philosophische Schulen",
+    "E": "Schriftgelehrsamkeit, Kalenderzyklen und Rituale der Maya-Stadtstaaten",
     "D": "Israelitische und judäische Traditionen, Schriftkultur und Tempelwesen",
 }
 STAGES = ("Siedlung", "Dorf", "Kleinstadt", "Stadt", "Großstadt", "Metropole")

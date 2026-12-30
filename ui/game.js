@@ -1,4 +1,4 @@
-import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council9'
+import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council10'
 import {
   formatNetworkError,
   formatSaveLoadError,
@@ -17,7 +17,7 @@ import {
   techArtwork,
   techIcon,
   techStatus,
-} from './research-tree.mjs?v=science2'
+} from './research-tree.mjs?v=science3'
 import {adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes3'
 import {productionQueue} from './city-menus.mjs?v=citymenu2'
 import {
@@ -31,7 +31,7 @@ import {
   openManualUnits,
   primaryTurnButtonState,
   skipSelectedUnit,
-} from './unit-cycle.mjs?v=tab2'
+} from './unit-cycle.mjs?v=tab3'
 import {
   createRound1Gate,
   markRound1MenuOpened,
@@ -56,12 +56,12 @@ import {
   requiresFirstCityProduction,
   resolveQuickBuildPlan,
   WATER_UNITS,
-} from './city-view.mjs?v=civ7'
+} from './city-view.mjs?v=civ9'
 import {
   estimateCombatPreview,
   extractMapFeedback,
   summarizeAiTurn,
-} from './combat-feedback.mjs?v=combat2'
+} from './combat-feedback.mjs?v=combat3'
 import {
   MAX_STACK_MOVE,
   buildStackFortifyActions,
@@ -69,7 +69,9 @@ import {
   commonMoveTargets,
   pruneStack,
   toggleStackUnit,
-} from './unit-stack.mjs?v=stack1'
+  navalCargoState,
+  navalCommands,
+} from './unit-stack.mjs?v=stack3'
 
 import {
   detectNewlyBuiltWonders,
@@ -80,7 +82,7 @@ import {
   computeEndgameScore,
   renderEndgameGraphSvg,
   renderReplayMiniMap,
-} from './endgame-replay.mjs?v=replay1'
+} from './endgame-replay.mjs?v=replay2'
 import {
   AUTOSAVE_STORAGE_KEY,
   MANUAL_SAVE_STORAGE_KEY,
@@ -91,20 +93,20 @@ import {
   upsertManualSave,
   validateSaveBundle,
 } from './save-manager.mjs?v=save1'
-import {formatMapBadge} from './map-config.mjs?v=mapcfg2'
-import {createMapSelector} from './map-selector.mjs?v=mapsel2'
+import {formatMapBadge} from './map-config.mjs?v=mapcfg3'
+import {createMapSelector} from './map-selector.mjs?v=mapsel3'
 import {
   buildProjectInfoModel,
   resolveBuildingAsset,
   resolveProjectInfoBuildAction,
-} from './project-info.mjs?v=info3'
-import {renderBuildRecommendations} from './city-recommendations.mjs?v=1'
-import {createWorld} from './world.js?v=maps7'
-import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain1'
+} from './project-info.mjs?v=info5'
+import {renderBuildRecommendations} from './city-recommendations.mjs?v=3'
+import {createWorld} from './world.js?v=maps9'
+import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain3'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
 import {diseaseState, diseaseSummaryLine, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen4'
-import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs'
+import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs?v=marine1'
 
 let world, latestMap
 function drawWorld(host, data){
@@ -124,12 +126,13 @@ function drawWorld(host, data){
 
 const $ = id => document.getElementById(id)
 const write = (id, value) => { $(id).textContent = value }
-const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', X: '#c8a878'}
+const colors = {A: '#ffe099', B: '#ff9284', C: '#79e0ff', D: '#a79eff', E: '#86c9bd', X: '#c8a878'}
 const leaderPortraits = {
   A: '/assets/images/pharao-memphis.webp',
   B: '/assets/images/schah-susa.webp',
   C: '/assets/images/han-kaiser-chang-an.webp',
   D: '/assets/images/koenig-salomo-jerusalem.webp',
+  E: '/assets/images/maya/pakal.webp',
 }
 const diplomacy = {
   WAR: 'Krieg erklären', TRADE: 'Handel anbieten', PEACE: 'Frieden anbieten', REJECT: 'Angebot ablehnen',
@@ -138,9 +141,11 @@ const diplomacy = {
   DECLARE_WAR: 'Krieg erklären', FLATTER: 'Schmeicheln', INSULT: 'Beleidigen',
   DEMAND_TRIBUTE: 'Tribut fordern',
 }
-const unitMaxHp = kind => (kind === 'Bauarbeiter' || kind === 'Han-Pionier') ? 6 : kind === 'Makkabäer' ? 9 : kind === 'Unsterbliche' ? 10 : 8
+const unitMaxHp = kind => (kind === 'Bauarbeiter' || kind === 'Han-Pionier') ? 6 : (kind === 'Makkabäer' || kind === 'Holkan') ? 9 : kind === 'Unsterbliche' ? 10 : 8
 const improvements = {
   PASTURE: {name:'Viehweide', bonus:'+1 Nahrung, +1 Arbeit', icon:'🐑'},
+  PEARL_DIVER: {name:'Perlenfischerei', bonus:'+2 Gold', icon:'🦪'},
+  SALT_WORKS: {name:'Saline', bonus:'+2 Gold', icon:'◈'},
   FISHERY: {name:'Fischerei', bonus:'+2 Nahrung', icon:'🐟'},
   ORCHARD: {name:'Obstgarten', bonus:'+1 Nahrung, +1 Gold', icon:'🌳'},
   WORKS: {name:'Rohstoffbetrieb', bonus:'+1 Arbeit, +1 Gold', icon:'⚒'},
@@ -212,7 +217,7 @@ const adminOptions = () => {
   }
   return merged
 }
-const leaderNamesFallback = {A: 'Echnaton', B: 'Xerxes', C: 'Sunzi', D: 'Salomon'}
+const leaderNamesFallback = {A: 'Echnaton', B: 'Xerxes', C: 'Sunzi', D: 'Salomon', E: 'K’inich Janaab’ Pakal'}
 const profileName = realm => realm === 'X' ? 'Barbaren' : state.profiles[realm]?.name || realm
 const leaderName = realm => realm === 'X' ? 'Barbaren' : (state?.profiles?.[realm]?.leader || leaderNamesFallback[realm] || profileName(realm))
 const rulerLabel = realm => realm === 'X' ? 'Barbaren' : leaderName(realm) + ' · ' + profileName(realm)
@@ -483,9 +488,13 @@ function routeGrid() {
   return state.grid || {width: state.v.width || 9, height: state.v.height || state.v.width || 9, layout: 'square'}
 }
 
+function hasEstuary(p) {
+  return Number.isInteger(p) && [p, ...adjacentCells(routeGrid(), p)].some(q => state.v.delta?.includes(q))
+}
+
 function routeCanEnter(unitId, cell) {
   const unit = state.v.units?.[unitId]
-  if (!unit) return false
+  if (!unit || unit.loaded_in) return false
   if (cell === unit.p) return true
   const tileKindMap = new Map([
     ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
@@ -493,10 +502,13 @@ function routeCanEnter(unitId, cell) {
   ])
   const terrain = tileKindMap.get(cell)
   if (WATER_UNITS.has(unit.k)) {
+    if (terrain === 'Meer' && !unit.ocean_capable && !state.v.coast?.includes(cell)) return false
     const isWater = terrain === 'Meer' || terrain === 'Fluss'
     if (!isWater) {
       const ownCity = Object.values(state.v.cities || {}).find(item => item.p === cell && item.c === unit.c)
-      if (!ownCity) return false
+      const allied = state.v.visibleEnemies?.some(([id, realm, p]) =>
+        p === cell && id.startsWith('cities:') && diplomacyRecord(realm)?.open_borders && !diplomacyRecord(realm)?.war)
+      if (!ownCity && !allied) return false
       const adjWater = adjacentCells(routeGrid(), cell).some(q => {
         const qt = tileKindMap.get(q)
         return qt === 'Meer' || qt === 'Fluss'
@@ -507,11 +519,11 @@ function routeCanEnter(unitId, cell) {
     return false
   }
   for (const [id, other] of Object.entries(state.v.units || {})) {
-    if (id !== unitId && other.p === cell) return false
+    if (id !== unitId && !other.loaded_in && other.p === cell && other.c !== unit.c) return false
   }
   for (const [id, realm, position] of state.v.visibleEnemies || []) {
     if (position === cell && !id.startsWith('cities:')) return false
-    if (position === cell && id.startsWith('cities:') && realm !== unit.c) return false
+    if (position === cell && id.startsWith('cities:') && realm !== unit.c && !WATER_UNITS.has(unit.k)) return false
   }
   const city = Object.values(state.v.cities || {}).find(item => item.p === cell)
   return !city || city.c === unit.c
@@ -1128,6 +1140,7 @@ async function newGame(mode, mapSize = state?.map_size || 'medium', mapConfigOve
     'new?mode=' + mode + '&player=' + $('realm').value +
     '&seed=' + encodeURIComponent(effectiveSeed) +
     '&map_size=' + encodeURIComponent(mapSize) +
+    (mapSelector.includeMaya($('realm').value, mapSize) ? '&include_maya=true' : '') +
     '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked +
     '&disease=' + Boolean($('disease-mode')?.checked),
     chosenCfg ? {map_config: chosenCfg} : {}
@@ -1538,10 +1551,22 @@ function combatPreviewForAction(action, v = state?.v) {
     }
   }
   if (!target) return null
-  const baseDamage =
+  let baseDamage =
     state.units?.[attacker.k]?.[2] ??
     state.catalogs?.[attacker.c]?.units?.[attacker.k]?.[2] ??
     0
+  if (WATER_UNITS.has(attacker.k)) {
+    const bonus = v.navalBonuses?.[attacker.c]
+    if (targetKind === 'units' && WATER_UNITS.has(target.k)) {
+      if (v.shipSpecs?.[target.k]?.light) baseDamage += v.shipSpecs?.[attacker.k]?.ram_bonus || 0
+      baseDamage += bonus?.naval_ram_bonus || 0
+    } else {
+      baseDamage = (attacker.coastal_bombard || baseDamage) + (bonus?.coastal_assault_bonus || 0)
+    }
+  }
+  if (targetKind === 'units' && WATER_UNITS.has(target.k) && v.marineResources?.[target.p] === 'Korallenriffe') {
+    baseDamage = Math.max(1, baseDamage - 1)
+  }
   const tileLookup = new Map((v.tiles || []).map(entry => [entry[0], entry]))
   const attackerTileEntry = tileLookup.get(attacker.p)
   const targetTileEntry = tileLookup.get(target.p)
@@ -1562,6 +1587,7 @@ function combatPreviewForAction(action, v = state?.v) {
     targetKind,
     target,
     baseDamage,
+    attackerRange: state.catalogs?.[attacker.c]?.units?.[attacker.k]?.[3] ?? state.units?.[attacker.k]?.[3],
     attackerTile: attackerTileEntry?.[1] || '',
     targetTile: targetTileEntry?.[1] || '',
     attackerInOwnBorder,
@@ -1593,6 +1619,9 @@ function describeAction(action) {
     case 'REJECT_DEAL': return 'Angebot ablehnen · ' + profileName(action.other)
     case 'DEAL': return 'Rohstoffvertrag · ' + profileName(action.other) + ' · ' +
       terms(action, partnerDeals(state.v.contracts,viewer(),action.other).some(d=>d.buyer===viewer()))
+    case 'EMBARK': return actor + ' steigt auf Schiff ' + action.ship + ' ein'
+    case 'DISEMBARK': return actor + ' landet auf Feld ' + action.to
+    case 'DISEMBARK_ALL': return 'Alle von Schiff ' + action.ship + ' anlanden · Feld ' + action.to
     case 'BUILD': return actor + ' errichtet ' + improvements[action.improvement].name
     case 'MOVE': return actor + ' → Feld ' + action.to
     case 'ATTACK': {
@@ -1602,7 +1631,7 @@ function describeAction(action) {
       const label = kind === 'cities'
         ? 'Stadt ' + (cityObj?.name || enemy?.[3] || id)
         : (state.v.units?.[id]?.k || enemy?.[3] || 'Einheit') + ' ' + id
-      return '⚔ ' + actor + ' greift ' + (enemy?.[1] === 'X' ? 'Barbaren · ' : '') + label + ' an'
+      return (unit?.coastal_bombard ? '⚓ Bombardement · ' : '⚔ ') + actor + ' greift ' + (enemy?.[1] === 'X' ? 'Barbaren · ' : '') + label + ' an'
     }
     case 'FOUND_CITY': return '✦ ' + actor + ' gründet eine Stadt'
     case 'MOVE_STACK': return 'Stapel (' + action.units.length + ' Einheiten: ' + action.units.join(', ') + ') → Feld ' + action.to
@@ -1827,7 +1856,7 @@ function renderCityProductionOptions(cityId, city) {
   const breakdown = workBreakdownText(factors)
   const wondersBuilt = state.v.wondersBuilt || state.wondersBuilt || {}
   const unitCatalog = state.catalogs?.[city.c]?.units || {}
-  const specialBuilding = state.special?.[city.c]?.building
+  const specialBuildings = realmBuildings(state.special?.[city.c])
   const specialUnits = new Set(state.special?.[city.c]?.units || [state.special?.[city.c]?.unit].filter(Boolean))
   const unitEntries = Object.entries(unitCatalog).map(([item, definition]) => ({
     item,
@@ -1844,12 +1873,12 @@ function renderCityProductionOptions(cityId, city) {
       icon: monumentIcon(item) || window.MeridianScreens?.buildingIcon(item) || '🏛',
       effect: state.buildingEffects?.[item] || '',
     })),
-    ...(specialBuilding && state.buildings?.[specialBuilding] ? [{
-      item: specialBuilding, definition: state.buildings[specialBuilding],
-      requiredTech: state.buildings[specialBuilding][2], kind: 'Sondergebäude',
-      icon: window.MeridianScreens?.buildingIcon(specialBuilding) || '🏛',
-      effect: state.buildingEffects?.[specialBuilding] || state.special?.[city.c]?.effect || '',
-    }] : []),
+    ...specialBuildings.filter(item => state.buildings?.[item] && !state.basicBuildings?.[item]).map(item => ({
+      item, definition: state.buildings[item],
+      requiredTech: state.buildings[item][2], kind: 'Sondergebäude',
+      icon: window.MeridianScreens?.buildingIcon(item) || '🏛',
+      effect: state.buildingEffects?.[item] || state.special?.[city.c]?.effect || '',
+    })),
   ]
   const wonderEntries = Object.entries(state.wonders || {}).map(([item, definition]) => ({
     item, definition, requiredTech: definition[2], kind: 'Weltwunder',
@@ -1923,6 +1952,7 @@ function renderCityProductionOptions(cityId, city) {
           allCities: state.v.cities || {},
           cityTerrain,
           neighborTerrains,
+          hasEstuary: hasEstuary(city.p),
           isCultureMode,
           isDiseaseMode,
         })) {
@@ -2166,6 +2196,7 @@ function openProjectInfoModal(name, {cityId = null, city = null} = {}) {
       allCities: state?.v?.cities || {},
       cityTerrain,
       neighborTerrains,
+      hasEstuary: hasEstuary(currentCity.p),
       isCultureMode,
       isDiseaseMode,
     })) {
@@ -2891,6 +2922,7 @@ function showMap(focus = false) {
       const activeId = (preferredId && unitsOnTile.some(([id]) => id === preferredId))
         ? preferredId
         : (unitsOnTile.find(([id]) => isFreeManualUnit(id))?.[0] || unitsOnTile[0]?.[0] || null)
+      const cargo = navalCargoState(activeId, v.units, validOpts)
       for (const action of validOpts) {
         if (!action.unit || v.units?.[action.unit]?.p !== selected) continue
         if (activeId && action.unit !== activeId && unitsOnTile.length > 1) continue
@@ -2911,13 +2943,19 @@ function showMap(focus = false) {
           atlasTargets.push({cell: selected, kind: 'found', action, label: describeAction(action)})
         }
       }
+      for (const entry of navalCommands(cargo, v.units)) {
+        // Preserve attacks and ordinary moves into friendly ports.
+        if (!entry.key || directTargets.has(entry.cell) || entry.cell === selected) continue
+        directTargets.set(entry.cell, entry)
+        atlasTargets.push(entry)
+      }
     }
   }
   const ownCities = Object.entries(v.cities || {})
   const palaceCityId = ownCities.find(([, c]) => c.buildings?.includes('Palast'))?.[0] ?? ownCities[0]?.[0]
-  const capitalNames = new Set(['Memphis', 'Susa', 'Chang’an', 'Jerusalem'])
+  const capitalNames = new Set(['Memphis', 'Susa', 'Chang’an', 'Jerusalem', 'Palenque'])
   const pieces = [
-    ...Object.entries(v.units || {}).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unit.maxHp ?? (unitMaxHp(unit.k) + (unit.bonus_hp || 0))})),
+    ...Object.entries(v.units || {}).filter(([, u]) => !u.loaded_in).map(([id, unit]) => ({...unit, id: 'units:' + id, maxHp: unit.maxHp ?? (unitMaxHp(unit.k) + (unit.bonus_hp || 0))})),
     ...ownCities.map(([id, city]) => {
       const town = v.culture?.towns?.[id]
       const foodTarget = town?.threshold ?? (city.pop || 1) * 12
@@ -3020,7 +3058,7 @@ function showMap(focus = false) {
           preview([...plan, direct.action])
           return
         }
-        unitCycle.pendingAutoAdvanceFrom = direct.action.unit
+        unitCycle.pendingAutoAdvanceFrom = direct.action.unit || direct.action.ship
         selected = direct.action.type === 'MOVE' && (v.units[direct.action.unit].k === 'Bauarbeiter' || v.units[direct.action.unit].k === 'Han-Pionier') ? index : null
         preview([...plan, direct.action])
         return
@@ -3035,7 +3073,7 @@ function showMap(focus = false) {
       }
       selected = forceSelect ? index : (selected === index ? null : index)
       const chosen = selected !== null
-        ? Object.entries(v.units || {}).find(([, u]) => u.p === selected && u.c === state.player)
+        ? Object.entries(v.units || {}).find(([, u]) => u.p === selected && !u.loaded_in && u.c === state.player)
         : null
       unitCycle.selectedUnitId = chosen ? chosen[0] : null
       showMap()
@@ -3047,7 +3085,7 @@ function showMap(focus = false) {
   info.replaceChildren()
   if (selected === null) {
     add(info, 'p', canCommand
-      ? 'Einheit anklicken/ziehen (Stapel bis 5 Einheiten). Tastatur: Tab nächste freie Einheit, Shift+Tab vorherige (jeweils zentrieren), Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F Befestigen (−1 Feld / −2 Stadt), Leertaste (Space) überspringt die Einheit, X Auflösen, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, E Reparatur, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
+      ? 'Einheit anklicken/ziehen (Stapel bis 5 Einheiten). Tastatur: Tab nächste freie Einheit, Shift+Tab vorherige (jeweils zentrieren), Pfeile/WASD Kamera, Numpad 7/9/4/6/1/3 zieht (5 wartet), F Befestigen (−1 Feld / −2 Stadt), Leertaste (Space) überspringt die Einheit, X Auflösen, B Stadt, R Straße, H Hof, M Mine, I Bewässerung, Q Steinbruch, C Roden, P Posten, E Einsteigen / Reparatur, L Anlanden / Holzfäller-Lager, G Wirtschaftsberater, Enter Zug/Nächste Einheit.'
       : 'Wähle ein Feld für Erträge und Besatzung. Abgedunkelte Felder zeigen bereits erkundetes Gelände.')
     return
   }
@@ -3072,12 +3110,54 @@ function showMap(focus = false) {
   if (current) add(info, 'strong', improvements[current.kind].name + ' · Runde ' + current.built_round)
   if (tileYields) add(info, 'p', yields(tileYields))
   if (terrainNotes[label]) add(info, 'p', terrainNotes[label])
+  if (tile && v.visibleEnemies?.some(([ref, , p]) =>
+      p === selected && v.alliedCargoWarnings?.includes(ref))) {
+    add(info, 'strong', '⚠ Verbündetes Schiff · Bei Versenkung geht die Fracht verloren.', 'naval-warning')
+  }
   const ownUnitsOnSelected = selected !== null
     ? Object.entries(v.units || {}).filter(([, u]) => u.p === selected && u.c === viewer())
     : []
   const focusedUnitIdOnTile = (unitCycle.selectedUnitId && ownUnitsOnSelected.some(([id]) => id === unitCycle.selectedUnitId))
     ? unitCycle.selectedUnitId
     : (ownUnitsOnSelected.find(([id, u]) => isFreeManualUnit(id, u))?.[0] || ownUnitsOnSelected[0]?.[0] || null)
+
+  const cargo = navalCargoState(focusedUnitIdOnTile, v.units, validOpts)
+  if (cargo && unitStack.length < 2) {
+    const dock = add(info, 'div', undefined, 'naval-dock')
+    if (cargo.ship) {
+      const meter = add(dock, 'strong', 'Fracht ' + cargo.cargoUsed + '/' + cargo.cargoCapacity)
+      const slots = add(meter, 'span', undefined, 'naval-slots')
+      for (let i = 0; i < cargo.cargoCapacity; i++) add(slots, 'i', '', i < cargo.cargoUsed ? 'filled' : '')
+      const doctrine = v.navalBonuses?.[cargo.ship.c]
+      const sea = add(dock, 'small', cargo.oceanCapable ? 'Hochsee' : 'Küste · Fluss')
+      sea.title = [doctrine?.summary, cargo.oceanCapable && 'Sturmschutz durch Optik + Gilde oder Signal.'].filter(Boolean).join(' ')
+      for (const target of cargo.focusTargets) {
+        const button = add(dock, 'button', target.label)
+        button.type = 'button'
+        button.setAttribute('aria-pressed', String(target.active))
+        button.onclick = () => {
+          unitCycle.selectedUnitId = target.id
+          unitStack = []
+          showMap()
+          showOrders()
+          controls()
+        }
+      }
+      if (cargo.sinkWarning) add(dock, 'small', cargo.sinkWarning, 'naval-warning')
+      if (cargo.mode === 'passenger') {
+        const passenger = v.units[cargo.selectedId]
+        add(dock, 'small', passenger.slot_cost + (passenger.slot_cost === 1 ? ' Platz · ' : ' Plätze · ') + (passenger.used ? 'Zug beendet' : 'Bereit'))
+      }
+    }
+    if (!atLiveTurn()) add(dock, 'small', 'Flottenbefehle sind im eigenen Zug verfügbar.')
+    for (const entry of navalCommands(cargo, v.units)) {
+      const button = actionButton(dock, entry.action, entry.label)
+      button.type = 'button'
+      button.dataset.navalKey = entry.key
+      button.dataset.navalKind = entry.kind
+    }
+    info.prepend(dock)
+  }
 
   if (canCommand && unitStack.length >= 2) {
     const stackBar = add(info, 'div', undefined, 'stack-banner')
@@ -3296,7 +3376,15 @@ function showTerrainLegend() {
     item.append(terrain)
     if (terrainNotes[terrain]) item.title = terrainNotes[terrain]
   }
+  for (const name of ['Fischschwarm','Perlenbänke','Korallenriffe','Thunfisch','Meersalz']) {
+    const item = add(legend, 'span', resourceName(name), 'terrain-key')
+    item.title = (state.v.resourceWorks?.[name] || []).map(k => improvements[k]?.name || k).join(' · ')
+  }
   if (atLiveTurn()) add(legend, 'span', 'Tab / Shift+Tab · Freie Einheit vor / zurück', 'terrain-key')
+}
+
+function realmBuildings(special) {
+  return special?.buildings ?? (special?.building ? [special.building] : [])
 }
 
 function showSpecial() {
@@ -3304,10 +3392,10 @@ function showSpecial() {
   section.replaceChildren()
   const special = state.special?.[viewer()]
   if (!special) return
-  const {tech, unit, building, effect} = special
+  const {tech, unit, effect} = special
   const [knowledge, dependencies] = state.tech[tech]
   const [, , damage, range, needed] = state.units[unit]
-  const [,, buildingTech] = state.buildings[building]
+  const buildings = realmBuildings(special).filter(name => state.buildings?.[name])
   const researched = economy()?.tech.includes(tech)
   const researching = economy()?.goal === tech
 
@@ -3316,7 +3404,8 @@ function showSpecial() {
   add(researchCard, 'div', 'Forschung', 'label')
   add(researchCard, 'strong', tech)
   add(researchCard, 'p', knowledge + ' Wissen' + prereq(dependencies))
-  add(researchCard, 'p', 'Schaltet ' + unit + ' und ' + building + ' frei.', 'muted')
+  const unlocks = [unit, ...buildings.filter(name => state.buildings[name][2] === tech)]
+  add(researchCard, 'p', 'Schaltet ' + new Intl.ListFormat('de').format(unlocks) + ' frei.', 'muted')
   if (researched || researching) {
     add(researchCard, 'p', researched ? 'Erforscht' : 'In Forschung · ' + economy().science + ' / ' + knowledge + ' Wissen')
     if (researching) addBar(researchCard, economy().science, knowledge, 'progress-sci')
@@ -3331,12 +3420,17 @@ function showSpecial() {
   add(unitCard, 'p', cost(state.units[unit]) + ' · ' + damage + ' Schaden · Reichweite ' + range)
   add(unitCard, 'p', researched ? 'Freigeschaltet' : 'Benötigt ' + needed, 'muted')
 
-  const buildingCard = add(cards, 'div', undefined, 'card')
-  add(buildingCard, 'div', 'Reichsgebäude · einmal je Stadt', 'label')
-  add(buildingCard, 'strong', building)
-  add(buildingCard, 'p', cost(state.buildings[building]))
-  add(buildingCard, 'p', effect)
-  add(buildingCard, 'p', researched ? 'Freigeschaltet' : 'Benötigt ' + buildingTech, 'muted')
+  if (state.unitEffects?.[unit]) add(unitCard, 'p', state.unitEffects[unit])
+  for (const building of buildings) {
+    const buildingTech = state.buildings[building][2]
+    const buildingCard = add(cards, 'div', undefined, 'card')
+    add(buildingCard, 'div', 'Reichsgebäude · einmal je Stadt', 'label')
+    add(buildingCard, 'strong', building)
+    add(buildingCard, 'p', cost(state.buildings[building]))
+    add(buildingCard, 'p', state.buildingEffects?.[building] || effect)
+    const unlocked = !buildingTech || economy()?.tech.includes(buildingTech)
+    add(buildingCard, 'p', unlocked ? 'Freigeschaltet' : 'Benötigt ' + buildingTech, 'muted')
+  }
 }
 
 function showCities() {
@@ -3345,7 +3439,7 @@ function showCities() {
   const cities = Object.entries(state.v.cities || {})
   if (!cities.length) return
   const production = adminOptions().filter(action => action.type === 'PRODUCE')
-  const {building} = state.special?.[viewer()] || {}
+  const buildings = realmBuildings(state.special?.[viewer()])
   add(section, 'h3', 'Städte')
   for (const [id, city] of cities) {
     const card = add(section, 'article', undefined, 'city')
@@ -3409,7 +3503,7 @@ function showCities() {
         const catalog = state.units[name] || state.buildings?.[name] || state.wonders?.[name]
         const workCost = catalog?.[0] || 0
         const rounds = productionRounds(workCost, workPerTurn)
-        const button = actionButton(row, action, (name === building ? 'Bauen: ' : '') + name + ' · ' +
+        const button = actionButton(row, action, (buildings.includes(name) ? 'Bauen: ' : '') + name + ' · ' +
           workCost + ' Arbeit · ' + roundsText(rounds))
         button.title = 'Kostet ' + workCost + ' Arbeit · ' + roundsText(rounds) +
           ' bei +' + workPerTurn + ' Arbeit/Runde, kein Gold beim Start' +
@@ -4017,8 +4111,14 @@ function showRules() {
   const rules = $('rules')
   rules.replaceChildren()
   add(rules, 'p', formatVictoryRules(state))
-  add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, max. 8 LP, Bauarbeiter 6 LP); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
-  add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
+  if (viewer() === 'E') {
+    add(rules, 'p', 'Maya · Die Hauptstadt erhält +1 Wissen. Kalenderkunde bringt +1 Kultur. Truppen durchqueren Forst und Sumpf schneller, Ein intakter Dammweg dort sichert +1 Nahrung je Stadt.')
+    add(rules, 'p', 'Obsidian (Stein) oder Jade (Edelsteine) bringen +1 Gold je Handelsweg. Ab vier Städten kostet jede Stadt mehr als sechs Felder vom Kern entfernt +1 Gold Unterhalt.')
+    add(rules, 'p', 'Holkan · In Forst, Sumpf und Hügelland +1 Angriff und −1 erlittener Nahkampfschaden gegen Fußtruppen. Reiter und Streitwagen verursachen im offenen Gelände +1 Schaden gegen Holkan.')
+    if (state.v.disease?.enabled || Object.values(state.v.cities).some(t => t.disease)) add(rules, 'p', 'Ab drei Einwohnern erhöht Wald oder Sumpf das Malariarisiko. Brunnen und Entwässerung helfen.')
+  }
+  add(rules, 'p', 'Regeneration am Zugende: Ruhende Einheiten +2 LP im eigenen Gebiet (+1 LP außerhalb, bis zum jeweiligen LP-Maximum); Städte +1 LP (nicht in der Eroberungsrunde). Einheiten im Forst erhalten auf der Hexkarte −1 Kampfschaden.')
+  add(rules, 'p', 'Wirtschaft: Bauaufträge für Gebäude, Einheiten und Weltwunder kosten ausschließlich Arbeit der Stadt – beim Start und beim Fortschritt wird kein Gold abgezogen. Jede Runde fließt der gesamte Arbeits-Ertrag der Stadt in den Auftrag: Bevölkerung, Geländeerträge, Modernisierungen (Bauernhof, Bergwerk, Steinbruch, Holzfällerlager, Weide, Rohstoffbetrieb), Gebäude (Nilometer mit Aue/Fluss, Lehrhaus mit Hügel/Gebirge), Weltwunder (Große Pyramiden), projektbezogener Rohstoffbonus (z. B. Eisen für Wache), Glück und Kriegswirtschaft – die Aufschlüsselung steht im Stadtmenü und im Wirtschaftsberater. Gebäude kosten meist 1 Gold/R, militärische Einheiten 1 Gold/R und zivile Einheiten je nach Typ 0–2 Gold/R. Einheiten außerhalb des eigenen Gebietes kosten zusätzlich 1 Gold/R; offene Grenzen kosten 1 Gold/R. Bei mindestens 2 Defizitrunden und höchstens −5 Gold wird Forschung halbiert und Militär verliert 1 LP/R.')
   add(rules, 'p', 'Finanzpolitik: Ausgewogen ohne Modifikator; Merkantilismus tauscht je Stadt 1 Nahrung gegen 1 Gold; Kriegswirtschaft bringt je Stadt 1 Arbeit und kostet je Militäreinheit 1 zusätzliches Gold/R. Rush-Buy kostet 1 Gold je angefangene 2 fehlende Arbeit.')
   add(rules, 'p', 'Flusstal liefert 2 Nahrung / 1 Arbeit / 1 Gold und zählt wie Aue für Ägypten & Nilometer. Ein Flussdelta bringt zusätzlich 2 Nahrung und 1 Gold. Optik bringt Küstenstädten mit Meer im Gebiet +2 Gold. Nach einem Handelsabschluss (+3 Gold) gilt 4 Runden Handelspause.')
   add(rules, 'p', 'Jedes Reich startet mit einem Bauarbeiter. Weitere Bauarbeiter sind ohne Forschung verfügbar. Sie bauen auf ihrem Standort im eigenen Gebiet sowie auf neutralen, begehbaren Feldern außerhalb der Grenzen (nicht in fremdem Gebiet und nicht auf Stadtfeldern) einmal pro Runde. Straßen außerhalb der Grenzen sind sofort für Bewegung und Handel nutzbar; Erträge und Rohstoffe anderer Modernisierungen zählen ab Eingemeindung. Bei einer eigenen Stadt oder direkt daneben können sie nach dem Bewegen noch bauen. Jeder Neubau ersetzt das bisherige Bauwerk. Ressourcen auf einem Stadtfeld sind automatisch erschlossen; auf Stadtfeldern selbst können Bauarbeiter keine Modernisierungen errichten.')
@@ -4420,6 +4520,9 @@ function renderScienceMenu() {
   }
   const catalog = state.catalogs?.[realm]?.tech || state.tech || {}
   const unitCat = state.catalogs?.[realm]?.units || state.units || {}
+  const ownBuildings = realmBuildings(state.special?.[realm])
+  const buildings = Object.fromEntries(Object.entries(state.buildings || {}).filter(([name]) =>
+    !state.uniqueBuildings?.[name] || ownBuildings.includes(name)))
   const researched = faction.tech || []
   const {goal, queue, chain, target: finalTarget} = activeResearchChain(faction, catalog)
   const foreign = isForeignTurn()
@@ -4537,7 +4640,7 @@ function renderScienceMenu() {
       goal,
       queue,
       units: unitCat,
-      buildings: state.buildings || {},
+      buildings,
       wonders: state.wonders || {},
       unitEffects: state.unitEffects || {},
       buildingEffects: state.buildingEffects || {},
@@ -4625,7 +4728,7 @@ function renderScienceMenu() {
       goal,
       queue,
       units: unitCat,
-      buildings: state.buildings || {},
+      buildings,
       wonders: state.wonders || {},
       unitEffects: state.unitEffects || {},
       buildingEffects: state.buildingEffects || {},
@@ -5416,6 +5519,7 @@ $('menu').onclick = () => {
 $('go').onclick = handlePrimaryTurnAction
 if ($('end-turn')) $('end-turn').onclick = handleEndTurnNow
 document.addEventListener('keydown', event => {
+  if (event.target?.closest?.('.naval-dock')) return
   if (event.key !== 'Tab' || !state || $('game-shell').hidden || !atLiveTurn() || busy || auto) return
   const direction = unitTabDirection(event, hasOpenModal())
   if (!direction) return
@@ -5431,6 +5535,7 @@ document.addEventListener('keydown', event => {
 }, true)
 
 document.addEventListener('keydown', event => {
+  if (event.target?.closest?.('.naval-dock')) return
   if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.repeat || event.isComposing) return
   const target = event.target
@@ -5474,7 +5579,8 @@ function confirmAndDisbandUnit(unitId) {
   const action = options().find(item => item.type === 'DISBAND' && item.unit === unitId)
   if (!unit || !action) return false
   if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-    const ok = window.confirm(unit.k + ' (' + unitId + ') wirklich auflösen? (Bis Zugende über „Befehl zurücknehmen“ rückgängig machbar.)')
+    const warning = navalCargoState(unitId, state.v.units)?.hasCargo ? 'Die gesamte Fracht geht verloren! ' : ''
+    const ok = window.confirm(warning + unit.k + ' (' + unitId + ') wirklich auflösen? (Bis Zugende über „Befehl zurücknehmen“ rückgängig machbar.)')
     if (!ok) return false
   }
   unitStack = unitStack.filter(id => id !== unitId)
@@ -5486,6 +5592,21 @@ function confirmAndDisbandUnit(unitId) {
 document.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.isComposing) return
   const key = event.key.toLowerCase()
+  if ((key === 'e' || key === 'l') && !hasOpenModal() && !$('game-shell').hidden &&
+      !busy && atLiveTurn() && selected !== null && plan.length < 8 &&
+      !event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) {
+    const choices = $('info').querySelectorAll('[data-naval-key="' + key + '"]:not(:disabled)')
+    if (choices.length) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (choices.length === 1) choices[0].click()
+      else {
+        choices[0].focus()
+        write('msg', 'Mehrere Ziele · Auf der Karte oder mit Tab und Enter auswählen.')
+      }
+      return
+    }
+  }
   const isActionKey = key === 'f' || key === 'b' || key === 'x' || Object.prototype.hasOwnProperty.call(WORKER_HOTKEYS, key)
   if (!isActionKey) return
   const target = event.target

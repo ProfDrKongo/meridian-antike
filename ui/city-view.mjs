@@ -22,6 +22,7 @@ export const BUILDING_VISUALS = Object.freeze({
   Kornspeicher: {svgKind: 'granary', icon: '🌾', category: 'food', slot: 4, dx: -0.45, dz: -0.38, lift: 0.40},
   Speicherhof: {svgKind: 'storehouse', icon: '▥', category: 'health', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
   Lagerhaus: {svgKind: 'storehouse', icon: '▥', category: 'trade', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
+  Hafen: {svgKind: 'storehouse', icon: '⚓', category: 'trade', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
   Hafenlager: {svgKind: 'storehouse', icon: '⚓', category: 'trade', slot: 5, dx: -0.36, dz: -0.45, lift: 0.30},
   Brunnen: {svgKind: 'well', icon: '⛲', category: 'health', slot: 6, dx: 0.116, dz: 0.535, lift: 0.26},
   Zisterne: {svgKind: 'cistern', icon: '💧', category: 'health', slot: 7, dx: 0.30, dz: 0.48, lift: 0.26},
@@ -44,6 +45,8 @@ export const BUILDING_VISUALS = Object.freeze({
   Nilometer: {svgKind: 'obelisk', icon: '𓆣', category: 'special', slot: 17, dx: -0.49, dz: 0.26, lift: 0.46},
   Satrapenpalast: {svgKind: 'satrap', icon: '🏛', category: 'special', slot: 17, dx: -0.49, dz: 0.26, lift: 0.36},
   Akademie: {svgKind: 'academy', icon: '🎓', category: 'special', slot: 17, dx: -0.19, dz: -0.54, lift: 0.38},
+  Observatorium: {svgKind: 'observatory', icon: '✦', category: 'special', slot: 17, dx: -0.49, dz: 0.26, lift: 0.42},
+  Stufenpyramide: {svgKind: 'stepPyramid', icon: '▲', category: 'special', slot: 20, dx: 0.39, dz: -0.38, lift: 0.52},
   Lehrhaus: {svgKind: 'scrollhouse', icon: '📜', category: 'special', slot: 17, dx: -0.19, dz: -0.54, lift: 0.36},
   Tempel: {svgKind: 'temple', icon: '🏛', category: 'culture', slot: 18, dx: 0.19, dz: -0.538, lift: 0.42},
   Heiligtum: {svgKind: 'shrine', icon: '✧', category: 'culture', slot: 19, dx: 0.19, dz: -0.538, lift: 0.38},
@@ -56,6 +59,8 @@ export const TERRAFORM_VISUALS = Object.freeze({
   QUARRY: {label: 'Steinbruch', svgKind: 'quarry', icon: '🪨'},
   LUMBER_CAMP: {label: 'Holzfäller-Lager', svgKind: 'lumber', icon: '🪵'},
   PASTURE: {label: 'Viehweide', svgKind: 'pasture', icon: '🐑'},
+  PEARL_DIVER: {label: 'Perlenfischerei', svgKind: 'fishery', icon: '🦪'},
+  SALT_WORKS: {label: 'Saline', svgKind: 'fishery', icon: '◈'},
   FISHERY: {label: 'Fischerei', svgKind: 'fishery', icon: '🐟'},
   ORCHARD: {label: 'Obstgarten', svgKind: 'orchard', icon: '🌳'},
   WORKS: {label: 'Rohstoffbetrieb', svgKind: 'works', icon: '⚒'},
@@ -835,6 +840,24 @@ function architecturalBuildingSvg(layer, x, y, realm) {
 
   let art = ''
   switch (layer.svgKind) {
+    case 'observatory':
+      art = `<g transform="translate(${x} ${y})" stroke="#243949">
+        <path fill="#d2b686" d="M-25-3v10a25 8 0 0 0 50 0V-3Z"/>
+        <ellipse cy="-3" rx="25" ry="8" fill="#ffefcb"/>
+        <path fill="#25998d" d="M-17-20v17a17 6 0 0 0 34 0v-17Z"/>
+        <path stroke-width="4" d="M-9-13v10m9-8v10m9-12v10"/>
+        <ellipse cy="-20" rx="19" ry="6" fill="#ffefcb"/>
+        <ellipse cy="-20" rx="12" ry="3" fill="#536976"/>
+      </g>`
+      break
+    case 'stepPyramid':
+      art = [28, 23, 18, 13, 8].map((w, i) =>
+        `<g transform="translate(${x} ${y + 6 - 6 * i})" stroke="#334052" stroke-width=".8">
+          <path fill="#d2b686" d="M-${w} 0v6l${w} 7V7Z"/>
+          <path fill="#758689" d="M${w} 0v6L0 13V7Z"/>
+          <path fill="#fff1cd" d="M-${w} 0 0-7 ${w} 0 0 7Z"/>
+        </g>`).join('')
+      break
     case 'wall':
       return `<g class="cv-bldg cv-wall" data-building="${layer.name}"${dashAttr}>${title}`
         + `<ellipse cx="${x}" cy="${y + 8}" rx="178" ry="62" fill="none" stroke="#d8be8a" stroke-width="6.5" stroke-dasharray="18 5"/>`
@@ -1136,7 +1159,8 @@ const CULTURE_MONUMENTS = new Set([
   'Monumentales Wasserwerk',
 ])
 
-export const WATER_UNITS = new Set(['Nil-Bote', 'Trireme'])
+import {WATER_UNIT_KINDS} from './unit-stack.mjs?v=stack3'
+export const WATER_UNITS = new Set(WATER_UNIT_KINDS)
 
 export function buildingBlockReasons({
   item,
@@ -1146,6 +1170,7 @@ export function buildingBlockReasons({
   allCities = {},
   cityTerrain = null,
   neighborTerrains = [],
+  hasEstuary = false,
   isCultureMode = false,
   isDiseaseMode = false,
 } = {}) {
@@ -1156,6 +1181,9 @@ export function buildingBlockReasons({
   const hasWaterAccess = cityTerrain === 'Meer' || cityTerrain === 'Fluss' ||
     neighborTerrains.some(t => t === 'Meer' || t === 'Fluss')
 
+  if (item === 'Hafen' && !hasEstuary && cityTerrain !== 'Meer' && !neighborTerrains.includes('Meer')) {
+    reasons.push('Küste oder Flussmündung erforderlich')
+  }
   if (WATER_UNITS.has(item) && !hasWaterAccess) {
     reasons.push('Benötigt Fluss oder Küste')
   }

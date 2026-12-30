@@ -10,9 +10,12 @@ export const BUILDING_ASSETS = Object.freeze({
   'Bibliothek': Object.freeze({slug: 'bibliothek', kind: 'Gebäude', path: '/assets/images/buildings/bibliothek.webp', monumental: false, icon: '📚'}),
   'Markt': Object.freeze({slug: 'markt', kind: 'Gebäude', path: '/assets/images/buildings/markt.webp', monumental: false, icon: '🏪'}),
   'Kaserne': Object.freeze({slug: 'kaserne', kind: 'Gebäude', path: '/assets/images/buildings/kaserne.webp', monumental: false, icon: '⚔'}),
+  'Hafen': Object.freeze({slug: 'hafen', kind: 'Gebäude', path: '/assets/images/buildings/hafen.webp', monumental: false, icon: '⚓'}),
   'Stadtmauer': Object.freeze({slug: 'stadtmauer', kind: 'Gebäude', path: '/assets/images/buildings/stadtmauer.webp', monumental: false, icon: '🧱'}),
   'Aquädukt': Object.freeze({slug: 'aquaedukt', kind: 'Gebäude', path: '/assets/images/buildings/aquaedukt.webp', monumental: false, icon: '🌉'}),
   // Unique realm buildings (rules/antike.py)
+  'Observatorium': Object.freeze({slug: 'observatorium', kind: 'Sondergebäude', path: '/assets/images/maya/observatorium.webp', monumental: false, icon: '✦'}),
+  'Stufenpyramide': Object.freeze({slug: 'stufenpyramide', kind: 'Sondergebäude', path: '/assets/images/maya/stufenpyramide.webp', monumental: false, icon: '▲'}),
   'Nilometer': Object.freeze({slug: 'nilometer', kind: 'Sondergebäude', path: '/assets/images/buildings/nilometer.webp', monumental: false, icon: '📏'}),
   'Satrapenpalast': Object.freeze({slug: 'satrapenpalast', kind: 'Sondergebäude', path: '/assets/images/buildings/satrapenpalast.webp', monumental: false, icon: '👑'}),
   'Akademie': Object.freeze({slug: 'akademie', kind: 'Sondergebäude', path: '/assets/images/buildings/akademie.webp', monumental: false, icon: '🎓'}),
@@ -62,10 +65,13 @@ export const BUILDING_ASSETS = Object.freeze({
 
 export const PROJECT_DESCRIPTIONS = Object.freeze({
   // Buildings
+  'Observatorium': 'Von einer runden Plattform aus verfolgen die Astronomen den Lauf der Venus. Ihre Aufzeichnungen helfen den Bauern, die Aussaat zu planen.',
+  'Stufenpyramide': 'Eine breite Treppe führt zum Heiligtum über den Dächern der Stadt. Öffentliche Zeremonien stärken den Einfluss der Maya in der Region.',
   'Kornspeicher': 'Abgedichtete Lehm- und Kalksteinsilos halten Ernten trocken über die Sommerhitze und lassen die Stadtbevölkerung spürbar schneller anwachsen.',
   'Bibliothek': 'Gesammelte Papyrusrollen, Tafeln und Abschriften verankern systematische Gelehrsamkeit in der Stadt und speisen den gemeinsamen Forschungsstand des Reiches.',
   'Markt': 'Überdachte Stände und amtliche Gewichte bündeln den lokalen Warenaustausch und erschließen regelmäßige Zolleinnahmen für die Schatzkammer.',
   'Kaserne': 'Übungshof und Waffenkammern schulen neu ausgehobene Truppen bereits vor ihrem ersten Einsatz, sodass jede hier rekrutierte Einheit belastbarer startet.',
+  'Hafen': 'Befestigter Steinkai, Werftplatz und Leuchtfeuer an Küste oder Flussmündung: beschleunigt den Schiffsbau spürbar, repariert Flotten schneller und erschließt Seehandel sowie Meeresvorkommen.',
   'Stadtmauer': 'Durchgehende Kalksteinwälle mit Zinnen und Torbau erhöhen die Widerstandskraft gegen Belagerungen und verlangsamen feindliche Angriffe deutlich.',
   'Aquädukt': 'Gefällegeführte Steinbögen leiten frisches Quellwasser aus dem Umland in die Viertel und tragen dauerhaft höhere Bevölkerungszahlen.',
   'Nilometer': 'Ein abgestufter Messschacht zeichnet das jährliche Hochwasser exakt auf; in Städten mit Aue oder Fluss verbessert er Bauplanung und Wissenserhebung.',
@@ -112,12 +118,17 @@ export const PROJECT_DESCRIPTIONS = Object.freeze({
   'Tempel von Jerusalem': 'Kalkstein-Terrassen und Zedernholz vereinen Glaubens- und Staatskultur zu außergewöhnlicher innerer Stabilität.',
   'Monumentales Wasserwerk': 'Mehrstöckige Bogenleitungen erschließen Quellen aus fernen Bergen und sichern Versorgung, Hygiene und Wachstum großer Metropolen.',
   // Units
+  'Holkan': 'Mit Schild und Obsidianspeer hält der Holkan schmale Waldwege und Hänge. Auf freier Ebene können berittene Gegner seine Flanke erreichen.',
   'Wache': 'Gepanzerte Speer- und Schildträger halten Engpässe, schützen Siedlungen und tragen die Hauptlast früher Feldschlachten.',
   'Bote': 'Leicht ausgerüsteter Späher, der Ruinen, Ressourcen und fremde Grenzen aufspürt, bevor Hauptheere ausrücken.',
   'Siedler': 'Zieht mit Vorräten und Werkzeug los, um außerhalb fremder Grenzen neue Städte samt eigener Rohstofferschließung zu gründen.',
   'Bauarbeiter': 'Landwirtschaftliche und bautechnische Arbeitskräfte: verbinden Städte mit Straßen, erschließen Vorkommen und roden oder entwässern schwieriges Gelände.',
   'Schütze': 'Abstandstruppen greifen Feinde über ein Feld Distanz an, ohne im Gegenzug direkten Nahkampfschaden zu erleiden.',
   'Reiter': 'Berittene Truppe für schnelle Umgehungen, Plünderzüge und das Schließen von Lücken entlang ausgedehnter Fronten.',
+  'Flussbarke': 'Flachgehendes Küsten- und Flussboot für den Nah-Transport einer Landeinheit sowie die Erschließung küstennaher Fisch- und Salzgründe.',
+  'Galeere': 'Wendiges Ruder-Kampfschiff für Küstengewässer mit verstärktem Rammsporn gegen leichte Fahrzeuge und Platz für eine Begleiteinheit.',
+  'Großtransporter': 'Hochseetauglicher Frachtsegler mit großem Laderaum für Übersee-Expeditionen aus Siedlern, Bautrupps und Schutztruppen.',
+  'Kriegsgaleone': 'Schwer bewaffnetes Hochsee-Linienschiff, das feindliche Küstenstädte aus der Ferne beschießt und gegnerische Häfen blockiert.',
   'Katapult': 'Schweres Wurfgeschütz für Belagerungen: knackt Mauern und Garnisonen auf Distanz mit spürbarem Zusatzschaden gegen Städte.',
   'Streitwagen': 'Leichtes ägyptisches Gespann mit hoher Zugweite über Auen und Wüsten – ideal für Flankenangriffe im offenen Gelände.',
   'Nil-Bote': 'Wendiges ägyptisches Fluss- und Küstenboot zur raschen Aufklärung von Wasserwegen, Häfen und Küstenvorkommen.',
@@ -131,6 +142,8 @@ export const PROJECT_DESCRIPTIONS = Object.freeze({
 
 // Structured building stat table sourced directly from engine rules (mirrors rules/high_cultures.py & rules/disease.py)
 const BUILDING_STATS = Object.freeze({
+  'Observatorium': {science: 2, upkeep: 1, cond: '+1 Nahrung in jeder vierten Runde'},
+  'Stufenpyramide': {culture: 3, prestige: 1, upkeep: 2, cond: 'Kein Seuchenschutz'},
   'Kornspeicher': {food: 2, upkeep: 1},
   'Bibliothek': {science: 2, upkeep: 1},
   'Markt': {gold: 2, upkeep: 1},
@@ -162,6 +175,7 @@ const BUILDING_STATS = Object.freeze({
   'Gerichtshaus': {stability: 3, joy: 1, upkeep: 1, material: 'Stein'},
   'Palast': {culture: 4, gold: 3, capacity: 2, upkeep: 2, material: 'Gold', cond: '30 Kultur erforderlich · einmalig pro Reich'},
   'Töpferei': {work: 1, food: 1, gold: 1, upkeep: 1, material: 'Holz'},
+  'Hafen': {gold: 2, extra: ['+3 Arbeit beim Schiffsbau', '+2 LP bei Reparaturen'], cond: 'Küste oder Flussmündung erforderlich'},
   'Hafenlager': {gold: 3, food: 2, upkeep: 1, material: 'Holz', cond: 'Fluss- oder Küstenlage erforderlich'},
   'Speicherhof': {upkeep: 1, cond: 'Senkt Weide-Pestbeitrag um 10 & schützt vor Handelspest'},
   'Entwässerung': {upkeep: 1, cond: 'Schützt Aue & senkt Sumpf-Malaria um 10 (−1 Nahrung je Sumpf)'},
@@ -227,7 +241,7 @@ export function buildProjectInfoModel(name, {state = null, city = null, realm = 
   const c = realm || city?.c || state?.player || 'A'
   const isUnit = Boolean(state?.units?.[name] || state?.catalogs?.[c]?.units?.[name])
   const isWonder = Boolean(state?.wonders?.[name] || BUILDING_ASSETS[name]?.monumental)
-  const specialBuilding = state?.special?.[c]?.building === name
+  const specialBuilding = state?.special?.[c]?.building === name || state?.special?.[c]?.buildings?.includes(name)
   const specialUnits = new Set(state?.special?.[c]?.units || [state?.special?.[c]?.unit].filter(Boolean))
   const isDiseaseMode = Boolean(city?.disease || state?.v?.disease?.enabled)
 
@@ -271,14 +285,30 @@ export function buildProjectInfoModel(name, {state = null, city = null, realm = 
     if (def[3] != null) effects.push({label: 'Reichweite', value: `${def[3]} Feld${def[3] === 1 ? '' : 'er'}`})
     effects.push({label: 'Gold beim Bau', value: '0 Gold'})
     const rawUnitEffect = state?.unitEffects?.[name]
-    if (rawUnitEffect) conditions.push(rawUnitEffect)
+    const spec = state?.v?.shipSpecs?.[name]
+    if (spec) {
+      const doctrine = state.v.navalBonuses?.[c]
+      effects.push({label: 'Frachtplätze', value: String(spec.cargo_capacity + (doctrine?.extra_cargo_slots || 0))})
+      effects.push({label: 'Gewässer', value: spec.ocean_capable ? 'Hochsee, Küste, Fluss' : 'Küste, Fluss'})
+      conditions.push('Bau nur in Städten mit Wasserzugang.')
+      if (spec.ocean_capable) conditions.push('Optik und Gilde oder Signal schützen vor Sturmschäden.')
+      if (doctrine?.summary) conditions.push(doctrine.summary)
+    } else if (name === 'Holkan') {
+      effects.push({label: 'Lebenspunkte', value: '9 LP'})
+      conditions.push(
+        'Forst, Sumpf und Hügel geben +1 Angriff.',
+        'Dort erleidet der Holkan −1 Nahkampfschaden, außer gegen Reiter und Streitwagen.',
+        'In der Ebene erleidet er +1 Schaden durch Reiter und Streitwagen.',
+      )
+    } else if (rawUnitEffect) conditions.push(rawUnitEffect)
   } else {
     const st = BUILDING_STATS[name] || {}
     if (st.upkeep != null) effects.push({label: 'Unterhalt', value: st.upkeep === 0 ? 'Kein Unterhalt' : `${st.upkeep} Gold/R`})
     if (st.food) effects.push({label: 'Nahrung', value: `+${st.food}/R`})
     if (st.work) effects.push({label: 'Arbeit', value: `+${st.work}/R`})
-    if (st.gold) effects.push({label: 'Gold', value: `+${st.gold}/R`})
+    if (st.gold) effects.push({label: 'Gold', value: `+${st.gold + (name === 'Hafen' && c === 'D' ? 1 : 0)}/R`})
     if (st.science) effects.push({label: 'Wissen', value: `+${st.science}/R`})
+    if (st.prestige) effects.push({label: 'Prestige', value: '+' + st.prestige})
     if (st.culture) effects.push({label: 'Kultur', value: `+${st.culture}/R`})
     if (st.joy) effects.push({label: 'Zufriedenheit', value: `+${st.joy}`})
     if (st.stability) effects.push({label: 'Stabilität', value: `+${st.stability}`})

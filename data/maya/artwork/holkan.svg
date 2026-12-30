@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img">
+  <title>Holkan mit Obsidianspeer und Jadeschild</title>
+  <defs>
+
+    <linearGradient id="jade" x2="0.7" y2="1"><stop stop-color="#a0d4cc"/><stop offset=".45" stop-color="#21a69a"/><stop offset="1" stop-color="#085568"/></linearGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff5c9"/><stop offset=".62" stop-color="#e0e5d8"/><stop offset="1" stop-color="#608795"/></linearGradient>
+    <linearGradient id="skin" x2="1" y2=".5"><stop stop-color="#f6ad70"/><stop offset="1" stop-color="#8f4426"/></linearGradient>
+  </defs>
+
+  <ellipse fill="#071624" opacity=".42" cx="118" cy="220" rx="72" ry="10"/>
+  <g stroke="#111f2a" stroke-width="3" stroke-linejoin="round">
+    <path fill="url(#skin)" d="M91 141 69 168l9 14-13 25 8 10 18-3-7-10 17-28 25-16 17 20 6 36 11 8 23-3-18-12-2-40-18-33Z"/>
+    <path fill="#294959" d="M65 199l17 5 10 12-27 4-5-7Zm79 7 19-4 18 14 6 8h-33Z"/>
+    <path fill="url(#gold)" d="M66 189l24 8-3 7-23-8Zm78 6 20-3v10l-18 2Z"/>
+    <path fill="#075a66" d="M99 77Q66 90 44 175l53-23Z"/>
+    <path fill="url(#skin)" d="M97 82Q122 77 142 91l13 22 31-4 7 13-39 9-16-9-6 28-47-10-11-40Z"/>
+    <path fill="url(#jade)" d="M84 136l51 3 19 24-19 9-17-9-16 12-32-14Z"/>
+    <path fill="#fff1c8" d="M82 133l55 4 2 9-55-3ZM110 143l24 2-4 37-22-9Z"/>
+    <path fill="url(#skin)" d="M104 45q32-7 37 16l6 10-6 2-2 13-15-1-2 11-22-10Z"/>
+    <path fill="url(#jade)" d="M110 57Q45 57 22 95q10-47 60-55Q46 21 29 31q42-21 73 4Q91 14 74 9q38-2 52 35Z"/>
+    <path stroke="#c6dfd9" fill="none" d="M40 69q28-27 66-19M57 25q23 1 43 15M92 15l19 22"/>
+    <path fill="#172637" d="M97 84q-22-48 21-48 21 0 24 19l-26 4-2 25Z"/>
+    <path fill="url(#gold)" d="M88 51l54-11 5 13-56 12Z"/>
+    <circle cx="111" cy="67" r="10" fill="url(#jade)"/>
+    <path d="M127 62h11m-8 15h10"/>
+    <path fill="url(#gold)" d="M86 89l41 19 12-17-7 30-45-14Z"/>
+    <path fill="#628e99" d="M158 209 194 51l6 1-36 160Z"/>
+    <path fill="#17323f" stroke="#ffefc2" d="M189 55l-3-16 23-30-2 38-9 10Z"/>
+    <path d="M187 49l16 5m-17 1 15 5" stroke="#e3e3d2"/>
+    <path fill="url(#skin)" d="M177 106l14-4 4 8-4 13-17-3Z"/>
+    <ellipse cx="83" cy="126" rx="41" ry="46" fill="url(#gold)"/>
+    <ellipse cx="83" cy="126" rx="34" ry="39" fill="url(#jade)"/>
+    <path fill="#143044" stroke="#ffdd89" d="M55 126l16-10 12-23 11 23 17 10-17 11-11 22-12-22Z"/>
+    <circle cx="83" cy="126" r="10" fill="url(#gold)"/>
+  </g>
+</svg>

@@ -30,7 +30,7 @@ TERRAIN = {".": "Meer", "^": "Gebirge", "h": "Hügel", "f": "Forst",
 STARTS = ((13, 9), (4, 4), (21, 4), (6, 13))
 
 
-def world_terrain(cfg, width, height):
+def world_terrain(cfg, width, height, *, include_maya=False):
     if len(MASK) != height or any(len(row) != width for row in MASK):
         raise ValueError("Die Weltkarte benötigt das große Raster mit 25 × 19 Feldern.")
     rng = Random(cfg["seed"] * 1009 + 73)
@@ -53,4 +53,21 @@ def world_terrain(cfg, width, height):
         else:
             tile = TERRAIN[symbol]
         tiles.append(tile)
-    return tiles, [y * width + x for x, y in STARTS], 8 * width + 14
+    starts = STARTS
+    if include_maya:
+        # Yucatan on the narrow isthmus. Keep a coastal opening and two
+        # permanent land neighbours even at the highest sea level.
+        # Move the American neighbours north and south for six hexes of clearance.
+        starts = (STARTS[0], (4, 2), STARTS[2], (6, 14), (5, 8))
+        tiles[2 * width + 4] = "Aue"
+        tiles[width + 4] = "Forst"
+        tiles[14 * width + 6] = "Aue"
+        tiles[15 * width + 6] = "Forst"
+        tiles[7 * width + 4] = "Forst"
+        tiles[7 * width + 5] = "Aue"
+        tiles[9 * width + 5] = "Forst"
+        # A limestone ridge and a river give Palenque a solvent opening
+        # without an artificial treasury bonus or a land bridge to Africa.
+        tiles[8 * width + 6] = "Hügel"
+        tiles[9 * width + 4] = "Fluss"
+    return tiles, [y * width + x for x, y in starts], 8 * width + 14

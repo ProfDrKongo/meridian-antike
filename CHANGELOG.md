@@ -1,5 +1,17 @@
 # Änderungsprotokoll
 
+## Flotten und Küstenhandel
+
+- Flussbarke, Galeere, Großtransporter und Kriegsgaleone ergänzen Nil-Bote und Trireme. Häfen an Küsten und Mündungen beschleunigen Bau und Reparatur. Blockaden unterbrechen den Seehandel.
+- Fünf Meeresvorkommen, Fischerei, Perlenfischerei und Salinen versorgen Städte. Die KI erschließt Vorkommen, schützt Häfen und setzt Siedler über. Maya können Holkan und Siedler ohne zusätzliche Frachtslots verschiffen.
+- E lädt ein, L landet an. Das Frachtdock zeigt Belegung, Passagiere und Verlustrisiko. Befehle bleiben bis Zugende rückgängig zu machen. Ältere Spielstände ohne Frachtlisten bleiben lesbar.
+
+## Maya
+
+- K’inich Janaab’ Pakal führt Palenque als spielbares Reich oder zusätzlichen KI-Gegner. Viererpartien bleiben beim bisherigen Teilnehmerkreis. Auf der Weltkarte starten die Maya in Mesoamerika.
+- Kalenderkunde, Holkan, Observatorium und Stufenpyramide ergänzen Forschung und Bauauswahl. Der Stadtberater berücksichtigt die neuen Projekte. Handelswege und befestigte Waldwege lohnen sich, Fernverwaltung und Tropenmalaria begrenzen Wachstum.
+- Die fünf isometrischen Grafiken liegen als WebP vor. Die Zeichenquellen und der Vergleich aller fünf Reiche stehen in data/maya.
+
 ## Weltkarte
 
 - Auf Groß zeigt die Weltkarte die Kontinente mit festen Gebirgszügen, Sahara, Nil, Amazonas und australischem Outback. Küsten, Nebenflüsse und Ressourcen variieren mit dem Seed.

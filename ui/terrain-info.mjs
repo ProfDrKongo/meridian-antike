@@ -5,13 +5,14 @@ export const terrainColors = {
 }
 
 export const terrainNotes = {
-  Hügel: 'Begehbares Erzland · 2 Arbeit, 3 Gold. Schleuderer und Makkabäer erhalten hier +1 Kampfschaden.',
+  Hügel: 'Begehbares Erzland · 2 Arbeit, 3 Gold. Schleuderer, Makkabäer und Holkan erhalten hier +1 Kampfschaden.',
   Gebirge: 'Für Landeinheiten unpassierbar. Keine Stadtgründung.',
   Küste: 'Flachwasser neben Land · für Landeinheiten gesperrt.',
-  Hochsee: 'Tiefes Meer ohne Landnachbarn · für Landeinheiten gesperrt.',
+  Hochsee: 'Nur Hochseeschiffe. Optik und Gilde oder Signal verhindern Sturmschäden.',
   Fluss: 'Flusstal · 2 Nahrung, 1 Arbeit, 1 Gold.',
   Flussdelta: 'Mündung ins Meer · zusätzlich 2 Nahrung und 1 Gold. Bei aktiven Seuchen +5 Malariarisiko je Stadt und Runde ohne Entwässerung oder Abwasserkanal. Bei Sumpf gilt nur das Sumpfrisiko.',
-  Sumpf: 'Sumpfgebiet · Malaria-Auslöser in der Regenzeit (Runden 5–8 je Achterzyklus).',
+  Forst: '−1 Schaden für Verteidiger. Der Holkan erhält hier +1 Angriff und zusätzlichen Schutz gegen Fußtruppen.',
+  Sumpf: 'Holkan +1 Angriff und Schutz gegen Fußtruppen. Sumpfgebiet · Malaria-Auslöser in der Regenzeit (Runden 5–8 je Achterzyklus).',
 }
 
 export function terrainLegend(catalog) {

@@ -265,6 +265,7 @@ const CIV_PIN_COLORS = Object.freeze({
   B: '#ff9284',
   C: '#79e0ff',
   D: '#b1a6ff',
+  E: '#86c9bd',
 })
 
 export function renderMapPreviewCanvas(canvas, previewData) {

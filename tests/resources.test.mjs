@@ -26,9 +26,10 @@ test('Contract display respects payment direction, active links and both partner
 
 test('Instanced resource models coexist with improvements and independent roads', () => {
   const values = Object.values(resources)
-  assert.equal(values.length,19)
-  assert.equal(new Set(values).size,19)
-  const kinds = ['FARM','MINE','IRRIGATION','QUARRY','LUMBER_CAMP','TRADING_POST','PASTURE','FISHERY','ORCHARD','WORKS']
+  for (const name of ['Fischschwarm','Perlenbänke','Korallenriffe','Thunfisch','Meersalz']) assert.ok(resources[name])
+  assert.equal(values.length,24)
+  assert.equal(new Set(values).size,values.length)
+  const kinds = ['FARM','MINE','IRRIGATION','QUARRY','LUMBER_CAMP','TRADING_POST','PASTURE','FISHERY','PEARL_DIVER','SALT_WORKS','ORCHARD','WORKS']
   const deposits = Object.fromEntries(Object.keys(resources).map((name,i)=>[i,name]))
   const cells = Array.from({length:values.length+kinds.length},(_,i)=>({x:i*1.73,z:0,kind:'Aue'}))
   function scene(data){

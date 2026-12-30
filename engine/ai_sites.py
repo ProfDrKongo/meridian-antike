@@ -30,10 +30,10 @@ def _site_value(w, p, visible, land, towns):
 
 
 def _unsafe_cells(w, c, visible):
-    guards = [u["p"] for u in owned(w, c, "units").values() if u["k"] not in CIVILIAN_UNITS]
+    guards = [u["p"] for u in owned(w, c, "units").values() if not u.get("loaded_in") and u["k"] not in CIVILIAN_UNITS]
     unsafe = set()
     for u in w["units"].values():
-        if u["p"] not in visible or (u["c"] != "X" and pair(c, u["c"]) not in w["wars"]):
+        if u.get("loaded_in") or u["p"] not in visible or (u["c"] != "X" and pair(c, u["c"]) not in w["wars"]):
             continue
         reach = UNITS[u["k"]][3]
         if not reach:
@@ -49,7 +49,7 @@ def _unsafe_cells(w, c, visible):
 def settler_action(w, c, options):
     """Return one legal founding or movement option, without modifying the world."""
     settlers = {i: u["p"] for i, u in owned(w, c, "units").items()
-                if u["k"] == "Siedler" and not u["used"]}
+                if not u.get("loaded_in") and u["k"] == "Siedler" and not u["used"]}
     if not settlers:
         return None
     visible = sight(w, c)

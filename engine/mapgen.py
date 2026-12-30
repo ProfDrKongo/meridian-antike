@@ -10,7 +10,7 @@ import math
 from random import Random
 from typing import Any
 
-from rules.antike import CIV_IDS
+from rules.antike import CIV_IDS, CLASSIC_CIV_IDS
 from rules.catalog import IMPASSABLE, YIELDS
 from rules.maps import ALL_MAP_SIZES
 
@@ -173,12 +173,12 @@ def _value_noise(width: int, height: int, rng: Random, scale: float = 3.0) -> li
     return out
 
 
-def _select_civ_ids(size_key: str, player: str) -> tuple[str, ...]:
+def _select_civ_ids(size_key: str, player: str, include_maya: bool) -> tuple[str, ...]:
     if size_key == "tiny":
-        me = player if player in CIV_IDS else "A"
+        me = "E" if include_maya else player if player in CIV_IDS else "A"
         rival = "B" if me != "B" else "A"
         return tuple(sorted((me, rival)))
-    return tuple(CIV_IDS)
+    return CIV_IDS if include_maya or player == "E" else CLASSIC_CIV_IDS
 
 
 def _sculpt_land_mask(
@@ -306,8 +306,13 @@ def _choose_starts(
                 (min(height - 3, (height * 3) // 4), min(width - 3, (width * 3) // 4)),
             ]
 
+    if civ_count == 5:
+        # Keep room for all five rings, even on the smallest five-player board.
+        raw_targets = [(1, 1), (1, width - 2), (height - 2, 1),
+                       (height - 2, width - 2), (height // 2, width // 2)]
     chosen: list[int] = []
-    for target_row, target_col in raw_targets:
+    for index, (target_row, target_col) in enumerate(raw_targets):
+        reserved = [r * width + col for r, col in raw_targets[index + 1:]] if civ_count == 5 else []
         best_p = None
         best_score = -10_000.0
         for row in range(1, height - 1):
@@ -315,7 +320,7 @@ def _choose_starts(
                 p = row * width + col
                 if p in chosen:
                     continue
-                if any(_hex_distance(width, p, other) < min_dist for other in chosen):
+                if any(_hex_distance(width, p, other) < min_dist for other in chosen + reserved):
                     continue
                 dist_to_target = math.hypot(row - target_row, col - target_col)
                 score = -dist_to_target * 1.4
@@ -448,7 +453,7 @@ def _carve_river(
     return mouth
 
 
-def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player: str = "A") -> dict[str, Any]:
+def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player: str = "A", include_maya: bool = False) -> dict[str, Any]:
     """Generate a deterministic configured hex map matching all topology and start-position invariants."""
     cfg = normalize_map_config(raw_config)
     spec = ALL_MAP_SIZES[cfg["size"]]
@@ -457,17 +462,17 @@ def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player:
     kind = cfg["resolved_map_type"]
     rng = Random(cfg["seed"] * 1009 + len(kind) * 97 + width * 13 + height)
 
+    civ_ids = _select_civ_ids(cfg["size"], player, include_maya)
     if kind == "world_map":
         from engine.world_map import world_terrain
-        terrain, starts, delta_tile = world_terrain(cfg, width, height)
-        return _map_result(cfg, width, height, terrain, starts, _select_civ_ids(cfg["size"], player), delta_tile)
+        terrain, starts, delta_tile = world_terrain(cfg, width, height, include_maya="E" in civ_ids)
+        return _map_result(cfg, width, height, terrain, starts, civ_ids, delta_tile)
 
     noise_low = _value_noise(width, height, rng, scale=max(2.6, width / 5.0))
     noise_high = _value_noise(width, height, rng, scale=max(1.6, width / 9.5))
     moisture = _value_noise(width, height, rng, scale=max(2.4, width / 5.5))
 
     is_land, elev = _sculpt_land_mask(kind, width, height, cfg["water"], noise_low, noise_high)
-    civ_ids = _select_civ_ids(cfg["size"], player)
     starts = _choose_starts(kind, width, height, cfg["size"], len(civ_ids), is_land)
 
     # Guarantee each start tile sits on land before biome assignment.
@@ -538,6 +543,15 @@ def generate_configured_map(raw_config: dict[str, Any] | None = None, *, player:
     protected_water: set[int] = set()
     for s in starts:
         _enforce_start_island(kind, width, height, s, terrain, protected_water)
+        if "E" in civ_ids:
+            # Two river cells and one hill can leave a coastal ring at five work.
+            ring = _hex_neighbors(width, height, s)
+            if sum(YIELDS[terrain[q]][1] for q in [s, *ring]) < 6:
+                # A three-river bend has no hill. Extend its bank by one tile.
+                bank = next((q for q in ring if terrain[q] == "Hügel"), None)
+                if bank is None:
+                    bank = next(q for q in ring if terrain[q] == "Meer" and q not in protected_water)
+                terrain[bank] = "Forst"
 
     return _map_result(cfg, width, height, terrain, starts, civ_ids, delta_tile)
 
@@ -567,9 +581,9 @@ def _map_result(cfg, width, height, terrain, starts, civ_ids, delta_tile):
     }
 
 
-def preview_map(raw_config: dict[str, Any] | None = None, *, player: str = "A") -> dict[str, Any]:
+def preview_map(raw_config: dict[str, Any] | None = None, *, player: str = "A", include_maya: bool = False) -> dict[str, Any]:
     """Lightweight terrain preview payload without initializing full game state or database."""
-    generated = generate_configured_map(raw_config, player=player)
+    generated = generate_configured_map(raw_config, player=player, include_maya=include_maya)
     width = generated["grid"]["width"]
     starts_meta = [
         {"civ": cid, "p": p, "col": p % width, "row": p // width}
