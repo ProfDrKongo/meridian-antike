@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=science2">
   <link rel="stylesheet" href="meridian_screens.css?v=maps2">
   <link rel="stylesheet" href="imperium.css?v=portrait1">
-  <link rel="stylesheet" href="high-cultures.css?v=civ13">
+  <link rel="stylesheet" href="high-cultures.css?v=civ14">
   <link rel="stylesheet" href="advisor-council.css?v=3">
 </head>
 <body>
@@ -72,7 +72,9 @@
         </label>
       </div>
       <label id="maya-start"><input type="checkbox" id="include-maya"> <span id="maya-start-label">Maya als zusätzliches KI-Reich</span></label>
-      <label id="culture-start"><input type="checkbox" id="culture-victory" checked> Kultursieg ermöglichen</label>
+      <label id="culture-start"><input type="checkbox" id="culture-victory" checked> Kultursieg (400 Kultur, 2 Wunder, 2 Städte ab Größe 5, 5 Technologien)</label>
+      <label id="signal-start"><input type="checkbox" id="signal-victory" checked> Forschungssieg (Signal) · 85 Wissen, sofortiger Sieg</label>
+      <small>Eroberung aktiv · Letzte Stadt verloren = Niederlage · Kein Rundenlimit</small>
       <label id="disease-start"><input type="checkbox" id="disease-mode" checked> Seuchen und Gesundheitsmaßnahmen (Pest, Malaria, Cholera)</label>
       </div>
       <div id="start-pane-world" class="start-pane" role="tabpanel" aria-labelledby="start-tab-world" hidden>
@@ -288,6 +290,7 @@
         <div class="diplomacy-modal-heading">
           <h2 id="diplomacy-modal-title"></h2>
           <span id="diplomacy-modal-status" class="diplomacy-status"></span>
+          <small id="ollama-status" role="status" aria-live="polite"></small>
           <div class="diplomacy-relation" aria-label="Beziehungswert">
             <span id="diplomacy-relation-text"></span>
             <div class="diplomacy-relation-track"><span id="diplomacy-relation-fill"></span></div>
@@ -436,6 +439,11 @@
       </footer>
     </div>
   </dialog>
+  <dialog id="victory-preview" class="qol-modal" aria-labelledby="victory-heading">
+    <h2 id="victory-heading">Siegziele und führende Reiche</h2>
+    <div id="victory-lines"></div>
+    <form method="dialog"><button>Schließen</button></form>
+  </dialog>
   <dialog id="endgame-modal" class="endgame-modal" aria-labelledby="endgame-title">
     <div class="endgame-shell">
       <header class="endgame-header">
@@ -558,6 +566,6 @@
   </dialog>
   <script src="meridian_screens.js?v=maps5"></script>
   <script type="module" src="sfx.js?v=battle1"></script>
-  <script type="module" src="game.js?v=civ21"></script>
+  <script type="module" src="game.js?v=civ32"></script>
 </body>
 </html>

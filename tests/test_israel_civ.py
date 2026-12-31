@@ -171,7 +171,7 @@ class IsraelCivilizationTests(unittest.TestCase):
                 self.assertEqual(frame["player"], "D")
                 self.assertEqual(frame["mode"], "human")
                 self.assertEqual(frame["difficulty"], "emperor")
-                self.assertEqual(frame["active"], "A")
+                self.assertEqual(frame["active"], "D")
                 self.assertEqual(verify(frame["game"]), 0)
 
                 _, mode, world, _ = app.load(frame["game"])

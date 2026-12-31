@@ -16,9 +16,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from ai.ollama.client import decide, check, PROFILES, MODEL, diplomacy_chat
+from ai.ollama.client import decide as model_decide, local_turn, check, PROFILES, MODEL, diplomacy_chat, diplomacy_ready
 from ai.state import StateSerializer, disease_chronicle
-from engine import contracts, culture, disease, mapgen, resources, naval
+from engine import outcomes, contracts, culture, disease, mapgen, resources, naval
 from engine.game import (
     new_hex, pair, ActionValidator, CIVILIAN_UNITS, borders, improvement_at, income, build_cost, tile_yields, terrain_features,
     ensure_diplomacy, register_diplomacy_contacts, diplomacy_pair_key, diplomacy_view,
@@ -53,6 +53,14 @@ def _normalize_world(world):
     world.setdefault("economy_events", {})
     for civ, faction in world.get("civs", {}).items():
         world["economy_events"].setdefault(civ, dict(trade=0, loot=0))
+        tree = tech_catalog(civ, world)
+        faction.setdefault("tech", [])
+        if faction.setdefault("goal", None) not in tree:
+            faction["goal"] = None
+        if "research_queue" in faction:
+            faction["research_queue"] = [k for k in faction["research_queue"] if k in tree]
+        if faction.get("research_target") not in tree:
+            faction.pop("research_target", None)
         faction.setdefault("economy_policy", "BALANCED")
         faction.setdefault("economy_policy_changed_round", 0)
         faction.setdefault("deficit_streak", 0)
@@ -65,6 +73,8 @@ def _normalize_world(world):
     normalize_naval_units(world)
     # JSON object keys are strings. Tile indices inside the engine are integers for improvements.
     world["improvements"] = {int(p): imp for p, imp in world.get("improvements", {}).items()}
+    if world.get("winner") and not world.get("outcome"):
+        outcomes.record(world)
     return world
 
 
@@ -78,7 +88,10 @@ def load(game,n=-1):
     if not row:
         raise HTTPException(404,"Partie oder Zug fehlt")
     world = _normalize_world(json.loads(row[2]))
-    return row[0],row[1],world,json.loads(row[3])
+    event = json.loads(row[3])
+    if row[1] == "human" and not world.get("outcome") and world.get("player", "A") not in world["civs"]:
+        outcomes.record(world, event.get("actor"), event.get("round"))
+    return row[0],row[1],world,event
 
 def last_reason(game, c, upto=-1):
     if not DB.exists():
@@ -152,6 +165,15 @@ class Frame(TypedDict):
     wonderEffects: dict
     wondersBuilt: dict
     victoryReason: str | None
+    outcome: str | None
+    victory_type: str | None
+    defeat_reason: str | None
+    winner_faction: str | None
+    triggering_turn: int | None
+    outcome_text: str | None
+    victory_metrics: dict | None
+    victory_progress: dict
+    signal_victory: bool
     units: dict
     yields: dict
     mapConfig: dict[str, Any] | None
@@ -261,12 +283,13 @@ def view(game,n,mode,w,event) -> Frame:
                 v["projectForecast"] = culture.forecasts(w, viewer, v["options"] or v["adminOptions"])
             if "supply" in v:
                 v["tradeBalance"] = contracts.trade_balance(w, viewer)
-    catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c)) for c in SPECIAL}
-    return Frame(map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
+    catalogs = {c: dict(units=catalog(c), tech=tech_catalog(c, w)) for c in SPECIAL}
+    return Frame(signal_victory=w.get("signal_victory", True) is True,
+                 victory_progress=outcomes.progress(w), **outcomes.report(w), map_size=w.get("map_size", "medium"), grid=w.get("grid",dict(width=9,height=9,layout="square")),
                 game=game,player=player,n=n,mode=mode,active=w["active"],round=w["round"],
                 difficulty=w.get("difficulty") or w.get("difficulty_snapshot",{}).get("level",HARDEST_LEVEL),
                 winner="Ausgeschieden" if human and player not in w["civs"] else w["winner"],
-                event=event,v=v,profiles={k: p for k, p in PROFILES.items() if k != "E" or k in w["civs"]},model=MODEL,tech=tech_catalog(viewer),
+                event=event,v=v,profiles={k: p for k, p in PROFILES.items() if k != "E" or k in w["civs"] or k == player},model=MODEL,tech=tech_catalog(viewer, w),
                 catalogs=catalogs,special=SPECIAL,buildings=BUILDINGS | extra,
                 basicBuildings=BASIC_BUILDINGS | extra,uniqueBuildings=UNIQUE_BUILDINGS,
                 buildingEffects=BUILDING_EFFECTS | effects,unitEffects=UNIT_EFFECTS,
@@ -340,7 +363,7 @@ async def api_map_preview_post(request: Request, include_maya: bool = False):
 
 @app.post("/new")
 async def create(request: Request, mode:str="human",seed:int=19,player:str="A",difficulty:str=HARDEST_LEVEL, culture_victory:bool=False, disease:bool=False,
-                 map_size:str="medium", max_rounds:int|None=None, include_maya:bool=False):
+                 map_size:str="medium", max_rounds:int|None=None, include_maya:bool=False, signal_victory:bool=True):
     player = "E" if player == "maya" else player
     raw_map_config = None
     try:
@@ -375,7 +398,7 @@ async def create(request: Request, mode:str="human",seed:int=19,player:str="A",d
     if max_rounds is not None and max_rounds < 1:
         raise HTTPException(400, "max_rounds muss mindestens 1 sein.")
     game = uuid.uuid4().hex
-    w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory,
+    w = new_hex(seed,difficulty=difficulty, culture=True, culture_victory=culture_victory, signal_victory=signal_victory,
                 disease=disease, map_size=map_size, human_player=player if mode=="human" else None,
                 max_rounds=max_rounds, network=True, map_config=normalized_cfg, include_maya=include_maya or player=="E")
     w["player"]=player
@@ -387,6 +410,14 @@ async def create(request: Request, mode:str="human",seed:int=19,player:str="A",d
 @app.get("/frame")
 def frame(game:str,n:int=-1):
     return view(game,*load(game,n))
+
+@app.post("/api/diplomacy/ready")
+async def diplomacy_ready_endpoint(game: str, other_civ: str):
+    _, mode, world, _ = load(game)
+    if mode != "human" or other_civ not in world["civs"] or other_civ == world.get("player", "A"):
+        raise HTTPException(404, "Dieser Herrscher ist nicht verfügbar")
+    return await diplomacy_ready(world.get("civ_models", {}).get(other_civ, MODEL))
+
 
 @app.post("/api/diplomacy/chat")
 async def diplomacy_chat_endpoint(request:Request):
@@ -407,11 +438,11 @@ async def diplomacy_chat_endpoint(request:Request):
     if not isinstance(history, list):
         raise HTTPException(422, "history muss eine Nachrichtenliste sein")
     safe_history = []
-    for entry in history[-10:]:
+    for entry in history[-4:]:
         if (not isinstance(entry, dict) or entry.get("role") not in ("user", "assistant")
                 or not isinstance(entry.get("content"), str)):
             raise HTTPException(422, "history enthält eine ungültige Nachricht")
-        safe_history.append({"role": entry["role"], "content": entry["content"][:600]})
+        safe_history.append({"role": entry["role"], "content": entry["content"][:200]})
     idx, mode, world, _ = load(game)
     player = world.get("player", "A")
     if mode != "human" or player not in world.get("civs", {}):
@@ -610,6 +641,13 @@ async def manage_endpoint(request:Request):
         return view(game, idx + 1, mode, next_world, event)
 
 
+async def decide(world, client=None, model_name=None):
+    player = world.get("player", "A")
+    if client is None and world.get("civ_rules", {}).get(player, {}).get("scope") == "player":
+        return await asyncio.to_thread(local_turn, world)
+    return await model_decide(world, client=client, model_name=model_name)
+
+
 @app.post("/step")
 async def step(game:str,n:int,actions:list[dict],preview:bool=False):
     ai_world = None
@@ -655,7 +693,7 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
             return view(game,idx+1,mode,result,event)
         if actions or preview:
             raise HTTPException(400)
-        ai_world = deepcopy(w)
+        ai_world = w  # load() returned a private snapshot, never shared with management requests.
         ai_actor = c
         ai_model = w.get("civ_models", {}).get(c, MODEL)
         base_idx = idx
@@ -680,7 +718,7 @@ async def step(game:str,n:int,actions:list[dict],preview:bool=False):
                     result = ActionValidator.run(latest_w, ai_actor, event["actions"])
                 idx, mode, w = latest_idx, latest_mode, latest_w
             except ValueError:
-                replan_world = deepcopy(latest_w)
+                replan_world = latest_w
                 idx, mode, w = latest_idx, latest_mode, latest_w
         else:
             raise HTTPException(409, "Partie beendet oder veralteter Zug")
@@ -791,7 +829,9 @@ def api_history(game: str):
         tiles=[base_terrain(t) for t in latest.get("tiles", ())],
         profiles=PROFILES,
         player=latest.get("player", "A"),
+        **outcomes.report(latest),
         winner=latest.get("winner"),
+        signal_victory=latest.get("signal_victory", True) is True,
         victoryReason=latest.get("victory_reason"),
         finalRound=int(latest.get("round", 1)),
         timeline=timeline,
@@ -810,9 +850,9 @@ async def api_continue(request: Request):
     async with lock:
         idx, mode, world, _ = load(game)
         player = world.get("player", "A")
-        world["winner"] = None
-        world["victory_reason"] = None
-        world["sandbox_continue"] = True
+        if mode == "human" and player not in world["civs"]:
+            raise HTTPException(422, "Ohne eigene Stadt ist Weiterspielen nicht möglich.")
+        outcomes.resume(world)
         event = dict(
             actor=player,
             source="Weiterspielen",

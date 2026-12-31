@@ -50,8 +50,14 @@ Modellressourcen mitgeben. Die ignorierte Inbox nicht mitkopieren.
   archivierte Duplikate. Er verschiebt und löscht keine Dateien.
 
 ```powershell
-& $py tools/build_unit_sprites.py --size 512 --bottom-margin 0.04 --quality 90 --test
+& $py tools/build_unit_sprites.py --size 512 --bottom-margin 0.04 --quality 90 --audit --test
 ```
+
+`--audit` meldet verwaiste Dateien, defekte WebPs und fehlende Referenzen.
+Ein Befund macht die Veröffentlichung rückgängig. Im Probelauf prüft
+der Audit den vorhandenen Bestand. Der Import aktualisiert passende
+Dateiverweise auch in Fraktionsvarianten und korrigiert veraltete
+Pfade bei gleichem Schlüssel, wenn das alte Ziel fehlt.
 
 Pillow ist für den Build erforderlich. Konvertierung im temporären Ordner,
 danach Austausch pro geänderter Datei. Bei einem Fehler im Audit oder

@@ -16,6 +16,7 @@ from engine.game import (
     DIPLOMACY_ACTION_TYPES,
     ActionValidator,
     diplomacy_pair_key,
+    unit_can_enter,
     legal,
     new,
     new_hex,
@@ -99,6 +100,8 @@ def remap_realms_by_start_position(world, position_order):
     for wonder in remapped.get("wonders_built", {}).values():
         if wonder.get("civ") in mapping:
             wonder["civ"] = mapping[wonder["civ"]]
+    if "turn_order" in remapped:
+        remapped["turn_order"] = [mapping.get(side, side) for side in remapped["turn_order"]]
     for field in ("active", "player", "winner"):
         if remapped.get(field) in mapping:
             remapped[field] = mapping[remapped[field]]
@@ -136,7 +139,12 @@ def assert_world_invariants(world):
             raise AssertionError(f"Invalid unit position or health: {unit_id}")
         if position in occupied and occupied[position] != unit["c"]:
             raise AssertionError(f"Opposing units occupy field {position}")
-        if grid and world["tiles"][position] in IMPASSABLE:
+        if unit.get("loaded_in"):
+            ship = world["units"].get(unit["loaded_in"], {})
+            if (unit_id not in ship.get("cargo_ids", ()) or ship.get("p") != position
+                    or ship.get("c") != unit["c"]):
+                raise AssertionError(f"Invalid passenger: {unit_id}")
+        elif grid and not unit_can_enter(world, unit["c"], unit["k"], position):
             raise AssertionError(f"Unit on impassable terrain: {unit_id}")
         occupied[position] = unit["c"]
 

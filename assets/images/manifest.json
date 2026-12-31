@@ -64,6 +64,7 @@
       "file": "maya/holkan.webp",
       "path": "/assets/images/maya/holkan.webp",
       "unit": "Holkan",
+      "footAnchorY": 0.9062,
       "fallback": "/assets/images/wache.webp"
     },
     "archer": {
@@ -332,7 +333,7 @@
     },
     "aegypten-nil-bote": {
       "file": "aegypten-nil-bote.webp",
-      "footAnchorY": 0.9609
+      "footAnchorY": 0.9141
     },
     "aegypten-streitwagen": {
       "file": "aegypten-streitwagen.webp",

@@ -1,3 +1,4 @@
+import {endMessage, victoryLines} from './victory.mjs?v=2'
 import {createCouncil, SCIENCE} from './advisor-council.mjs?v=council10'
 import {
   formatNetworkError,
@@ -13,11 +14,11 @@ import {
   planResearchPath,
   removeQueuedTechAction,
   requiresFirstResearch,
-  researchLayout,
+  researchLayout, techLabel,
   techArtwork,
   techIcon,
   techStatus,
-} from './research-tree.mjs?v=science3'
+} from './research-tree.mjs?v=science5'
 import {routeIndex, routeContactKey, routeBorderOpen, adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes4'
 import {productionQueue} from './city-menus.mjs?v=citymenu2'
 import {
@@ -68,10 +69,11 @@ import {
   buildStackMoveAction,
   commonMoveTargets,
   pruneStack,
+  tileOrders,
   toggleStackUnit,
   navalCargoState,
   navalCommands,
-} from './unit-stack.mjs?v=stack3'
+} from './unit-stack.mjs?v=stack4'
 
 import {
   detectNewlyBuiltWonders,
@@ -102,12 +104,12 @@ import {
 } from './project-info.mjs?v=info5'
 import {renderBuildRecommendations} from './city-recommendations.mjs?v=3'
 import {visibleCityFields} from './city-banner.mjs?v=civ6'
-import {createWorld} from './world.js?v=maps12'
+import {createWorld} from './world.js?v=maps14'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain3'
-import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
+import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish6'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
 import {diseaseState, diseaseSummaryLine, phaseText, riskText, healthAdvice} from './seuchen.mjs?v=seuchen4'
-import {resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs?v=marine1'
+import {workerEffect, resources, resourceName, terms, partnerDeals, tradeLinks} from './resources.mjs?v=marine2'
 
 let world, latestMap
 function drawWorld(host, data){
@@ -154,7 +156,7 @@ const improvements = {
   MINE: {name:'Bergwerk', bonus:'+1 Arbeit, +1 Gold', icon:'⛏', key:'M'},
   ROAD: {name:'Straße', bonus:'+1 Gold (+1 im Netz), 2 Felder Bewegung', icon:'▤', key:'R'},
   IRRIGATION: {name:'Bewässerung', bonus:'+2 Nahrung (an Süßwasser)', icon:'💧', key:'I'},
-  QUARRY: {name:'Steinbruch', bonus:'+1 Arbeit, +1 Gold', icon:'🪨', key:'Q'},
+  QUARRY: {name:'Steinbruch', bonus:'Stein/Marmor +2 Arbeit · Salzpfanne +1 Arbeit, +1 Gold', icon:'🪨', key:'Q'},
   LUMBER_CAMP: {name:'Holzfäller-Lager', bonus:'+2 Arbeit (Forst)', icon:'🪵', key:'L'},
   TRADING_POST: {name:'Handelsposten', bonus:'+2 Gold', icon:'🏪', key:'P'},
   DRAIN_MARSH: {name:'Trockenlegung', bonus:'Wandelt Salzpfanne in Aue um', icon:'🌿', key:'T'},
@@ -997,10 +999,11 @@ function setupMusic() {
   chooseMusic(trackId, musicEnabled)
 }
 
-async function api(url, body) {
+async function api(url, body, signal) {
   let response
   try {
-    response = await fetch('/' + url, body === undefined ? {} : {
+    response = await fetch('/' + url, body === undefined ? {signal} : {
+      signal,
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-Meridian': '1'},
       body: JSON.stringify(body)
@@ -1028,7 +1031,7 @@ async function run(fn, routeBatch = false) {
   window.MeridianScreens.setBusy(true)
   controls()
   $('msg')?.classList.remove('is-error')
-  const pendingText = 'Zug wird verarbeitet …'
+  const pendingText = $('start-screen').hidden ? 'Zug wird verarbeitet …' : 'Partie wird geladen …'
   write('msg', pendingText)
   if (!$('start-screen').hidden) window.MeridianScreens.setMessage('Partie wird geladen …', false)
   try {
@@ -1056,7 +1059,7 @@ async function run(fn, routeBatch = false) {
     else controls()
   }
   if (auto && state && !state.winner) setTimeout(() => { if (auto && !busy) step() }, 500)
-  else if (shouldAutoKi()) setTimeout(() => { if (shouldAutoKi()) step() }, 350)
+  else if (shouldAutoKi()) setTimeout(() => { if (shouldAutoKi()) step() }, 0)
 }
 
 function controls() {
@@ -1139,7 +1142,7 @@ async function newGame(mode, mapSize = state?.map_size || 'medium', mapConfigOve
     '&seed=' + encodeURIComponent(effectiveSeed) +
     '&map_size=' + encodeURIComponent(mapSize) +
     (mapSelector.includeMaya($('realm').value, mapSize) ? '&include_maya=true' : '') +
-    '&difficulty=' + encodeURIComponent(difficulty) + '&culture_victory=' + $('culture-victory').checked +
+    '&difficulty=' + encodeURIComponent(difficulty) + '&signal_victory=' + $('signal-victory').checked + '&culture_victory=' + $('culture-victory').checked +
     '&disease=' + Boolean($('disease-mode')?.checked),
     chosenCfg ? {map_config: chosenCfg} : {}
   )
@@ -1637,8 +1640,8 @@ function describeAction(action) {
     case 'DISBAND': return '✖ ' + actor + ' auflösen'
     case 'FORTIFY': return actor + ' befestigt sich (−1 Feld / −2 Stadt)'
     case 'UNFORTIFY': return actor + ' hebt die Verschanzung auf'
-    case 'RESEARCH': return action.tech + ' erforschen'
-    case 'RESEARCH_TARGET': return action.tech ? 'Forschungsziel: ' + action.tech : 'Forschungs-Warteschlange leeren'
+    case 'RESEARCH': return techLabel(action.tech) + ' erforschen'
+    case 'RESEARCH_TARGET': return action.tech ? 'Forschungsziel: ' + techLabel(action.tech) : 'Forschungs-Warteschlange leeren'
     case 'PRODUCE': {
       const town = state.v.cities?.[action.city]
       return action.item + ' in ' + (town?.name ? town.name + ' (#' + action.city + ')' : 'Stadt ' + action.city) + ' beginnen'
@@ -2901,7 +2904,10 @@ function showMap(focus = false) {
   const directTargets = new Map()
   const atlasTargets = []
   unitStack = pruneStack(unitStack, v.units || {}, selected, state.player)
+  const siteOrders = tileOrders(validOpts, v.units || {}, selected, unitCycle.selectedUnitId)
+  const founding = siteOrders.find(a => a.type === 'FOUND_CITY')
   if (canCommand && selected !== null) {
+    if (founding) atlasTargets.push({cell: selected, kind: 'found', action: founding, label: describeAction(founding)})
     if (unitStack.length >= 2) {
       for (const dest of commonMoveTargets(unitStack, validOpts)) {
         const stackAction = buildStackMoveAction(unitStack, dest)
@@ -2938,8 +2944,6 @@ function showMap(focus = false) {
           }
           directTargets.set(targetCell, entry)
           atlasTargets.push(entry)
-        } else if (action.type === 'FOUND_CITY') {
-          atlasTargets.push({cell: selected, kind: 'found', action, label: describeAction(action)})
         }
       }
       for (const entry of navalCommands(cargo, v.units)) {
@@ -2997,9 +3001,10 @@ function showMap(focus = false) {
       }
     })
   ]
-  const activePulseUnit = (selected !== null && atLiveTurn())
-    ? Object.entries(v.units || {}).find(([uid, u]) => u.p === selected && isFreeManualUnit(uid, u))
-    : null
+  const freeHere = selected !== null && atLiveTurn()
+    ? Object.entries(v.units || {}).filter(([uid, u]) => u.p === selected && isFreeManualUnit(uid, u))
+    : []
+  const activePulseUnit = freeHere.find(([uid]) => uid === String(unitCycle.selectedUnitId)) ?? freeHere[0]
   const activePulseCell = activePulseUnit ? activePulseUnit[1].p : null
   const knownTerrain = new Map([...exploredTiles, ...tiles])
   function terrainDetails(p) {
@@ -3015,6 +3020,7 @@ function showMap(focus = false) {
       const {label, values} = terrainDetails(p)
       return values?.some(Boolean) ? label + ' · ' + yields(values) : label
     },
+    activeUnitId: activePulseUnit ? `units:${activePulseUnit[0]}` : null,
     grid, tiles, exploredTiles, pieces, selected, activePulseCell, colors, game: state.game, focus,
     turn: state.n, round: state.round, plan: [...plan], actions: v.animationActions || state.event?.actions || [],
     feedback: {seq: feedbackSeq, items: pendingMapFeedback},
@@ -3334,7 +3340,8 @@ function showMap(focus = false) {
       }
     }
   }
-  const builds = ownCityOnSelected ? [] : validOpts.filter(a => a.type === 'BUILD' && v.units[a.unit]?.p === selected)
+  if (founding) actionButton(info, founding, '✦ Stadt gründen [B] · ' + founding.unit)
+  const builds = ownCityOnSelected ? [] : siteOrders.filter(a => a.type === 'BUILD')
   const workerOnOwnCity = ownCityOnSelected && ownUnitsOnSelected.some(([, u]) => u.k === 'Bauarbeiter' || u.k === 'Han-Pionier')
   if (workerOnOwnCity) {
     add(info, 'p', 'Auf dem Stadtfeld automatisch erschlossen – Bautrupp-Modernisierungen sind auf Stadtfeldern nicht möglich.', 'stock-note')
@@ -3352,7 +3359,9 @@ function showMap(focus = false) {
       const replaces = current && current.kind !== 'ROAD' && !['ROAD','REPAIR'].includes(action.improvement)
       const btn = actionButton(row, action, imp.icon + ' ' + imp.name + keyBadge +
         (replaces ? ' · ersetzt ' + improvements[current.kind].name : ''))
-      btn.title = imp.bonus
+      const effect = workerEffect(action.improvement, resource)
+      btn.title = effect || imp.bonus
+      if (effect) add(btn, 'small', effect, 'stock-note')
       add(btn,'small',result ? 'Danach · ' + yields(result) : imp.bonus, 'build-yield')
       if (resource && v.resourceWorks?.[resource]?.includes(action.improvement))
         add(btn,'small','Erschließt ' + resourceName(resource),'stock-note')
@@ -3412,7 +3421,7 @@ function showSpecial() {
   }
   const action = options().find(item => item.type === 'RESEARCH' && item.tech === tech)
   if (action) actionButton(add(researchCard, 'div', undefined, 'action-row'), action, tech + ' erforschen')
-  else if (!researched && !researching && economy()?.goal) add(researchCard, 'p', 'Laufende Forschung: ' + economy().goal)
+  else if (!researched && !researching && economy()?.goal) add(researchCard, 'p', 'Laufende Forschung: ' + techLabel(economy().goal))
 
   const unitCard = add(cards, 'div', undefined, 'card')
   add(unitCard, 'div', 'Spezialeinheit', 'label')
@@ -3519,7 +3528,9 @@ function showOrders() {
   const special = state.special?.[viewer()]
   const research = options().filter(action => action.type === 'RESEARCH' && action.tech !== special?.tech)
   const allOrders = options().filter(action => ['MOVE', 'ATTACK', 'FOUND_CITY', 'BUILD'].includes(action.type))
+  const siteOrders = new Set(tileOrders(allOrders, state.v.units || {}, selected, unitCycle.selectedUnitId))
   const orders = selected === null ? allOrders : allOrders.filter(action => {
+    if (action.type === 'BUILD' || action.type === 'FOUND_CITY') return siteOrders.has(action)
     const unit = state.v.units?.[action.unit]
     const defender = action.target ? resolveTargetCell(action) : undefined
     return unit?.p === selected || action.to === selected || defender === selected
@@ -3527,7 +3538,7 @@ function showOrders() {
   if (research.length) {
     add(section, 'h3', 'Forschung')
     const row = add(section, 'div', undefined, 'action-row')
-    for (const action of research) actionButton(row, action, action.tech + ' · ' + state.tech[action.tech][0] + ' Wissen')
+    for (const action of research) actionButton(row, action, techLabel(action.tech) + ' · ' + state.tech[action.tech][0] + ' Wissen')
   }
   if (allOrders.length) {
     const group = add(section, 'div', undefined, research.length ? 'catalog-group' : undefined)
@@ -3935,6 +3946,22 @@ function renderDiplomacyModal(other = activeDiplomacyCiv) {
   return true
 }
 
+let ollamaCheck = 0
+
+async function checkDiplomacyModel(other) {
+  const request = ++ollamaCheck
+  if (state.mode !== 'human') return write('ollama-status', '')
+  write('ollama-status', 'Ollama · lädt Modell …')
+  const query = new URLSearchParams({game: state.game, other_civ: other})
+  try {
+    const status = await api('api/diplomacy/ready?' + query, {}, AbortSignal.timeout(115000))
+    if (request === ollamaCheck) write('ollama-status', status.status === 'ready'
+      ? 'Ollama · bereit' : 'Ollama · ' + status.diagnosis)
+  } catch {
+    if (request === ollamaCheck) write('ollama-status', 'Ollama · Status unbekannt')
+  }
+}
+
 function openDiplomacyModal(other, event = null) {
   if (!state?.profiles[other] || other === viewer()) return false
   const dialog = $('diplomacy-modal')
@@ -3944,6 +3971,8 @@ function openDiplomacyModal(other, event = null) {
   activeDiplomacyEvent = event
   renderDiplomacyModal(other)
   dialog.showModal()
+  $('diplomacy-chat-error').textContent = ''
+  void checkDiplomacyModel(other)
   $('diplomacy-chat-input').focus()
   controls()
   return true
@@ -4017,17 +4046,26 @@ async function sendDiplomacyMessage() {
   const message = input.value.trim()
   if (!other || !message || diplomacyChatBusy) return
   const chat = diplomacyMessages(other)
-  const history = chat.slice(-10).map(item => ({role: item.role, content: item.content}))
+  const history = chat.slice(-4).map(item => ({role: item.role, content: item.content}))
   chat.push({role: 'user', content: message})
   input.value = ''
   $('diplomacy-chat-error').textContent = ''
   $('diplomacy-chat-error').classList.remove('is-fallback')
   diplomacyChatBusy = true
-  renderDiplomacyModal(other)
+  const game = state.game
+  ++ollamaCheck
   try {
+    renderDiplomacyModal(other)
+    write('ollama-status', 'Ollama · Antwort wird formuliert …')
     const response = await api('api/diplomacy/chat', {
-      game: state.game, other_civ: other, message, history,
-    })
+      game, other_civ: other, message, history,
+    }, AbortSignal.timeout(160000))
+    if (state?.game !== game) return
+    if (activeDiplomacyCiv === other) {
+      ++ollamaCheck
+      write('ollama-status', 'Ollama · ' + (response.fallback ? 'Fallback' : 'bereit') +
+        ' · ' + response.elapsed_ms + ' ms')
+    }
     const proposalActions = ['DEMAND_TRIBUTE', 'OFFER_TRADE', 'MAKE_PEACE']
     const proposal = proposalActions.includes(response.triggered_action)
       ? {action: response.triggered_action, text: response.demand_text || '', status: 'pending'}
@@ -4043,13 +4081,15 @@ async function sendDiplomacyMessage() {
       notice = 'Krieg erklärt! ' + leaderName(other) + ' (' + profileName(other) + ') hat den Krieg ausgerufen.'
     } else if (response.relation_delta) {
       notice = 'Beziehung ' + (response.relation_delta > 0 ? '+' : '') + response.relation_delta +
-        (response.fallback ? ' (Hofprotokoll-Fallback)' : '') + '.'
-    } else if (response.fallback) {
-      notice = 'Ollama ist nicht erreichbar; eine Hofprotokoll-Antwort wurde verwendet.'
+        '.'
     }
+    if (activeDiplomacyCiv !== other) return
+    if (response.fallback) notice = [notice, response.diagnosis, 'Antwort vom Hofprotokoll.'].filter(Boolean).join(' ')
     $('diplomacy-chat-error').textContent = notice
     $('diplomacy-chat-error').classList.toggle('is-fallback', Boolean(response.fallback) && response.applied_action !== 'DECLARE_WAR')
   } catch (error) {
+    if (state?.game !== game || activeDiplomacyCiv !== other) return
+    write('ollama-status', 'Ollama · Anfrage fehlgeschlagen')
     $('diplomacy-chat-error').textContent = 'Nachricht konnte nicht gesendet werden: ' + error.message
   } finally {
     diplomacyChatBusy = false
@@ -4159,9 +4199,9 @@ function showStats() {
       const techCatalog = state.catalogs?.[realm]?.tech || state.tech
       const target = techCatalog?.[faction.goal]?.[0] || 1
       const qTail = Array.isArray(faction.research_queue) && faction.research_queue.length
-        ? ' → ' + faction.research_queue.join(' → ')
+        ? ' → ' + faction.research_queue.map(techLabel).join(' → ')
         : ''
-      add(card, 'p', 'Forschung: ' + faction.goal + ' · ' + faction.science + ' / ' + target + ' Wissen' + qTail)
+      add(card, 'p', 'Forschung: ' + techLabel(faction.goal) + ' · ' + faction.science + ' / ' + target + ' Wissen' + qTail)
       addBar(card, faction.science, target, 'progress-sci')
     } else if (realm === state.player && canManageOwnRealm() && adminOptions().some(a => a.type === 'RESEARCH')) {
       const button = add(card, 'button', 'Forschung frei')
@@ -4172,7 +4212,7 @@ function showStats() {
     } else {
       add(card, 'p', 'Forschung frei', 'muted')
     }
-    if (faction.tech?.length) add(card, 'p', 'Erforscht: ' + faction.tech.join(', '), 'muted')
+    if (faction.tech?.length) add(card, 'p', 'Erforscht: ' + faction.tech.map(techLabel).join(', '), 'muted')
   }
 }
 
@@ -4535,8 +4575,8 @@ function renderScienceMenu() {
   const subtitleText = required
     ? 'Wähle deine erste Technologie – oder klicke direkt ein späteres Forschungsziel (z. B. Optik).'
     : goal
-      ? goal + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen' +
-        (queue.length ? ' · Pfad: ' + chain.join(' → ') : '') +
+      ? techLabel(goal) + ' · ' + faction.science + ' / ' + catalog[goal][0] + ' Wissen' +
+        (queue.length ? ' · Pfad: ' + chain.map(techLabel).join(' → ') : '') +
         (foreign ? ' · Fremder Zug (Wechsel sofort aktiv)' : '')
       : canManageOwnRealm()
         ? 'Wähle eine Technologie oder ein mehrstufiges Forschungsziel.' + (foreign ? ' (Fremder Zug: sofort aktiv)' : '')
@@ -4555,7 +4595,7 @@ function renderScienceMenu() {
       const chip = add(stepsWrap, 'span', undefined,
         'science-queue-chip' + (idx === 0 ? ' is-current' : idx === chain.length - 1 ? ' is-target' : ''))
       const stepLabel = add(chip, 'button',
-        `${idx + 1}. ${stepTech}` + (idx === 0 ? ` (${faction.science}/${catalog[stepTech][0]})` : ` (${catalog[stepTech][0]})`),
+        `${idx + 1}. ${techLabel(stepTech)}` + (idx === 0 ? ` (${faction.science}/${catalog[stepTech][0]})` : ` (${catalog[stepTech][0]})`),
         'science-queue-chip-info')
       stepLabel.type = 'button'
       stepLabel.title = 'Details zu ' + stepTech + ' öffnen'
@@ -4585,14 +4625,23 @@ function renderScienceMenu() {
   scroll.tabIndex = 0
   scroll.setAttribute('aria-label', 'Technologiebaum · horizontal verschiebbar')
   const tree = add(scroll, 'div', undefined, 'tech-tree')
-  for (const [i, title] of ['Grundlagen', 'Fortschritte', 'Forschungsziel'].entries()) {
+  const {nodes, edges} = researchLayout(catalog)
+  const columns = 1 + Math.max(...nodes.map(n => n.col))
+  const rows = 1 + Math.max(...nodes.map(n => n.row))
+  const width = columns * 370 - 110
+  scroll.style.overflowY = 'auto'
+  scroll.style.maxHeight = 'min(55vh, 570px)'
+  tree.style.width = width + 'px'
+  tree.style.gridTemplateColumns = Array(columns).fill('260px').join(' 110px ')
+  tree.style.gridTemplateRows = '30px repeat(' + rows + ', 100px)'
+  const headings = ['Grundlagen', 'Fortschritte', 'Vertiefung', 'Staatslehre']
+  for (const [i, title] of headings.slice(0, columns).entries()) {
     const heading = add(tree, 'div', title, 'tree-heading')
     heading.style.gridColumn = 1 + 2 * i
   }
-  const {nodes, edges} = researchLayout(catalog)
   const chainSet = new Set(chain)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 1000 500')
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + rows*100)
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.setAttribute('aria-hidden', 'true')
   tree.append(svg)
@@ -4608,6 +4657,7 @@ function renderScienceMenu() {
   }
 
   const advice = add(tree, 'aside', undefined, 'tree-advice')
+  if (columns > 3) advice.style.gridArea = '2 / 7 / 5 / 8'
   const portrait = add(advice, 'img')
   portrait.src = leaderPortraits[realm]
   portrait.alt = ''
@@ -4677,7 +4727,7 @@ function renderScienceMenu() {
     }
 
     const metaWrap = add(mainEl, 'span', undefined, 'tech-card-meta')
-    add(metaWrap, 'strong', name)
+    add(metaWrap, 'strong', techLabel(name))
     add(metaWrap, 'small', detail.cost + ' Wissen' +
       (detail.estimatedTurns && (status === 'In Forschung' || status === 'Verfügbar') ? ` · ~${detail.estimatedTurns} R.` : ''))
     const statusBadgeText = status === 'In Warteschlange' && detail.queuePosition
@@ -4688,15 +4738,15 @@ function renderScienceMenu() {
     if (firstEffect) add(metaWrap, 'span', firstEffect, 'tech-preview')
 
     const hoverSummary = [
-      `${name} (${detail.cost} Wissen · ${status})`,
+      `${techLabel(name)} (${detail.cost} Wissen · ${status})`,
       detail.prerequisites.length
-        ? 'Voraussetzungen: ' + detail.prerequisites.map(p => p.name + (p.met ? ' ✓' : '')).join(', ')
+        ? 'Voraussetzungen: ' + detail.prerequisites.map(p => techLabel(p.name) + (p.met ? ' ✓' : '')).join(', ')
         : 'Keine Vorbedingungen',
       detail.effects.length
         ? 'Effekte: ' + detail.effects.slice(0, 3).map(e => e.label).join(', ')
         : '',
       status === 'Gesperrt' && detail.path.length > 1
-        ? 'Klick setzt Forschungsziel (' + detail.path.join(' → ') + ')'
+        ? 'Klick setzt Forschungsziel (' + detail.path.map(techLabel).join(' → ') + ')'
         : '',
     ].filter(Boolean).join(' · ')
     mainEl.title = hoverSummary
@@ -4709,7 +4759,7 @@ function renderScienceMenu() {
     const infoBtn = add(card, 'button', 'i', 'tech-info-btn')
     infoBtn.type = 'button'
     infoBtn.title = 'Details & konkrete Effekte zu ' + name
-    infoBtn.setAttribute('aria-label', 'Details zu ' + name)
+    infoBtn.setAttribute('aria-label', 'Details zu ' + techLabel(name))
     infoBtn.setAttribute('aria-controls', 'science-detail-panel')
     infoBtn.setAttribute('aria-expanded', String(activeScienceInfoTech === name))
     infoBtn.onclick = event => {
@@ -4754,7 +4804,7 @@ function renderScienceMenu() {
     const content = add(panel, 'div', undefined, 'science-detail-content')
     const headRow = add(content, 'div', undefined, 'science-detail-head')
     const titleGroup = add(headRow, 'div', undefined, 'science-detail-title')
-    add(titleGroup, 'h3', info.name)
+    add(titleGroup, 'h3', techLabel(info.name))
     add(titleGroup, 'span', info.status + ' · ' + info.cost + ' Wissen' +
       (info.estimatedTurns && info.status !== 'Erforscht' ? ` (~${info.estimatedTurns} R. bei +${sciencePerTurn} Wissen/R)` : ''),
       'science-detail-badge')
@@ -4778,7 +4828,7 @@ function renderScienceMenu() {
       add(preBox, 'span', 'Keine (sofort ab Runde 1 verfügbar)', 'muted')
     } else {
       for (const pre of info.prerequisites) {
-        const chip = add(preBox, 'button', (pre.met ? '✓ ' : '○ ') + pre.name,
+        const chip = add(preBox, 'button', (pre.met ? '✓ ' : '○ ') + techLabel(pre.name),
           'science-rel-chip' + (pre.met ? ' is-met' : ' is-missing'))
         chip.type = 'button'
         chip.onclick = () => {
@@ -4791,10 +4841,10 @@ function renderScienceMenu() {
     const nextBox = add(relations, 'div')
     add(nextBox, 'strong', 'Folge-Technologien: ')
     if (!info.followUps.length) {
-      add(nextBox, 'span', info.name === 'Signal' ? 'Gipfeltechnologie (Forschungssieg)' : 'Keine weiteren Folgestufen', 'muted')
+      add(nextBox, 'span', info.name === 'Signal' ? (state.victory_progress?.science ? 'Gipfeltechnologie (Forschungssieg)' : 'Forschungssieg deaktiviert') : 'Keine weiteren Folgestufen', 'muted')
     } else {
       for (const nxt of info.followUps) {
-        const chip = add(nextBox, 'button', '→ ' + nxt, 'science-rel-chip')
+        const chip = add(nextBox, 'button', '→ ' + techLabel(nxt), 'science-rel-chip')
         chip.type = 'button'
         chip.onclick = () => {
           activeScienceInfoTech = nxt
@@ -4819,7 +4869,7 @@ function renderScienceMenu() {
       const footer = add(content, 'div', undefined, 'science-detail-actions')
       if (info.path.length > 1) {
         add(footer, 'span',
-          `Pfad: ${info.path.join(' → ')} (${info.pathTotalCost} Wissen gesamt` +
+          `Pfad: ${info.path.map(techLabel).join(' → ')} (${info.pathTotalCost} Wissen gesamt` +
           (info.pathEstimatedTurns ? ` · ~${info.pathEstimatedTurns} R.` : '') + ')',
           'science-path-summary')
       }
@@ -4831,7 +4881,7 @@ function renderScienceMenu() {
         }
         if (!(info.status === 'In Forschung' && queue.length === 0) && !(info.isFinalTarget && finalTarget === info.name)) {
           const pickLabel = info.path.length > 1
-            ? `🎯 Als Forschungsziel planen (${info.path.join(' → ')})`
+            ? `🎯 Als Forschungsziel planen (${info.path.map(techLabel).join(' → ')})`
             : info.status === 'In Forschung'
               ? 'Nur diese Technologie erforschen (Folge-Queue leeren)'
               : 'Jetzt erforschen'
@@ -4846,6 +4896,21 @@ function renderScienceMenu() {
 
 
 function render(center = false) {
+  const endButton = $('endgame-open-btn')
+  endButton.hidden = false
+  endButton.title = endButton.textContent = state.winner ? 'Endbericht' : 'Siegziele'
+  if (state.winner) {
+    auto = false
+    write('msg', endMessage(state))
+    observeEndgameTransition()
+    if (state.winner === 'Ausgeschieden') {
+      write('status', endMessage(state))
+      $('slider').max = head
+      $('slider').value = state.n
+      controls()
+      return
+    }
+  }
   syncDraftPlanWithState()
   observeCityProduction()
   observeWonderCompletions()
@@ -4857,7 +4922,7 @@ function render(center = false) {
   const {event, profiles, active, round, winner, mode, n} = state
   $('slider').max = head
   $('slider').value = n
-  const phase = winner ? (state.victoryReason === 'Kultur' ? 'Kultursieg · ' : 'Ende · ') + rulerLabel(winner) : 'Runde ' + round + ' · ' + rulerLabel(active)
+  const phase = winner ? state.outcome_text || 'Partie beendet' : 'Runde ' + round + ' · ' + rulerLabel(active)
   const mapTypeText = state.mapConfig ? formatMapBadge(state.mapConfig) + ' · ' : ''
   const sizeLabel = state.grid.layout === 'odd-r'
     ? (window.MeridianScreens.mapLabel(state.map_size) || ({tiny: 'Winzig'})[state.map_size] || state.map_size) + ' · '
@@ -4917,7 +4982,6 @@ function render(center = false) {
   scheduleNextWonderPopup()
   scheduleNextCityMenu()
   scheduleNextDiplomacyEvent()
-  if ($('endgame-open-btn')) $('endgame-open-btn').hidden = !state.winner
   maybeAutosaveTurn()
   observeEndgameTransition()
 }
@@ -5045,7 +5109,7 @@ async function importSaveBundle(bundle, label = '') {
     auto = false
     autoBlocked = false
     lastAutosaveKey = loaded.game + ':' + loaded.round
-    lastObservedWinnerKey = loaded.winner ? loaded.game + ':' + loaded.winner : ''
+    lastObservedWinnerKey = ''
     syncPersistedCityIds(loaded)
     resetWonderTracking(loaded)
     loadUnitRoutes(loaded.game, true)
@@ -5055,7 +5119,7 @@ async function importSaveBundle(bundle, label = '') {
     $('endgame-modal')?.close()
     window.MeridianScreens.showGame()
     render(true)
-    write('msg', (label ? label + ' geladen.' : 'Spielstand geladen.'))
+    if (!loaded.winner) write('msg', (label ? label + ' geladen.' : 'Spielstand geladen.'))
   } catch (err) {
     setSaveLoadStatus(err?.message || 'Spielstand konnte nicht geladen werden.', true)
   }
@@ -5103,13 +5167,31 @@ function renderEndgameGraphs() {
 
 async function openEndgameModal() {
   if (!state?.game) return
+  if (!state.winner) {
+    const host = $('victory-lines')
+    host.replaceChildren()
+    for (const line of victoryLines(state)) add(host, 'p', line)
+    $('victory-preview').showModal()
+    return
+  }
   stopReplayPlayback()
+  const frame = state
+  const modal = $('endgame-modal')
+  const title = {draw: 'Remis', defeat: 'Niederlage', victory: 'Sieg'}[frame.outcome] || 'Partie beendet'
+  write('endgame-badge', title)
+  write('endgame-title', frame.outcome_text || title)
+  write('endgame-subtitle', endMessage({...frame, outcome_text: null}))
+  $('endgame-continue').disabled = frame.winner === 'Ausgeschieden'
+  write('endgame-score', '…')
+  $('endgame-stats')?.replaceChildren()
+  if (!modal.open) modal.showModal()
+  let history
   try {
-    endgameHistory = await api('api/history?game=' + encodeURIComponent(state.game))
+    history = await api('api/history?game=' + encodeURIComponent(frame.game))
   } catch (err) {
     console.warn('Verlauf konnte nicht geladen werden:', err)
-    endgameHistory = {
-      game: state.game,
+    history = {
+      game: frame.game,
       grid: state.grid,
       tiles: [],
       profiles: state.profiles,
@@ -5120,18 +5202,15 @@ async function openEndgameModal() {
       timeline: [],
     }
   }
-  const civId = state.player || endgameHistory.player || 'A'
+  if (!modal.open || state.game !== frame.game || state.n !== frame.n) return
+  endgameHistory = history
+  const civId = state.mode === 'arena' ? state.winner_faction || state.active : state.player || 'A'
   const summary = computeEndgameScore(
     endgameHistory.timeline,
     civId,
     state.winner ?? endgameHistory.winner,
     state.victoryReason ?? endgameHistory.victoryReason
   )
-  write('endgame-badge', summary.isDraw ? 'Remis' : summary.won ? 'Sieg' : 'Niederlage')
-  write('endgame-title', summary.isDraw ? 'Unentschieden' : summary.won
-    ? (summary.victoryReason === 'Kultur' ? 'Kultursieg!' : 'Sieg errungen!')
-    : 'Partie verloren')
-  write('endgame-subtitle', rulerLabel(civId) + ' · Runde ' + summary.rounds + (summary.victoryReason ? ' · ' + summary.victoryReason : ''))
   write('endgame-score', summary.score.toLocaleString('de-DE'))
   write('endgame-ruler-title', summary.title)
   const statsHost = $('endgame-stats')
@@ -5157,8 +5236,6 @@ async function openEndgameModal() {
   const maxIdx = Math.max(0, (endgameHistory.timeline?.length || 1) - 1)
   if (slider) slider.max = String(maxIdx)
   paintReplayFrame(maxIdx)
-  const modal = $('endgame-modal')
-  if (modal && !modal.open) modal.showModal()
 }
 
 function observeEndgameTransition() {
@@ -5653,20 +5730,11 @@ document.addEventListener('keydown', event => {
       ['FORTIFY', 'UNFORTIFY'].includes(item.type) &&
       state.v.units?.[item.unit]?.p === selected
     )
-  } else if (key === 'b') {
-    action = options().find(item => {
-      if (item.type !== 'FOUND_CITY') return false
-      const unit = state.v.units?.[item.unit]
-      return unit && unit.p === selected && unit.c === state.player && unit.k === 'Siedler'
-    })
   } else {
-    const imp = WORKER_HOTKEYS[key]
-    action = options().find(item => {
-      if (item.type !== 'BUILD' || item.improvement !== imp) return false
-      const unit = state.v.units?.[item.unit]
-      return unit && !unit.used && unit.p === selected && unit.c === state.player &&
-        (unit.k === 'Bauarbeiter' || unit.k === 'Han-Pionier')
-    })
+    const orders = tileOrders(options(), state.v.units || {}, selected, unitCycle.selectedUnitId)
+    action = orders.find(item => key === 'b'
+      ? item.type === 'FOUND_CITY'
+      : item.type === 'BUILD' && item.improvement === WORKER_HOTKEYS[key])
   }
   if (!action) return
   event.preventDefault()

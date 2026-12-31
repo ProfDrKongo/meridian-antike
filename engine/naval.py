@@ -276,7 +276,7 @@ def storm_attrition_damage(w: dict[str, Any], civ: str, unit: dict[str, Any]) ->
         return 0
     techs = w.get("civs", {}).get(civ, {}).get("tech", ())
     # Combine coastal navigation and merchant charts before the Signal victory.
-    if "Signal" in techs or ("Optik" in techs and "Gilde" in techs):
+    if "Signal" in techs or ("Optik" in techs and ("Gilde" in techs or "kartenanfertigung" in techs)):
         return 0
     # China (C): Hochsee- & Frachttradition halves storm attrition (odd rounds only).
     if civ == "C" and int(w.get("round", 1)) % 2 == 0:

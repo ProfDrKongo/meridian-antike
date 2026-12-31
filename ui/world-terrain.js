@@ -94,6 +94,7 @@ export function terrain(T, group, cells, resolution=10) {
     const a = noise(x * .79, z * .79), b = noise(x * 2.3, z * 2.3), grain = noise(x * 7, z * 7)
     const u = x + a * .48 + b * .23 + grain * .06
     const v = z + noise(x * .91 + 50, z) * .49 + noise(z * 3, x * 3) * .18
+    let contact = 0
     let weight = 0, sea = 0, coast = 0, peaks = 0, hills = 0, desert = 0, swamp = 0, fog = 0, memory = 0, summit = 0, plain = 0
     c.setRGB(0, 0, 0)
     const nearby = bins.get(Math.floor(u) + Math.floor(v) * 1024)
@@ -116,6 +117,11 @@ export function terrain(T, group, cells, resolution=10) {
         summit += Math.max(0, 1 - Math.sqrt(r2) * .83) * (1.22 + noise(p.x, p.z))
       } else if (p.kind === 'Wüste') desert += w
       else if (p.kind === 'Sumpf') swamp += w
+      // Bake soft occlusion into the receiving surface, with a short leeward tail.
+      if (p.kind && (p.city || p.kind === 'Forst')) {
+        const d2 = (u-p.x-.07)**2 + (v-p.z+.04)**2
+        contact = Math.max(contact, (p.city ? .42 : .29) * (1-smooth(.015,.72,d2)))
+      }
       if (p.city) plain = Math.max(plain, 1 - smooth(.2, .82, r2))
     }
     const inv = 1 / Math.max(weight, .00001)
@@ -158,6 +164,12 @@ export function terrain(T, group, cells, resolution=10) {
     c.lerp(snow, smooth(1.22, 1.82, y + b * .64 + grain * .64))
     c.lerp(beach, smooth(.18, .37, sea))
     c.multiplyScalar((1 + a * .35 + b * .22 + grain * .22 + desert * dune * .075) * (1 - memory * .65))
+    const muted = Math.min(1, memory*.68 + fog*.87)
+    const grey = c.r*.213 + c.g*.715 + c.b*.072
+    c.r += (grey*.82-c.r)*muted
+    c.g += (grey*.96-c.g)*muted
+    c.b += (grey*1.12-c.b)*muted
+    c.multiplyScalar(1-contact)
     c.toArray(rgb, 3 * i)
     waterData.set([y, 1 - banks, memory], i * 3)
   }
@@ -217,18 +229,25 @@ export function terrain(T, group, cells, resolution=10) {
   geom.setDrawRange(0, inland)
   waterGeometry.setDrawRange(0, offshore)
   const water = new T.Mesh(waterGeometry, new T.ShaderMaterial({
-    uniforms: {uTime: time},
+    fog: true,
+    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.fog), uTime: time,
+      sunDir: {value: new T.Vector3(-19,26,11).normalize()}},
     vertexShader: `
+      #include <fog_pars_vertex>
       attribute vec3 basin;
       varying vec3 vBasin;
       varying vec2 uvWorld;
       void main() {
         vBasin = basin;
         uvWorld = position.xz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        vec4 mvPosition = modelViewMatrix * vec4(position,1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }`,
     fragmentShader: `
+      #include <fog_pars_fragment>
       uniform float uTime;
+      uniform vec3 sunDir;
       varying vec3 vBasin;
       varying vec2 uvWorld;
       void main() {
@@ -246,16 +265,24 @@ export function terrain(T, group, cells, resolution=10) {
         float glitter = sin(dot(p,vec2(57.,81.))+t*1.6+sin(p.x*23.+t))*sin(p.y*47.-t);
         float shine = smoothstep(.74,1.24,ripples*.8+swell*.12+glitter*.56);
         float sky = pow(1.-clamp(eye.y,0.,1.),3.);
-        vec3 halfVector = normalize(eye + normalize(vec3(-.44, .54, -.67)));
+        vec3 halfVector = normalize(eye + sunDir);
         vec3 wave = normalize(vec3(.13*ripples,.95,.08*glitter+.05*swell));
         float glint = pow(max(dot(halfVector,wave),0.),115.);
         sea += vec3(.99,.84,.59)*glint*.52;
         sea = mix(sea,vec3(.39,.66,.82),sky*.92);
         surf += (1.-smoothstep(.0,.017,abs(d-.054-.012*swell)))*(.14+.095*ripples)*(1.-vBasin.y);
         sea += vec3(.36,.86,.92) * (surf*.75 + shine*.18 + .012*swell + .017*ripples);
+        // Follow the blended hex coastline, fading out across river mouths.
+        float coast = (1.-smoothstep(.20,.82,vBasin.y))*(1.-vBasin.z);
+        float crest = .049 + .016*sin(t*.94+p.x*4.+p.y*3.) + .009*ripples;
+        float foam = (1.-smoothstep(.004,.023,abs(d-crest)))*coast;
+        sea = mix(sea, vec3(.79,.96,.96), foam*(.28+.15*swell));
+        sea = mix(sea, vec3(.24,.52,.52), vBasin.y*smoothstep(.04,.16,d)*.23);
+        sea = mix(sea,vec3(dot(sea,vec3(.213,.715,.072))),vBasin.z*.72);
         gl_FragColor = vec4(sea*(1.-vBasin.z*.65),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`
   }))
   water.name = 'water'

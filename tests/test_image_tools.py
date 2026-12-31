@@ -20,6 +20,24 @@ class ImageTools(unittest.TestCase):
         self.inbox.mkdir(parents=True)
         self.manifest = self.images / "manifest.json"
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow fehlt")
+    def test_batch_preserves_alpha_and_updates_aliases(self):
+        from PIL import Image
+        from tools.build_unit_sprites import fit_to_square_canvas, register_in_manifest, trim_transparent
+
+        with self.assertRaises(ValueError):
+            trim_transparent(Image.new("RGBA", (8, 8)))
+        square, anchor = fit_to_square_canvas(Image.new("RGBA", (8, 8), (9, 20, 33, 155)), 64)
+        self.assertEqual(square.getpixel((32, 32))[3], 155)
+        old = {"file": "missing-old.webp", "path": "/assets/images/missing-old.webp", "civ": "E"}
+        ship = {"file": "ship.webp"}
+        manifest = {"images": {"fleet": {"civs": {"E": ship}}}, "sprites": {"ship": old}}
+        register_in_manifest(manifest, "ship", "ship.webp", anchor)
+        self.assertNotIn("ship", manifest["images"])
+        self.assertEqual(old["path"], "/assets/images/ship.webp")
+        self.assertEqual(old["civ"], "E")
+        self.assertEqual(ship["footAnchorY"], anchor)
+
     def test_live_manifest_and_tech_files(self):
         issues = [row for row in audit()["findings"] if row["kind"] not in INFO]
         self.assertEqual(issues, [])

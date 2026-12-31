@@ -26,6 +26,71 @@ def build(kind):
 
 
 class Resources(unittest.TestCase):
+    def test_extraction_choice_supply_and_preview(self):
+        for good in ("Stein", "Marmor", "Eisen", "Kupfer", "Zinn", "Gold", "Edelsteine"):
+            with self.subTest(good=good):
+                w = worker()
+                w["tiles"][54] = "Hügel"
+                w["resources"]["54"] = good
+                stone = good in ("Stein", "Marmor")
+                kind, wrong = ("QUARRY", "MINE") if stone else ("MINE", "QUARRY")
+                preview = StateSerializer.snapshot(w, "A")["buildPreview"]["A3"]
+                self.assertEqual(set(preview) & {"MINE", "QUARRY"}, {kind})
+                with self.assertRaisesRegex(ValueError, "Steinbruch" if stone else "Bergwerk"):
+                    ActionValidator.run(w, "A", [build(wrong)], complete=False)
+                before = tile_yields(w, 54)
+                built = ActionValidator.run(w, "A", [build(kind)], complete=False)
+                self.assertEqual(tile_yields(built, 54), preview[kind])
+                delta = [a-b for a,b in zip(preview[kind], before)]
+                self.assertEqual(delta, [0,2,0,0] if stone else [0,1,1,0])
+                self.assertEqual(res.domestic(built, "A")[good], 1)
+                town = built["cities"]["37"]
+                town["build"] = "Stadtmauer"
+                self.assertEqual(res.bonus(built, town)[1], int(stone))
+                town["build"] = "Wache"
+                self.assertEqual(res.bonus(built, town)[1], int(good in ("Eisen","Zinn","Kupfer")))
+                self.assertFalse({"MINE","QUARRY"}.intersection(buildable(built,54)))
+                built["improvements"][54]["pillaged"] = True
+                self.assertIn("REPAIR", buildable(built,54))
+                self.assertNotIn(kind, buildable(built,54))
+                self.assertNotIn(good, res.domestic(built,"A"))
+
+    def test_legacy_mine_on_marble_can_be_replaced_without_losing_road(self):
+        w = worker()
+        w["tiles"][54] = "Wüste"
+        w["resources"]["54"] = "Marmor"
+        w["improvements"][54] = dict(kind="MINE", built_round=1)
+        w.setdefault("roads", {})["54"] = dict(civ="A", built_round=1)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DB", Path(tmp)/"worker.db"):
+            app.save("marble", 0, "human", w, {})
+            old = app.load("marble")[2]
+            self.assertEqual(old["improvements"][54]["kind"], "MINE")
+            self.assertNotIn("Marmor", res.domestic(old, "A"))
+            built = ActionValidator.run(old, "A", [build("QUARRY"), END])
+            app.save("marble", 1, "human", built, dict(actor="A", actions=[build("QUARRY"), END]))
+            restored = app.load("marble")[2]
+            self.assertTrue(road_at(restored, 54))
+            self.assertEqual(res.domestic(restored,"A")["Marmor"], 1)
+            verify("marble")
+
+    def test_bare_terrain_has_at_most_one_extraction_method(self):
+        for w, p in ((new(1), 1), (worker(), 54)):
+            w.get("resources", {}).pop(str(p), None)
+            for terrain in ("Salzpfanne", "Wüste", "Hügel", "Ruinen"):
+                w["tiles"][p] = terrain
+                choices = set(buildable(w, p))
+                self.assertEqual(len(choices & {"QUARRY","MINE"}), 1)
+
+    def test_equivalent_generic_options_yield_to_deposit(self):
+        for terrain, good, preferred, redundant in (
+                ("Hügel","Schafe","PASTURE","FARM"), ("Fluss","Fische","FISHERY","IRRIGATION"),
+                ("Wüste","Weihrauch","WORKS","MINE"), ("Salzpfanne","Salz","QUARRY","MINE")):
+            w = worker()
+            w["tiles"][54] = terrain
+            w["resources"]["54"] = good
+            self.assertIn(preferred, buildable(w,54))
+            self.assertNotIn(redundant, buildable(w,54))
+
     def test_seed_distribution_and_access(self):
         for seed in range(32):
             w = new_hex(seed)

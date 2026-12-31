@@ -25,6 +25,19 @@ export function pruneStack(stack, units, cell, player) {
   }).slice(0, MAX_STACK_MOVE)
 }
 
+// A movement selection does not restrict orders performed by a single unit.
+export function tileOrders(options, units, cell, preferredId) {
+  const orders = new Map()
+  for (const action of options) {
+    if (action.type !== 'FOUND_CITY' && action.type !== 'BUILD') continue
+    const unit = units[action.unit]
+    if (!unit || unit.p !== cell || unit.loaded_in || unit.used) continue
+    const key = action.improvement ?? action.type
+    if (!orders.has(key) || action.unit === preferredId) orders.set(key, action)
+  }
+  return [...orders.values()]
+}
+
 export function commonMoveTargets(stackIds, options = []) {
   if (!Array.isArray(stackIds) || stackIds.length === 0) return []
   let common = null

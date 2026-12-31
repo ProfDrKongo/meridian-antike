@@ -5,6 +5,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
+from fastapi.testclient import TestClient
+from engine.game import borders, spawn
+from engine.strategy import worker_sites
 from ai.ollama.client import check
 from ai.state import StateSerializer
 from audit import verify
@@ -27,6 +30,58 @@ def play(w, *actions):
 
 
 class WorkerTests(unittest.TestCase):
+    def test_stacked_settler_api_preview_commit_and_replay(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(app, "DB", Path(d)/"stack.db"):
+            w = new_hex(19, culture=True)
+            w["player"] = "A"
+            p = next(p for p in range(len(w["tiles"])) if p not in borders(w) and passable(w,p))
+            for uid in ("A3", "A1", "B1"):
+                w["units"][uid]["p"] = p
+            spawn(w,"A",p,"Siedler")
+            settler = "A" + str(w["civs"]["A"]["serial"])
+            action = dict(type="FOUND_CITY", unit=settler)
+            app.save("stack",0,"human",w,{})
+            with TestClient(app.app, headers={"X-Meridian":"1"}) as client:
+                self.assertIn(action,client.get("/frame?game=stack").json()["v"]["options"])
+                url = "/step?game=stack&n=0"
+                preview = client.post(url+"&preview=true",json=[action])
+                self.assertEqual(preview.status_code,200,preview.text[:200])
+                self.assertIn(str(p),preview.json()["v"]["cities"])
+                self.assertIn(settler,app.load("stack")[2]["units"])
+                self.assertEqual(client.post(url,json=[action]).status_code,200)
+            result = app.load("stack")[2]
+            self.assertEqual(result["cities"][str(p)]["c"],"A")
+            self.assertNotIn(settler,result["units"])
+            for uid in ("A3","A1","B1"):
+                self.assertEqual(result["units"][uid]["p"],p)
+            self.assertEqual(verify("stack"),1)
+
+    def test_stacked_worker_keeps_all_forest_orders(self):
+        w = new_hex(19)
+        p = 54
+        w["tiles"][p] = "Forst"
+        w["resources"][str(p)] = "Holz"
+        w["units"]["A3"]["p"] = p
+        choices = [a for a in legal(w,"A") if a["type"] == "BUILD" and a["unit"] == "A3"]
+        self.assertTrue({"LUMBER_CAMP","TRADING_POST","CLEAR_FOREST","ROAD"} <=
+                        {a["improvement"] for a in choices})
+        for uid in ("A1","B1"):
+            w["units"][uid]["p"] = p
+        self.assertIn("LUMBER_CAMP", worker_sites(w,"A")[p])
+        self.assertEqual(choices,[a for a in legal(w,"A") if a["type"] == "BUILD" and a["unit"] == "A3"])
+        for action in choices:
+            with self.subTest(action=action):
+                after = ActionValidator.run(w,"A",[action],complete=False)
+                for uid in ("A1","B1"):
+                    self.assertEqual(after["units"][uid],w["units"][uid])
+                kind = action["improvement"]
+                if kind == "CLEAR_FOREST":
+                    self.assertEqual(after["tiles"][p],"Aue")
+                elif kind == "ROAD":
+                    self.assertIn(str(p),after["roads"])
+                else:
+                    self.assertEqual(after["improvements"][p]["kind"],kind)
+
     def test_worker_builds_farm(self):
         w = worker_world()
         after = play(w, build("FARM"))

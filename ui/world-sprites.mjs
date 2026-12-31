@@ -96,7 +96,7 @@ export const MAP_UNIT_SPRITES = Object.freeze({
     src: '/assets/images/aegypten-nil-bote.webp',
     fallback: '/assets/images/trireme.webp',
     scale: 1.44,
-    footAnchorY: 0.85,
+    footAnchorY: 0.89,
   }),
   Galeere: Object.freeze({
     src: '/assets/images/trireme.webp',
@@ -387,4 +387,27 @@ export function computeSpriteDrawRect({
     dw,
     dh,
   }
+}
+
+// Ignore faint cast shadows and isolated compression specks below feet or keel.
+export function opaqueFoot(pixels, width, height) {
+  const minimum = Math.max(2, Math.ceil(width * .025))
+  for (let y=height-1; y>=Math.floor(height*.5); y--) {
+    let count=0
+    for (let x=0; x<width; x++) {
+      if (pixels[4*(y*width+x)+3] >= 128 && ++count >= minimum) {
+        return y===height-1 ? null : (y+1)/height
+      }
+    }
+  }
+  return null
+}
+
+export function spriteFoot(img) {
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=128
+  const ctx=canvas.getContext('2d', {willReadFrequently:true})
+  if (!ctx) return null
+  ctx.drawImage(img,0,0,128,128)
+  return opaqueFoot(ctx.getImageData(0,0,128,128).data,128,128)
 }

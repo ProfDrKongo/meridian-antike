@@ -154,6 +154,12 @@ for city in battle["cities"].values():
 spawn(battle, "E", 48, "Holkan")
 battle["cities"]["31"].update(hp=3, pop=5)
 app.save("e2e-battle", 0, "human", battle, {})
+from engine.game import finish
+loss = new_hex(19, human_player="E", culture=True)
+loss.update(player="E", active="D", round=17)
+loss["civs"]["D"].update(tech=["Bogen","Archiv","Optik","Gilde"], goal="Signal", science=85)
+finish(loss, "D")
+app.save("e2e-loss", 0, "human", loss, {})
 uvicorn.run(app.app, host="127.0.0.1", port=${port}, log_level="warning")
 `
   let stderrBuf = ''
@@ -207,6 +213,14 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     return res.result?.result?.value
   }
 
+  // Native dialog close events can arrive several frames later on software WebGL.
+  const waitForCouncilClose = () => evalJson(`(async () => {
+    for (let i=0; i<60 && document.getElementById('council-button')?.getAttribute('aria-expanded') !== 'false'; i++) {
+      await new Promise(resolve=>setTimeout(resolve,80))
+    }
+    return true
+  })()`)
+  await waitForCouncilClose()
   // Topbar, cities panel & HUD check
   const hud = await evalJson(`(() => {
     const header = document.querySelector('header.masthead');
@@ -362,7 +376,7 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     let cueCheck = {hasListOverflow, downVisible: Boolean(cueDown && !cueDown.hidden), scrolledDown: true, upVisibleAfterScroll: true};
     if (hasListOverflow && cueDown && !cueDown.hidden) {
       cueDown.click();
-      for (let i = 0; i < 15; i += 1) {
+      for (let i = 0; i < 75; i += 1) {
         await wait(80);
         if (optList.scrollTop > 2 && cueUp && !cueUp.hidden) break;
       }
@@ -434,11 +448,15 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     await dispatchKey(send, 'F7', 'F7', 118)
     const afterF7 = await evalJson(`document.activeElement?.id || null`)
     await dispatchKey(send, 'Escape', 'Escape', 27)
+    await waitForCouncilClose()
     const afterEsc = await evalJson(`({open: Boolean(document.getElementById('science-menu')?.open), expanded: document.getElementById('council-button')?.getAttribute('aria-expanded'), activeId: document.activeElement?.id || null})`)
     keyboard = {afterF1, afterRight, afterLeft, afterEnd, afterHome, afterF6, detailFocus, afterF7, afterEsc}
   }
 
   // Council visual/image/overflow check
+  if (process.env.MERIDIAN_WEBGL && !await evalJson("Boolean(document.querySelector('.world-frame[data-renderer=webgl]'))")) {
+    throw new Error('WebGL-Karte fehlt')
+  }
   const council = await evalJson(`(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const opener = document.getElementById('council-button');
@@ -463,7 +481,7 @@ async function runViewportChecks(send, width, height, {expectMultiCity = false, 
     const sciOverflowX = shell ? shell.scrollWidth > shell.clientWidth + 2 : false;
     const tipLive = document.querySelector('#science-body .tree-advice p')?.getAttribute('aria-live') || null;
     document.getElementById('science-close')?.click();
-    await wait(250);
+    for (let i=0; i<60 && opener?.getAttribute('aria-expanded') !== 'false'; i++) await wait(80);
     return {
       expandedOpen,
       expandedClosed: opener?.getAttribute('aria-expanded') || null,
@@ -623,7 +641,7 @@ async function main() {
       '--window-size=1440,900',
       '--no-first-run',
       '--no-default-browser-check',
-      '--disable-gpu',
+      ...(process.env.MERIDIAN_WEBGL ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] : ['--disable-gpu']),
       '--disable-extensions',
       server.baseUrl,
     ], {stdio: 'ignore'})
@@ -698,20 +716,28 @@ async function main() {
     // 1. Fresh game load & Round 1 mandatory modals at 1440x900
     await send('Page.reload', {ignoreCache: true})
     await sleep(1500)
-    await send('Runtime.evaluate', {
+    const opening = await send('Runtime.evaluate', {
       awaitPromise: true,
       expression: `(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms));
         const $ = id => document.getElementById(id);
+        $('start-realm').value = 'B'
+        $('start-realm').dispatchEvent(new Event('change'))
         if ($('start-human') && !$('start-screen')?.hidden) $('start-human').click();
         for (let i = 0; i < 80; i += 1) {
           if ($('game-shell') && !$('game-shell').hidden && !$('treasury-button').disabled && ($('cities')?.children.length || 0) > 0) break;
           await wait(300);
         }
+        if ($('realm').value !== 'B' || Number($('slider').max) !== 0 ||
+            $('msg').textContent.includes('Zug wird verarbeitet')) throw Error('Persien startet nicht direkt')
         if ($('city-menu')?.open) {
           $('city-menu-options')?.querySelector('button:not(:disabled)')?.click();
           for (let i=0; i<60 && $('city-menu-close').disabled; i++) await wait(100);
           if (!$('city-menu-close').disabled) { $('city-menu-close').click(); await wait(300); }
+        }
+        for (let i=0; i<40 && !$('science-menu')?.open; i++) await wait(100)
+        if (!$('science-menu')?.open || !$('science-body')?.querySelector('button.tech-card-main:not(:disabled)')) {
+          throw Error('Forschung in Persiens erstem Zug nicht bedienbar')
         }
         if ($('science-menu')?.open) {
           $('science-body')?.querySelector('button.tech-card-main:not(:disabled)')?.click();
@@ -721,6 +747,7 @@ async function main() {
       })()`,
     })
 
+    if (opening.result?.exceptionDetails) throw Error(opening.result.exceptionDetails.exception?.description || 'Partiestart fehlgeschlagen')
     const viewports = [
       await runViewportChecks(send, 1440, 900, {expectMultiCity: false, checkKeyboard: true}),
     ]
@@ -818,6 +845,14 @@ async function main() {
     if (battle.result?.result?.value !== 'ok') throw new Error('Battle: ' + JSON.stringify(battle.result))
     await sleep(1200)
 
+    await send('Runtime.evaluate', {expression: `localStorage.antike = 'e2e-loss'; location.reload();`})
+    await sleep(2000)
+    const loss = await send('Runtime.evaluate', {returnByValue: true, expression: `(() => {
+      const dialog = document.querySelector('#endgame-modal')
+      return dialog.open && ['Niederlage','Israel','Signal','Runde 17','85/85'].every(x => dialog.textContent.includes(x))
+        && !document.querySelector('#msg').textContent.includes('Zug wird verarbeitet')
+    })()`})
+    if (!loss.result?.result?.value) throw new Error('Missing Signal defeat report ' + JSON.stringify(await send('Runtime.evaluate', {expression: `[document.querySelector('#endgame-modal').open,document.querySelector('#endgame-title').textContent,document.querySelector('#endgame-subtitle').textContent,document.querySelector('#msg').textContent].join('|')`})))
     // 4. Verify Save/Load HTTP 500 plain-text error feedback (no silent no-op / SyntaxError)
     interceptSave500 = true
     await send('Fetch.enable', {patterns: [{urlPattern: '*frame?game=broken-save-500*'}]})

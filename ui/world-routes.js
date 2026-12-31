@@ -1,5 +1,5 @@
 import {visibleRoads} from './resources.mjs?v=marine1'
-import {isPavedRoad} from './world-roads.mjs?v=roads1'
+import {isPavedRoad,roadSurface} from './world-roads.mjs?v=roads3'
 
 // Cosmetic traffic uses only cells, cities, and real built roads in the current visible frame.
 export function routes(T, group, data, cells, height) {
@@ -148,7 +148,7 @@ export function routes(T, group, data, cells, height) {
         const t=d-i
         const aIdx=path[i], bIdx=path[i+1]
         const a=cells[aIdx], b=cells[bIdx], p=lerp(a,b,t)
-        o.position.set(p.x,level(p)+liftAt(aIdx,bIdx,t)+.008*Math.sin(time*10+j),p.z)
+        o.position.set(p.x,roadSurface(level(p))+liftAt(aIdx,bIdx,t)+.008*Math.sin(time*10+j),p.z)
         o.rotation.y=yaw(a,b)+(phase>length?Math.PI:0)
       })
       const hide=j===1?'#824821':'#b87639'

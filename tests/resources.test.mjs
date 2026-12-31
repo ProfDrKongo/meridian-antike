@@ -2,7 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '../ui/vendor/three.module.js'
 import {models} from '../ui/world-models.js'
-import {resources, visibleResources, visibleRoads, partnerDeals, tradeLinks, terms} from '../ui/resources.mjs'
+import {workerEffect, resources, visibleResources, visibleRoads, partnerDeals, tradeLinks, terms} from '../ui/resources.mjs'
+
+test('worker panel separates masonry from ore and salt yields', () => {
+  for (const stone of ['Stein', 'Marmor']) {
+    assert.match(workerEffect('QUARRY', stone), /[+]2 Arbeit.*Stadtmauer/)
+  }
+  assert.match(workerEffect('MINE', 'Kupfer'), /[+]1 Arbeit, [+]1 Gold.*Wachen/)
+  assert.equal(workerEffect('QUARRY', 'Salz'), '+1 Arbeit, +1 Gold')
+  assert.equal(workerEffect('MINE', 'Gold'), '+1 Arbeit, +1 Gold')
+})
 
 test('Resource overlay and roads never include hidden or remembered cells', () => {
   const cells = [{kind:'Forst'},{kind:'Aue',explored:true},{},{kind:'Hügel'}]

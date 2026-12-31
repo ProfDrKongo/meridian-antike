@@ -19,6 +19,23 @@ LUXURY = {
     "Seide": ("WORKS",), "Papyrus": ("WORKS",), "Zedernholz": ("LUMBER_CAMP",),
 }
 CATALOG = {**FOOD, **STRATEGIC, **LUXURY}
+# Imported maps may specify marble. Keep seeded generation and its RNG unchanged.
+DEPOSIT_WORKS = {**CATALOG, "Marmor": ("QUARRY",)}
+BUILDING_STONE = frozenset(("Stein", "Marmor"))
+
+
+def extraction(deposit, terrain):
+    """Choose one extraction method, preferring the deposit over bare terrain."""
+    works = DEPOSIT_WORKS.get(deposit, ())
+    if "MINE" in works or "QUARRY" in works:
+        return works[0]
+    if terrain == "Salzpfanne":
+        return "QUARRY"
+    if terrain in ("Hügel", "Ruinen", "Wüste") and "WORKS" not in works:
+        return "MINE"
+    return None
+
+
 EXTRA = {"PASTURE": (1, 1, 0, 0), "ORCHARD": (1, 0, 1, 0),
          "FISHERY": (2, 0, 0, 0), "WORKS": (0, 1, 1, 0)}
 
@@ -157,7 +174,7 @@ def domestic(w, c, center=None):
         city_tiles.add(p)
         if town["c"] == c and (centers is None or p in centers):
             name = resource(w, p)
-            if name in CATALOG:
+            if name in DEPOSIT_WORKS:
                 result[name] += 1
     for key in w.get("improvements", ()):
         p = int(key)
@@ -166,7 +183,7 @@ def domestic(w, c, center=None):
         town, owner = land.get(p, (None, None))
         if owner == c and (centers is None or town in centers):
             name = resource(w, p)
-            if improvement_at(w, p) in CATALOG.get(name, ()):
+            if improvement_at(w, p) in DEPOSIT_WORKS.get(name, ()):
                 result[name] += 1
     # Count each deposit once, even if a fishing boat and a port both serve it.
     ports = {town["p"] for town in w["cities"].values()
@@ -209,6 +226,7 @@ def bonus(w, town):
         ("Pferde", ("Reiter", "Streitwagen", "Königsbote")),
         ("Holz", ("Katapult", "Schütze", "Kornspeicher")),
         ("Stein", ("Stadtmauer", "Aquädukt", "Lehrhaus")),
+        ("Marmor", ("Stadtmauer", "Aquädukt", "Lehrhaus")),
         ("Eisen", ("Wache", "Unsterbliche", "Makkabäer")),
         ("Kupfer", ("Schleuderer", "Armbrustschütze", "Wache")),
         ("Zinn", ("Streitwagen", "Katapult", "Wache")),
@@ -217,7 +235,7 @@ def bonus(w, town):
     if c == "A":
         food += int(any(k == "IRRIGATION" for _, k in local))
         science += int("Papyrus" in goods and "Nilometer" in buildings)
-        work += int("Stein" in goods and project in WONDERS)
+        work += int(bool(BUILDING_STONE.intersection(goods)) and project in WONDERS)
     elif c == "B":
         if w.get("network_version") == 1:
             linked = any(str(town["p"]) in (route["from"], route["to"])
@@ -253,7 +271,20 @@ def view(w, c, visible):
     from copy import deepcopy
     if w.get("economy_version") != 6:
         return {}
-    deposits = {p: resource(w, p) for p in sorted(visible) if resource(w, p)}
+    # Worked deposits are already known locally, including pre-research mines.
+    from engine.game import improvement_at
+    reveal = {"Eisen": "eisenverarbeitung", "Pferde": "rad"} if w.get("research_version") else {}
+    known = w["civs"][c]["tech"]
+    centers = {town["p"] for town in w["cities"].values()}
+    deposits = {}
+    for p in sorted(visible):
+        good = resource(w, p)
+        if not good:
+            continue
+        if good in reveal and reveal[good] not in known and p not in centers:
+            if improvement_at(w, p) not in DEPOSIT_WORKS[good]:
+                continue
+        deposits[p] = good
     marine_deposits = {p: marine_resource(w, p) for p in sorted(visible) if marine_resource(w, p)}
     roads = {int(p): entry for p, entry in w.get("roads", {}).items() if int(p) in visible}
     # Do not expose a road just beyond sight through a neighbor's yield.
@@ -272,7 +303,7 @@ def view(w, c, visible):
     if w.get("network_version") == 1:
         deals = [d for d in deals if network.connected(w, d["seller"], d["buyer"])]
     return dict(resources=deposits, marineResources=marine_deposits,
-                resourceWorks={**CATALOG, **MARINE_CATALOG}, supply=supply(w, c), roads=roads,
+                resourceWorks={**DEPOSIT_WORKS, **MARINE_CATALOG}, supply=supply(w, c), roads=roads,
                 luxury=luxury(w, c), buildPreview=previews, tileYields=yields,
                 citySupply={k: city_supply(w, town) for k, town in owned(w, c, "cities").items()},
                 contracts=[d for d in deals if c in (d["seller"], d["buyer"])])

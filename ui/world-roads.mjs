@@ -324,7 +324,14 @@ function emptyBucket() {
   return {positions: [], normals: [], uvs: [], indices: [], vertexOffset: 0}
 }
 
-export function buildRoadMeshes(T, group, data, cells, height, roads) {
+// Taper the causeway down into the bank without a step at the waterline.
+export function roadSurface(y) {
+  const t=Math.max(0,1-Math.max(0,y)/.14)
+  return Math.max(0,y)+.055*t*t
+}
+
+export function buildRoadMeshes(T, group, data, cells, terrainHeight, roads) {
+  const height=(x,z)=>roadSurface(terrainHeight(x,z))
   if (!roads?.length) return
 
   const indexOf = new Map(cells.map((c, i) => [c, i]))

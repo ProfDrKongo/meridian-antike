@@ -6,9 +6,22 @@ import {
   buildStackMoveAction,
   commonMoveTargets,
   pruneStack,
+  tileOrders,
   toggleStackUnit,
 } from '../ui/unit-stack.mjs'
 import {estimateCombatPreview} from '../ui/combat-feedback.mjs'
+
+test('site orders survive escort selection and prefer the focused worker', () => {
+  const units = {guard:{p:8}, settler:{p:8}, one:{p:8}, two:{p:8}, away:{p:9}}
+  const found = {type:'FOUND_CITY',unit:'settler'}
+  const road = unit => ({type:'BUILD',unit,improvement:'ROAD'})
+  const cut = {type:'BUILD',unit:'one',improvement:'CLEAR_FOREST'}
+  const opts = [found,road('one'),road('two'),cut,road('away')]
+  assert.deepEqual(tileOrders(opts, units, 8, 'guard'), [found,road('one'),cut])
+  assert.deepEqual(tileOrders(opts, units, 8, 'two'), [found,road('two'),cut])
+  assert.deepEqual(tileOrders(opts, units, 8, 'away'), [found,road('one'),cut])
+  assert.deepEqual(tileOrders([], units, 8, 'two'), [])
+})
 
 test('stack selection allows up to 5 units and rejects a 6th', () => {
   let stack = []

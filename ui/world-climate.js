@@ -1,9 +1,9 @@
 ﻿// These palettes and particles only affect the local renderer.
 const skies = {
-  day:   [0xffedcd, 2.15, 0xfffaff, 0xaaa0a0, 1.65, -5,26,20, 0xffffff],
-  dawn:  [0xffc096, 2.20, 0xc3ceff, 0x956577, 1.45, -8,12,16, 0xffd5ec],
-  dusk:  [0xffaa64, 2.55, 0xb9a8eb, 0xa05148, 1.35, 36,11,15, 0xffb3a5],
-  night: [0x9ac4ff, 1.21, 0x96aaff, 0x6a72a3,  .73, 28,24,-6, 0x5886bc]
+  day:   [0xfff1dc, 2.32, 0xdcedff, 0x87979e, 1.46, -19,26,11, 0xffffff],
+  dawn:  [0xffc096, 2.20, 0xc3ceff, 0x956577, 1.45, -19,13,11, 0xffd5ec],
+  dusk:  [0xffaa64, 2.55, 0xb9a8eb, 0xa05148, 1.35, -19,11,11, 0xffb3a5],
+  night: [0x9ac4ff, 1.21, 0x96aaff, 0x6a72a3,  .73, -19,24,11, 0x5886bc]
 }
 const seasons = {spring:0xf0ffdb, summer:0xffffff, autumn:0xffd097, winter:0xc2dcff}
 
@@ -99,7 +99,8 @@ export function climate(T,scene,sun,hemi) {
     const [light,intensity,sky,ground,ambient,x,y,z,water] = skies[daylight] || skies.day
     const cloudy = weather==='rain' || weather==='snow'
     tint.set(seasons[season] ?? 0xffffff)
-    sun.position.set(x,y,z)
+    // A direction relative to the board, independent of pan and map dimensions.
+    sun.position.set(x,y,z).normalize().multiplyScalar(44).add(sun.target.position)
     sun.color.set(light).multiply(tint)
     sun.intensity = intensity * (cloudy ? .53 : 1)
     hemi.color.set(sky).multiply(tint.lerp(white,.68))
@@ -110,6 +111,9 @@ export function climate(T,scene,sun,hemi) {
       if (o.name==='ground') recolor(o.geometry.attributes.color,season)
       if (o.isInstancedMesh && o.geometry.type==='IcosahedronGeometry') recolor(o.instanceColor,season)
       // Water is unlit. Apply the same day/night cycle as the land.
+      if (o.name==='water' && o.material.uniforms.sunDir) {
+        o.material.uniforms.sunDir.value.subVectors(sun.position,sun.target.position).normalize()
+      }
       if (o.name==='water' && !o.material.uniforms.seaTint) {
         const mat = o.material
         mat.uniforms.seaTint = {value:sea}

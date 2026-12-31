@@ -93,7 +93,37 @@ def _city_goal(w, c):
     return base + int(aggression >= 0.5) + int(aggression >= 0.6)
 
 
+def local_plan(w, c):
+    """Choose a mandate from known contacts and own forces, then use full expand()."""
+    from engine.relations import relation
+    rivals = {side: relation(w, c, side) for side in sorted(contacts(w, c))}
+    fronts = [side for side in rivals if pair(c, side) in w["wars"]]
+    hostile = [side for side, r in rivals.items() if r["decisions"]["WAR"]]
+    target = None
+    if fronts:
+        target = min(fronts, key=lambda side: rivals[side]["score"])
+        assessment = rivals[target]
+        if assessment["factors"]["warFatigue"] >= 20 and assessment["decisions"]["PEACE"]:
+            mode = "DIPLOMACY"
+        else:
+            fighters = sum(UNITS[u["k"]][3] > 0 for u in owned(w, c, "units").values())
+            mode = "ATTACK" if fighters > len(owned(w, c, "cities")) else "DEFEND"
+    elif hostile:
+        mode = "ATTACK"
+        target = min(hostile, key=lambda side: rivals[side]["score"])
+    # An unanswered trade opportunity must not indefinitely displace expansion.
+    elif _incoming(w, c) or (w["round"] % 4 == 0 and any(r["decisions"]["TRADE"] for r in rivals.values())):
+        mode = "DIPLOMACY"
+    elif len(owned(w, c, "cities")) < _city_goal(w, c):
+        mode = "EXPAND"
+    else:
+        mode = "RESEARCH" if w["round"] % 3 else "DEFEND"
+    return dict(mode=mode, target=target, expires_turn=w["round"] + 1)
+
+
 def _diplomacy(w, c, mode, target, options):
+    if mode not in ("DIPLOMACY", "ATTACK") and not (mode == "DEFEND" and _aggression(w, c) < 0.4):
+        return None
     if w.get("network_version"):
         from engine.relations import accepts
         options = [a for a in options if a["mode"] != "REJECT"
@@ -400,8 +430,10 @@ def _move(w, c, mode, target, moves):
 def worker_sites(w, c):
     """Report only owned non-city sites. The model chooses both site and improvement."""
     visible = sight(w, c)
-    blocked = {u["p"] for u in w["units"].values() if u["c"] != c
-               or u["k"] not in ("Bauarbeiter", "Han-Pionier")}
+    # Foreign units can block the approach, never work at the worker's current site.
+    present = {u["p"] for u in owned(w, c, "units").values()
+               if u["k"] in WORKERS and not u.get("loaded_in")}
+    blocked = {u["p"] for u in w["units"].values() if u["c"] != c} - present
     if w.get("economy_version") == 6:
         from engine.game import buildable
         sites = {}
@@ -584,10 +616,11 @@ def expand(w, c, plan):
             research_order = [
                 preferred, "Signal", "Archiv", "Bogen", "Gilde", "Optik",
                 SPECIAL[c]["tech"], "Maurer", "Wagenbau", "Reichsstraße",
-                "Mechanik", "Reiterei", "Belagerung",
+                "Mechanik", "rad", "Reiterei", "Belagerung", "keramik", "kartenanfertigung",
             ]
             if c == "E" or _aggression(w, c) >= 0.6 and mode in ("ATTACK", "DEFEND"):
                 research_order[1:1] = ["Bogen", SPECIAL[c]["tech"]]
+            research_order.extend(a["tech"] for a in choices)
             action = min(choices, key=lambda a: research_order.index(a["tech"]))
         elif kind == "PRODUCE" and not order:
             action = _production(scratch, c, mode, choices)

@@ -1,17 +1,17 @@
 import * as T from './vendor/three.module.js'
 import {softwareRenderer} from './world-software.js'
-import {climate} from './world-climate.js'
+import {climate} from './world-climate.js?v=2'
 import {resources, visibleResources} from './resources.mjs?v=marine1'
-import {routes} from './world-routes.js?v=8'
+import {routes} from './world-routes.js?v=9'
 import {unitAnimator, poseTexture, sheetFrame, UNIT_SHEETS, impactDuration} from './world-unit-anim.mjs?v=5'
 import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
 import {paintUnit} from './world-unit-paint.mjs?v=4'
-import {terrain} from './world-terrain.js?v=terrain1'
-import {models} from './world-models.js?v=civ6'
+import {terrain} from './world-terrain.js?v=terrain2'
+import {models} from './world-models.js?v=civ7'
 import {drawCityBanner} from './city-banner.mjs?v=civ6'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
-import {readySpriteKinds, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites6'
+import {spriteFoot, readySpriteKinds, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites8'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -50,11 +50,12 @@ export function createWorld(host, fallback, forceCPU=false) {
   const camera = new T.PerspectiveCamera(12,1,.08,600)
   const haze = scene.fog = new T.Fog(0xffecc9,40,120)
   let pitch, square, flight, distance, currentLight
-  const air = {day:0xe0f3ff, dusk:0xffbd91, dawn:0xffd0a6, night:0x394977}
+  const air = {day:0xc2d8e6, dusk:0xffbd91, dawn:0xffd0a6, night:0x394977}
   const sun = new T.DirectionalLight(0xffedcd,2.15)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048,2048)
-  sun.shadow.normalBias = .018
+  sun.shadow.radius = 2.2
+  sun.shadow.normalBias = .014
   sun.shadow.bias = -.00022
   const hemi = new T.HemisphereLight(0xfffaff,0xaaa0a0,1.65)
   scene.add(sun,sun.target,hemi)
@@ -124,6 +125,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     const record={img,failed:false}
     img.decoding='async'
     img.onload=()=>{
+      record.foot=spriteFoot(img)
       spriteDirty=true
       dirty=true
     }
@@ -184,7 +186,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     sun.target.position.set(cx,0,cz)
     sun.position.set(cx-19,26,cz+11)
     const extent = Math.ceil(Math.hypot(cx,cz) + 3)
-    Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:70})
+    Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:44+extent+8})
     sun.shadow.camera.updateProjectionMatrix()
     zoom = 1
     angle = 0
@@ -218,8 +220,8 @@ export function createWorld(host, fallback, forceCPU=false) {
     const aim=.23+close*.19
     camera.position.set(cx+distance*a*Math.cos(pitch),aim+distance*Math.sin(pitch),cz+distance*b*Math.cos(pitch))
     camera.lookAt(cx,aim,cz)
-    haze.near=distance+.3
-    haze.far=distance+Math.max(8,h/scale*1.9)
+    haze.near=distance+.12*h/scale
+    haze.far=distance+Math.max(8,h/scale*1.48)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
@@ -323,7 +325,15 @@ export function createWorld(host, fallback, forceCPU=false) {
         else ctx.moveTo(...p)
       }
     })
-    if(width>1) line('#091419ab',width+2)
+    if(owner && showCulture){
+      ctx.save()
+      ctx.globalAlpha=.13
+      line(color,width+7)
+      ctx.globalAlpha=.23
+      line(color,width+3)
+      ctx.restore()
+    }
+    if(width>1) line(owner?'#10273788':'#091419ab',width+1.6)
     line(color,width)
   }
   function tintTerritory(c){
@@ -337,7 +347,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     }
     ctx.closePath()
     ctx.fillStyle=color
-    ctx.globalAlpha=c.city ? .09 : .21
+    ctx.globalAlpha=c.city ? .07 : .15
     ctx.fill()
     ctx.restore()
   }
@@ -408,7 +418,7 @@ export function createWorld(host, fallback, forceCPU=false) {
     for(const c of cells){
       if(showCulture) tintTerritory(c)
       if(grid) outline(c,'#f8eaca55',.8)
-      if(data.colors[c.owner]) outline(c,data.colors[c.owner],showCulture?3:1.7,.96,c.owner)
+      if(data.colors[c.owner]) outline(c,data.colors[c.owner],showCulture?2.3:1.5,.96,c.owner)
     }
     for(const t of data.targets){
       outline(cells[t.cell],{attack:'#ff5d4a',move:'#66ffa8',embark:'#86dbb3',land:'#efd68a',found:'#ffcf52'}[t.kind],2.7,.84)
@@ -465,7 +475,8 @@ export function createWorld(host, fallback, forceCPU=false) {
       const c=cells[cellIdx], inside=cityCells.has(cellIdx)
       if(stack.length>5){
         const fighting=p=>['attack','hit','death'].includes(animation.poses.get(p.id).state)
-        stack.sort((a,b)=>Number(fighting(b))-Number(fighting(a)))
+        const priority=p=>p.id===data.activeUnitId ? 2 : Number(fighting(p))
+        stack.sort((a,b)=>priority(b)-priority(a))
       }
       stack.slice(0,5).forEach((p,i)=>{
         const slot=unitSpriteSlot(i,stack.length,inside)
@@ -487,6 +498,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         if(target) pose.facing=Math.sign(target[0]-sx) || base.facing
         if(base.elapsed<0) pose.state='idle'
         let img=loadedSpriteImage(entry)
+        const foot=img && spriteCache.get(img.getAttribute('src'))?.foot
         const sheet=UNIT_SHEETS[p.c+':'+p.k]?.[pose.state] || UNIT_SHEETS[p.k]?.[pose.state]
         if(sheet && img && !pose.reduced){
           const strip=loadSpriteUrl(sheet.src)?.img
@@ -505,7 +517,8 @@ export function createWorld(host, fallback, forceCPU=false) {
         const rect=computeSpriteDrawRect({
           x:sx, y:sy, hexScale:scale,
           imgWidth:pose.frame?.[2] || img.naturalWidth, imgHeight:pose.frame?.[3] || img.naturalHeight,
-          entry, unitScale:slot.unitScale,
+          entry: !pose.frame && foot ? {...entry,footAnchorY:foot-(isNavalUnitKind(p.k) ? .026 : 0)} : entry,
+          unitScale:slot.unitScale,
         })
         drawList.push({sx,sy,rect,img,p,slot,color,pose})
       })
@@ -513,12 +526,26 @@ export function createWorld(host, fallback, forceCPU=false) {
     drawList.sort((a,b)=>a.sy-b.sy)
     for(const {sx,sy,rect,img,p,slot,color,pose} of drawList){
       ctx.save()
+      const active=p.id===data.activeUnitId
+      const radius=Math.max(11,scale*.55*slot.unitScale)
+      ctx.save()
+      ctx.translate(sx+radius*.08,sy)
+      ctx.scale(1,.41)
+      const shadow=ctx.createRadialGradient(0,0,0,0,0,radius)
+      shadow.addColorStop(0,'#06152291')
+      shadow.addColorStop(.52,'#06152259')
+      shadow.addColorStop(1,'#06152200')
+      ctx.fillStyle=shadow
+      ctx.fillRect(-radius,-radius,2*radius,2*radius)
+      ctx.restore()
       ctx.beginPath()
       ctx.ellipse(sx,sy,Math.max(8,scale*.34*slot.unitScale),Math.max(4,scale*.15*slot.unitScale),0,0,Math.PI*2)
-      ctx.fillStyle='#0a100d55'
+      ctx.fillStyle=active?'#98ebeb44':'#0a1a241c'
       ctx.fill()
-      ctx.strokeStyle=p.used?'#7a7468':color
-      ctx.lineWidth=p.used?1.2:2
+      if(active) line('#103849',5)
+      ctx.strokeStyle=active?'#fff5cf':p.used?'#829099':color
+      ctx.lineWidth=active?2.8:p.used?1.2:2
+      ctx.imageSmoothingQuality='high'
       ctx.stroke()
       if(p.used){
         ctx.globalAlpha=0.72

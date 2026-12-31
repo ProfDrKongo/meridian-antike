@@ -11,6 +11,16 @@ export const resources = {
   Thunfisch:'🐠', Meersalz:'◈'
 }
 
+export function workerEffect(kind, deposit) {
+  if (kind === 'QUARRY') return ['Stein', 'Marmor'].includes(deposit)
+    ? '+2 Arbeit · Versorgung gibt +1 Arbeit für Stadtmauer, Aquädukt und Lehrhaus'
+    : '+1 Arbeit, +1 Gold'
+  if (kind === 'MINE') return ['Kupfer', 'Zinn', 'Eisen'].includes(deposit)
+    ? '+1 Arbeit, +1 Gold · Versorgung gibt +1 Arbeit für Wachen'
+    : '+1 Arbeit, +1 Gold'
+  return ''
+}
+
 export function resourceName(name){
   return (resources[name] || '◆') + ' ' + name
 }

@@ -1,8 +1,8 @@
-#maya-start,#culture-start,#disease-start {
+#signal-start,#maya-start,#culture-start,#disease-start {
   display:flex;gap:.55rem;align-items:center;color:#efe6d2;
   margin-top:.7rem;font-size:.95rem;cursor:pointer
 }
-#maya-start input,#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#d8b56b}
+#signal-start input,#maya-start input,#culture-start input,#disease-start input {width:1.15rem;height:1.15rem;accent-color:#d8b56b}
 #court {font-size:.87rem;margin-top:8px}
 #court details {margin:0;padding:7px 10px}
 #court p {margin:.3rem 0}
@@ -767,6 +767,9 @@ button.city-quick-chip.is-locked:disabled {
 .map-heading.row #save-load-btn:hover,
 .map-heading.row #hotkeys-btn:hover {background:#1e354d;border-color:#e4c278}
 
+#victory-preview {max-width:min(38rem,92vw);padding:1.2rem}
+#victory-lines p {line-height:1.5;border-top:1px solid #536e84;padding-top:.6rem}
+#endgame-subtitle {white-space:normal;color:#f2efdd}
 .endgame-modal, .qol-modal {
   width:min(980px,95vw);max-height:calc(100vh - 24px);padding:0;
   border:1px solid #c9a45c;border-radius:12px;overflow:hidden;

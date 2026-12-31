@@ -1,17 +1,37 @@
 """Physical trade links. Never query yields, prices or inventories while tracing paths."""
 from collections import deque
 from itertools import combinations
+from functools import lru_cache
 
 
 def connections(w, c):
-    from engine.game import neighbors, pair, road_at, water_tile
+    from engine.game import pair, road_at
     from engine.naval import is_city_blockaded
     towns = w["cities"]
     roads = {int(p) for key in ("roads", "improvements") for p in w.get(key, {})
              if road_at(w, int(p))}
     ports = {key for key, t in towns.items() if {"Hafen", "Hafenlager"}.intersection(t.get("buildings", ()))
              and not t.get("harbor_pillaged") and not is_city_blockaded(w, t)} if w.get("network_version") else set()
+    grid = w.get("grid") or {}
+    # Cache only physical paths. Recompute eligible ports, ownership and wars
+    # on every query so a blockade, capture or pillage takes effect immediately.
+    edges = _paths(grid.get("layout"), grid.get("width"), grid.get("height"),
+                   tuple((k, t["p"]) for k, t in towns.items()), frozenset(roads),
+                   frozenset(ports), tuple(w["tiles"]) if len(ports) >= 2 else ())
     links = {}
+    for a, b, kind in edges:
+        sides = [towns[a]["c"], towns[b]["c"]]
+        if c in sides and pair(*sides) not in w.get("wars", ()):
+            links.setdefault((a, b), {"from": a, "to": b, "civs": sides, "kind": kind})
+    return [links[k] for k in sorted(links)]
+
+
+@lru_cache(maxsize=128)
+def _paths(layout, width, height, positions, roads, ports, tiles):
+    from engine.game import neighbors, water_tile
+    w = dict(grid=dict(layout=layout, width=width, height=height), tiles=tiles)
+    towns = dict(positions)
+    edges = []
     for kind, nodes in (("road", roads), ("harbor", ports)):
         if not nodes or (kind == "harbor" and len(ports) < 2):
             continue
@@ -29,15 +49,12 @@ def connections(w, c):
                         queue.append(q)
         touches = {}
         for key in sorted(towns if kind == "road" else ports):
-            p = towns[key]["p"]
+            p = towns[key]
             touches[key] = {component[q] for q in (p, *neighbors(w, p)) if q in component}
         for a, b in combinations(touches, 2):
-            sides = [towns[a]["c"], towns[b]["c"]]
-            if c not in sides or pair(*sides) in w.get("wars", ()):
-                continue
             if touches[a] & touches[b]:
-                links.setdefault((a, b), {"from": a, "to": b, "civs": sides, "kind": kind})
-    return [links[k] for k in sorted(links)]
+                edges.append((a, b, kind))
+    return tuple(edges)
 
 
 def home_network(w, c, links=None):

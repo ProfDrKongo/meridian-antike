@@ -65,7 +65,7 @@ def trim_transparent(img: Image.Image, alpha_threshold: int = 12) -> Image.Image
     mask = alpha.point([255 if p > alpha_threshold else 0 for p in range(256)])
     bbox = mask.getbbox()
     if bbox is None:
-        return rgba
+        raise ValueError("Keine sichtbaren Pixel im Sprite")
     return rgba.crop(bbox)
 
 
@@ -97,7 +97,7 @@ def fit_to_square_canvas(
     offset_y = int(round(canvas_size * (1.0 - bottom_margin) - new_h))
     offset_y = max(0, min(offset_y, canvas_size - new_h))
 
-    canvas.paste(resized, (offset_x, offset_y), resized)
+    canvas.alpha_composite(resized, (offset_x, offset_y))
 
     alpha = canvas.getchannel("A")
     mask = alpha.point([255 if p > 12 else 0 for p in range(256)])
@@ -139,11 +139,29 @@ def register_in_manifest(
         "footAnchorY": foot_anchor_y,
     }
     # Protect faction mappings, labels and fallback URLs.
-    section = next((k for k in ("images", "sprites", "units") if k in manifest), "images")
-    record = manifest.setdefault(section, {}).setdefault(key, {})
-    if record.get("file", rel_filename) != rel_filename or "civs" in record:
-        raise ValueError(f"Namenskonflikt im Manifest: {key}")
-    record.update(entry)
+    sections = [manifest[k] for k in image_schema.SECTIONS if k in manifest]
+    records = []
+
+    def collect(items, nested=False):
+        for name, record in items.items():
+            current = record.get("file", "")
+            if (not nested and name == key) or current.casefold() == rel_filename.casefold():
+                if "civs" in record or (current and current.casefold() != rel_filename.casefold()
+                                        and (IMAGES_DIR / image_schema.filename(current)).exists()):
+                    raise ValueError(f"Namenskonflikt im Manifest: {key}")
+                records.append(record)
+            if "civs" in record:
+                collect(record["civs"], nested=True)
+
+    for section in sections:
+        collect(section)
+    if not records:
+        target = sections[0] if sections else manifest.setdefault("images", {})
+        target[key] = entry
+    for record in records:
+        record.update(entry)
+        if "path" in record:
+            record["path"] = "/assets/images/" + rel_filename
 
 
 def process_inbox(
@@ -242,6 +260,7 @@ def main() -> int:
         "--test", action="store_true", help="Danach node --test tests/unit_graphics.test.mjs ausführen"
     )
     parser.add_argument("--dry-run", action="store_true", help="Konvertierung ohne Veröffentlichung prüfen")
+    parser.add_argument("--audit", action="store_true", help="Release-Dateien und Manifest prüfen")
     args = parser.parse_args()
     if args.dry_run and args.delete_source:
         parser.error("--dry-run und --delete-source schließen sich aus")
@@ -261,8 +280,20 @@ def main() -> int:
                 quality=args.quality,
                 backup=Path(tmp), rollback=rollback, dry_run=args.dry_run,
             )
+            if args.audit:
+                if __package__:
+                    from . import audit_images
+                else:
+                    import audit_images
+                issues = [f for f in audit_images.audit()["findings"]
+                          if f["kind"] not in audit_images.INFO]
+                for f in issues:
+                    print(f"{f['kind']} {f['file']}:{f['line']} {f['value']}")
+                print(f"Asset-Prüfung: {len(issues)} Befunde")
+                if issues:
+                    return 1
             if args.test:
-                if (REPO_ROOT / "tools/audit_images.py").exists():
+                if not args.audit and (REPO_ROOT / "tools/audit_images.py").exists():
                     status = subprocess.run([sys.executable, "tools/audit_images.py"], cwd=REPO_ROOT).returncode
                     if status:
                         return status

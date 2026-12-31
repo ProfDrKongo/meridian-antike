@@ -1,5 +1,37 @@
 # Änderungsprotokoll
 
+## Kartenlicht und Sprite-Import
+
+- Sonne und Wasserreflexe folgen derselben Richtung. Kontaktverschattung, Luftperspektive, Küstenschaum und weichere Kulturgrenzen verbessern die Kartenansicht.
+- Aktive Einheiten bleiben im Stapel sichtbar. Die Darstellung erkennt Füße und Schiffskiele anhand der Deckkraft.
+- Der Batch-Import erhält halbtransparente Kanten und aktualisiert passende Manifest-Verweise. `--audit` prüft den Bestand vor Abschluss.
+- Die Flussbarke nutzt eine handgemalte Nilbarke aus `tools/paint_egypt_ship.py`; Manifest, Fußanker und Cache-Stände folgen der gemessenen Rumpfunterkante.
+
+## Stadtgründung und Ausbau im Stapel
+
+- Begleiteinheiten bleiben beim Gründen und Bauen auf dem Feld. Die Feldauswahl zeigt jeden Ausbau einmal und bevorzugt den ausgewählten Bauarbeiter.
+
+## Zugbeginn und Rundenwechsel
+
+- In neuen Spielerpartien beginnt das gewählte Reich. Die KI-Arena und bestehende Spielstände behalten ihre Reihenfolge.
+- Die KI plant Kartenaktionen in Spielerpartien lokal. Diplomatiegespräche und KI-Arena nutzen weiterhin Ollama.
+- Sichtbereiche, Grenzen und Handelswege werden bei unveränderten Voraussetzungen wiederverwendet.
+
+## Ollama-Diplomatie
+
+- Spieleranfragen haben Vorrang vor wartenden KI-Zügen. Der Hof sendet vier Gesprächsbeiträge und begrenzt die Antwort auf 128 Tokens.
+
+- Der Hof lädt das Modell beim Öffnen des Dialogs. Wartezeit und Antwortzeit werden getrennt gemessen. Bei einem Ausfall nennt der Dialog den Grund.
+
+## Bauarbeiter und Rohstoffe
+
+- Stein und Marmor erhalten einen Steinbruch mit zwei Arbeit. Erze erhalten ein Bergwerk mit je einer Arbeit und einem Gold. Geplünderte Betriebe lassen sich reparieren.
+
+## Siegziele und Endbericht
+
+- „Signal“ lässt sich unabhängig vom Kultursieg abschalten. Die Siegziele zeigen führende Reiche und Schwellen. Der Endbericht zeigt auch den Status des Forschungssiegs.
+- Der Endbericht nennt sofort Reich, Runde und Auslöser. Alte Spielstände ergänzen den Grund beim Laden.
+
 ## Kampf und Belagerung
 
 - Die Schadensvorschau folgt den Kampfregeln der jeweiligen Partie. Neue Partien berücksichtigen Flanken, Kontrollzonen, Hafenschutz und Mauerdurchbrüche. Eingeschlossene Garnisonen ergeben sich, andere ziehen sich zurück.

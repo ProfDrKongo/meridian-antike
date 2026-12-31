@@ -7,6 +7,7 @@ from engine.game import (
     resolve_diplomacy_proposal,
 )
 from engine.strategy import apply_plan
+from engine import outcomes
 
 _MISSING = object()
 
@@ -94,9 +95,7 @@ def verify(game):
             info = event["admin_actions"]
             state = execute_civic_management(state, info["player"], info["actions"])
         elif event.get("continue_sandbox"):
-            state["winner"] = None
-            state["victory_reason"] = None
-            state["sandbox_continue"] = True
+            outcomes.resume(state)
         else:
             state = ActionValidator.run(state, actor, event["actions"])
         _check_difficulty_snapshot(initial, state, i)

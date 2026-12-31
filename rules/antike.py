@@ -1,7 +1,7 @@
 """Reichsspezifische Werte. Die Engine wertet keine Persona-Gewichte aus."""
 from typing import NotRequired, TypedDict
 
-from rules.catalog import TECH, UNITS
+from rules.catalog import LEGACY_TECH, TECH, UNITS
 
 class RealmSpecial(TypedDict):
     tech: str
@@ -186,9 +186,10 @@ def rush_gold(remaining):
     remaining = max(0, int(remaining))
     return (remaining + 1) // 2
 
-def tech_catalog(c):
+def tech_catalog(c, world=None):
+    tree = TECH if world is None or world.get("research_version") else LEGACY_TECH
     foreign_tech = {special["tech"] for side,special in SPECIAL.items() if side!=c}
-    return {k:tech for k,tech in TECH.items() if k not in foreign_tech}
+    return {k:tech for k,tech in tree.items() if k not in foreign_tech}
 
 TRADE_COOLDOWN = 4
 

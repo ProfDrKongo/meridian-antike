@@ -53,6 +53,32 @@ TECH = {"Bogen":[12,[]],"Archiv":[16,[]],"Gilde":[18,[]],
         "Schriftrollen":[12,["Bogen"]],
         "Reiterei":[18,["Bogen"]],"Belagerung":[34,["Maurer"]],
         "Maurer":(30,[])}
+# Preserve the original action set and prerequisites when replaying old frames.
+LEGACY_TECH = TECH.copy()
+TECH.update({
+    "Reiterei": [18, ["rad"]],
+    "bronzeverarbeitung": [8, []],
+    "steinmetzkunst": [8, []],
+    "alphabet": [8, []],
+    "keramik": [9, []],
+    "rad": [9, []],
+    "ehrenkodex": [10, []],
+    "feierliche_bestattung": [8, []],
+    "eisenverarbeitung": [18, ["bronzeverarbeitung"]],
+    "mathematik": [16, ["steinmetzkunst"]],
+    "bauwesen": [32, ["eisenverarbeitung","mathematik"]],
+    "waehrung": [24, ["mathematik"]],
+    "schrift": [14, ["alphabet"]],
+    "philosophie": [22, ["schrift"]],
+    "gesetzgebung": [22, ["schrift"]],
+    "literatur": [22, ["schrift"]],
+    "kartenanfertigung": [24, ["schrift","keramik"]],
+    "mystik": [14, ["feierliche_bestattung"]],
+    "polytheismus": [22, ["mystik"]],
+    "republik": [36, ["philosophie","gesetzgebung"]],
+    "monarchie": [36, ["ehrenkodex","polytheismus"]],
+})
+
 IMPROVEMENTS = (
     "FARM", "MINE", "ROAD",
     "IRRIGATION", "QUARRY", "LUMBER_CAMP",

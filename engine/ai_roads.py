@@ -68,7 +68,7 @@ def _jobs(w, c, towns, visible, walkable, land):
         if owner != c:
             continue
         deposit = resources.resource(w, p)
-        matches = resources.CATALOG.get(deposit, ())
+        matches = resources.DEPOSIT_WORKS.get(deposit, ())
         existing = game.improvement_at(w, p)
         if existing and (not matches or existing in matches):
             continue
@@ -112,7 +112,8 @@ def worker_action(w, c, options):
     blocked = {u["p"] for u in w["units"].values() if u["c"] != c and u["p"] in visible}
     walkable = {p for p in explored if p not in blocked and game.passable(w, p)
                 and (p not in visible or land.get(p, (None, c))[1] == c)}
-    jobs = _jobs(w, c, towns, visible, walkable, land)
+    work_sites = walkable | {worker["p"] for worker in workers.values() if worker["p"] in blocked}
+    jobs = _jobs(w, c, towns, visible, work_sites, land)
     if not jobs:
         return None
     ranked = []

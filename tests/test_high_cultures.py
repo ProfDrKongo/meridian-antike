@@ -47,11 +47,11 @@ class Cities(unittest.TestCase):
                 w = new_hex(19, difficulty="serf", human_player="B", culture=True, disease=disease)
                 w["player"] = "B"
                 app.save("susa", 0, "human", w, {})
-                for n in range(1, 10):
+                for n in range(1, 9):
                     actor = w["active"]
                     w = ActionValidator.run(w, actor, [END])
                     app.save("susa", n, "human", w, dict(actor=actor, actions=[END]))
-                self.assertEqual(verify("susa"), 9)
+                self.assertEqual(verify("susa"), 8)
                 frame = app.view("susa", *app.load("susa"))
                 self.assertEqual((frame["round"], frame["active"]), (3, "B"))
                 city = frame["v"]["cities"]["47"]

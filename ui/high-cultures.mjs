@@ -12,9 +12,18 @@ const icons = {
   Gerichtshaus:'⚖', Palast:'♛', 'Tempel von Karnak':'☥', 'Königlicher Garten':'🌴',
   'Kaiserliches Observatorium':'☾', 'Tempel von Jerusalem':'✦', 'Monumentales Wasserwerk':'🌊',
 }
+import {victoryLines} from './victory.mjs?v=2'
+
 export const monumentIcon = name => icons[name]
 
 export function formatVictoryRules(state) {
+  const p = state?.victory_progress
+  if (p) return [
+    'Eroberung ' + (p.conquest == null ? 'aus' : 'aktiv'),
+    'Forschungssieg (Signal) ' + (p.science ? 'aktiv' : 'aus'),
+    'Kultursieg ' + (p.culture ? 'aktiv' : 'aus'),
+    p.limit ? 'Remis nach Runde ' + p.limit : 'Kein Rundenlimit',
+  ].join(' · ')
   const culture = state?.v?.culture
   const cultureVictory = Boolean(culture?.victory?.enabled)
   const government = culture?.government || 'Fürstenherrschaft'
@@ -57,9 +66,10 @@ export function productionForecast(city,town,costs) {
   }) : []
 }
 
-function victory(parent, data, add, addBar) {
+function victory(parent, state, add, addBar) {
+  const data = state.v.culture
   add(parent,'h4','Siegbedingungen')
-  add(parent,'p','Erforsche Signal oder bleibe als einziges Reich bestehen.')
+  for (const line of victoryLines(state)) add(parent, 'p', line)
   const win=data.victory
   if (!win?.enabled) return add(parent,'p','Kultursieg ist für diese Partie deaktiviert.','muted')
   add(parent,'strong','Kultursieg · alle Ziele erfüllen')
@@ -92,7 +102,7 @@ export function showCourt(state,add,addBar,openCityMenu) {
   if (id) add(panel,'button','Regierung verwalten').onclick=()=>{
     if(openCityMenu(id)) byId('districts').querySelector('[data-page="Kultur & Religion"]').click()
   }
-  victory(panel,data,add,addBar)
+  victory(panel,state,add,addBar)
   if(data.events?.length) add(el,'small',data.events.at(-1),'court-news')
 }
 
@@ -296,7 +306,7 @@ export function showHighCity(ctx) {
   if(festival) actionButton(faith,festival,'Fest · 3 Runden für 5 Gold')
   else add(faith,'p',city.festival_until>state.round?'Fest im Gange':'Ein Fest benötigt ein Heiligtum oder einen Festplatz und 5 Gold.','muted')
   if(data.golden) add(faith,'strong','☀ Goldenes Zeitalter · '+rounds(data.golden),'golden-banner')
-  victory(block(ritual,'Aufstieg des Reichs'),data,add,addBar)
+  victory(block(ritual,'Aufstieg des Reichs'),state,add,addBar)
   const court=block(ritual,'Regierung des Reichs',true)
   add(court,'p',data.cooldown ? 'Wechsel wieder möglich in '+rounds(data.cooldown) : 'Ein Wechsel bindet das Reich acht Runden lang.')
   for(const [name,description] of Object.entries(data.governments)){

@@ -1,4 +1,4 @@
-from engine import maya, resources, contracts, culture as civic, disease as sickness, naval
+from engine import outcomes, maya, resources, contracts, culture as civic, disease as sickness, naval
 from rules.maps import MAP_SIZES
 from rules.antike import (
     BASIC_BUILDINGS, BUILDINGS, CIV_IDS, CLASSIC_CIV_IDS, SPECIAL, TRADE_COOLDOWN, WONDERS,
@@ -6,6 +6,7 @@ from rules.antike import (
 )
 import json
 from collections import Counter
+from functools import lru_cache
 from copy import deepcopy
 from pathlib import Path
 from random import Random
@@ -55,14 +56,30 @@ def neighbors(w, p):
     grid = w.get("grid")
     if not grid or grid["layout"] != "odd-r":
         return [q for q in nearby(p, 1) if p != q]
-    width, height = grid["width"], grid["height"]
+    return list(_hex_disk(grid["width"], grid["height"], p, 1, False))
+
+
+@lru_cache(maxsize=16384)
+def _hex_disk(width, height, p, radius, include_center=True):
+    """Immutable geometry only. Enumerate clipped axial rows in cell order."""
     row, col = divmod(p, width)
-    diagonal = col + (1 if row % 2 else -1)
-    adjacent = ((row, col - 1), (row, col + 1), (row - 1, col),
-                (row - 1, diagonal), (row + 1, col), (row + 1, diagonal))
-    return sorted(r * width + c for r, c in adjacent if 0 <= r < height and 0 <= c < width)
+    cells = []
+    axial = col - row // 2
+    for r in range(max(0, row-radius), min(height, row+radius+1)):
+        dr = r - row
+        center = axial + r // 2
+        left = max(0, center + max(-radius, -radius-dr))
+        right = min(width-1, center + min(radius, radius-dr))
+        cells.extend(range(r*width + left, r*width + right + 1))
+    if not include_center:
+        cells.remove(p)
+    return tuple(cells)
+
 
 def nearby_on(w, p, radius):
+    grid = w.get("grid")
+    if grid and grid["layout"] == "odd-r":
+        return list(_hex_disk(grid["width"], grid["height"], p, radius))
     if radius == 1:
         return sorted([p, *neighbors(w, p)])
     return [q for q in range(len(w["tiles"])) if distance_on(w, p, q) <= radius]
@@ -163,7 +180,7 @@ def city_work_remaining(w, c, town):
     return max(0, build_cost(w, c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles) -> dict[str, Any]:
-    return dict(seed=seed,tiles=tiles,round=1,active="A",combat_version=2,
+    return dict(seed=seed,tiles=tiles,round=1,active="A",combat_version=2,research_version=2,
              units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
              rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
              diplomacy={},diplomacy_queue=[],diplomacy_event_serial=0,wonders_built={},
@@ -171,6 +188,11 @@ def initial_world(seed, tiles) -> dict[str, Any]:
 
 
 def _set_difficulty(w, difficulty, human_player, level_config, civ_models=None):
+    if human_player in w["civs"]:
+        order = sorted(w["civs"])
+        first = order.index(human_player)
+        w["turn_order"] = order[first:] + order[:first]
+        w["active"] = human_player
     w["difficulty"] = difficulty
     w["civ_rules"] = make_civ_rules(difficulty, w["civs"], human_player)
     if civ_models is None:
@@ -379,7 +401,7 @@ def _generate_configured_resources(w, starts, budget):
     return {str(p): name for p, name in fallback.items()}
 
 
-def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False, map_config: dict | None = None, include_maya: bool = False):
+def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_models=None, *, culture=False, culture_victory=False, disease=False, map_size="medium", max_rounds: int | None = None, network=False, map_config: dict | None = None, include_maya: bool = False, signal_victory: bool = True):
     level_config = get_level_config(difficulty)
     include_maya = include_maya or human_player == "E"
     if map_config is not None or map_size == "tiny" or include_maya:
@@ -387,6 +409,7 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
         from rules.maps import ALL_MAP_SIZES
         cfg = normalize_map_config(map_config, seed=seed, size=map_size)
         w = initial_world(cfg["seed"], [])
+        w["signal_victory"] = signal_victory
         if network:
             w["network_version"] = 1
         generated = generate_configured_map(cfg, player=human_player or "A", include_maya=include_maya)
@@ -420,6 +443,7 @@ def new_hex(seed,difficulty=DEFAULT_LEVEL,human_player: str | None = "A",civ_mod
         return w
     rng = Random(seed)
     w = initial_world(seed, [])
+    w["signal_victory"] = signal_victory
     if map_size not in MAP_SIZES:
         raise ValueError("Unbekannte Kartengröße")
     size = MAP_SIZES[map_size]
@@ -563,19 +587,26 @@ def owned(w,c,key):
     return {i:o for i,o in w[key].items() if o["c"]==c}
 
 def borders(w):
+    grid = w.get("grid") or {}
+    culture = civic.enabled(w)
+    towns = tuple((t["p"], t["c"], tuple(t.get("domain", ())) if culture else ())
+                  for t in w["cities"].values())
+    return dict(_claims(grid.get("layout"), grid.get("width"), grid.get("height"), towns))
+
+
+@lru_cache(maxsize=256)
+def _claims(layout, width, height, towns):
     claims = {}
-    for t in w["cities"].values():
-        center = t["p"]
-        for p in nearby_on(w, center, 1):
-            # A center beats adjacent claims. Ties go to the lower city cell.
-            claim = (int(p != center), center, t["c"])
+    for center, owner, domain in towns:
+        ring = _hex_disk(width, height, center, 1) if layout == "odd-r" else nearby(center, 1)
+        for p in ring:
+            claim = (int(p != center), center, owner)
             claims[p] = min(claim, claims.get(p, claim))
-    if civic.enabled(w):
-        for town in w["cities"].values():
-            for p in town.get("domain", ()):
-                claim = (2, town["p"], town["c"])
-                claims[p] = min(claim, claims.get(p, claim))
-    return {p: claims[p][1:] for p in sorted(claims)}
+        for p in domain:
+            claim = (2, center, owner)
+            claims[p] = min(claim, claims.get(p, claim))
+    return tuple((p, claims[p][1:]) for p in sorted(claims))
+
 
 def sight(w,c):
     seen = {p for p,(_,owner) in borders(w).items() if owner==c}
@@ -1160,8 +1191,8 @@ def tile_yields(w, p):
     kind = improvement_at(w, p)
     if kind is None and w.get("economy_version") == 6 and is_city_tile(w, p):
         deposit = resources.resource(w, p)
-        if deposit in resources.CATALOG:
-            kind = resources.CATALOG[deposit][0]
+        if deposit in resources.DEPOSIT_WORKS:
+            kind = resources.DEPOSIT_WORKS[deposit][0]
     if kind == "FARM":
         result[0] += 1
         result[1] += 1
@@ -1171,8 +1202,9 @@ def tile_yields(w, p):
     elif kind == "IRRIGATION":
         result[0] += 2
     elif kind == "QUARRY":
-        result[1] += 1
-        result[2] += 1
+        stone = resources.resource(w, p) in resources.BUILDING_STONE
+        result[1] += 2 if stone else 1
+        result[2] += 0 if stone else 1
     elif kind == "LUMBER_CAMP":
         result[1] += 2
     elif kind == "TRADING_POST":
@@ -1230,8 +1262,9 @@ def road_trade_routes(w, c):
     return routes
 
 
-def _destinations(w, c, unit, occupied):
-    territory = borders(w)
+def _destinations(w, c, unit, occupied, territory=None):
+    if territory is None:
+        territory = borders(w)
     kind = unit.get("k")
     is_naval = is_water_unit(kind)
     def open_tile(q):
@@ -1391,9 +1424,9 @@ def move_block_reason(w, c, a):
     return None
 
 
-def plan_research_path(c, known_techs, current_goal, target):
+def plan_research_path(c, known_techs, current_goal, target, w=None):
     """Return deterministic topological list of unresearched techs ending at ``target``."""
-    cat = tech_catalog(c)
+    cat = tech_catalog(c, w)
     if target not in cat:
         raise ValueError(f"Unbekannte Technologie: {target}")
     known = set(known_techs)
@@ -1416,8 +1449,8 @@ def plan_research_path(c, known_techs, current_goal, target):
     return order
 
 
-def _advance_research_queue(f, c):
-    cat = tech_catalog(c)
+def _advance_research_queue(f, c, w):
+    cat = tech_catalog(c, w)
     queue = [t for t in f.get("research_queue", ()) if t not in f["tech"] and t in cat]
     if not f["goal"] and queue and set(cat[queue[0]][1]) <= set(f["tech"]):
         f["goal"] = queue.pop(0)
@@ -1440,10 +1473,10 @@ def _is_legal_research_target_for_civ(w, c, a):
         return bool(f.get("research_queue") or f.get("research_target"))
     if not isinstance(target, str):
         return False
-    cat = tech_catalog(c)
+    cat = tech_catalog(c, w)
     if target not in cat or target in f["tech"]:
         return False
-    chain = plan_research_path(c, f["tech"], f["goal"], target)
+    chain = plan_research_path(c, f["tech"], f["goal"], target, w)
     if not chain:
         return False
     current_chain = ([f["goal"]] if f["goal"] else []) + list(f.get("research_queue", ()))
@@ -1478,7 +1511,8 @@ def buildable(w, p):
     if is_city_tile(w, p) or not passable(w, p):
         return []
     existing_entry = improvement_entry(w, p)
-    existing = improvement_at(w, p)
+    # A pillaged facility still occupies its slot until repaired or replaced.
+    existing = existing_entry.get("kind") if isinstance(existing_entry, dict) else None
     terrain = canonical_terrain(w["tiles"][p])
     is_pillaged = bool(
         (isinstance(existing_entry, dict) and existing_entry.get("pillaged"))
@@ -1487,22 +1521,29 @@ def buildable(w, p):
     )
     result = []
     modern = w.get("economy_version") == 6
+    deposit = resources.resource(w, p)
+    works = resources.DEPOSIT_WORKS.get(deposit, ())
+    extraction = resources.extraction(deposit, terrain)
+    if not modern and not deposit:
+        # Legacy square maps support mining on all passable terrain.
+        extraction = "QUARRY" if terrain == "Salzpfanne" else "MINE"
     for imp in IMPROVEMENTS:
+        if imp in ("MINE", "QUARRY"):
+            if imp == extraction and imp != existing:
+                result.append(imp)
+            continue
         if modern:
+            if (imp == "FARM" and "PASTURE" in works) or (imp == "IRRIGATION" and "FISHERY" in works):
+                continue
             if imp == "ROAD" and (road_at(w, p) or str(p) in w.get("roads", {})):
                 continue
             if imp == "FARM" and terrain not in ("Aue", "Fluss", "Hügel"):
                 continue
-            if imp == "MINE" and terrain not in ("Hügel", "Ruinen", "Salzpfanne", "Wüste"):
-                continue
-        if imp in ("FARM", "MINE", "ROAD"):
+        if imp in ("FARM", "ROAD"):
             if imp != existing:
                 result.append(imp)
         elif imp == "IRRIGATION":
             if imp != existing and terrain in ("Aue", "Fluss", "Wüste") and _fresh_water_near(w, p):
-                result.append(imp)
-        elif imp == "QUARRY":
-            if imp != existing and (terrain in ("Salzpfanne", "Ruinen", "Wüste") or (modern and terrain == "Hügel")):
                 result.append(imp)
         elif imp == "LUMBER_CAMP":
             if imp != existing and terrain == "Forst":
@@ -1751,11 +1792,10 @@ def legal(w,c):
                 if naval.can_embark(w, c, i, ship_id)[0]:
                     opts.append(dict(type="EMBARK", unit=i, ship=ship_id))
         if remaining != "BUILD":
-            for q in _destinations(w, c, u, enemy_occupied):
+            for q in _destinations(w, c, u, enemy_occupied, land):
                 opts.append(dict(type="MOVE",unit=i,to=q))
-        if (u["k"]=="Siedler" and p not in land and passable(w,p)
-                and not any(unit_id!=i and other["p"]==p and not other.get("loaded_in")
-                            for unit_id,other in w["units"].items())):
+        # Founding consumes only this settler. Borders include all city centers.
+        if u["k"] == "Siedler" and p not in land and passable(w, p):
             opts.append(dict(type="FOUND_CITY",unit=i))
         if UNITS[u["k"]][3] and w["wars"]:
             for key in ("units", "cities"):
@@ -1800,7 +1840,7 @@ def legal(w,c):
                     and (not modern or civic.permitted(w, t, wname))
                     and (not wtech or wtech in f["tech"])):
                 opts.append(dict(type=order,city=j,item=wname))
-    for k,(_,deps) in tech_catalog(c).items():
+    for k,(_,deps) in tech_catalog(c, w).items():
         if not f["goal"] and k not in f["tech"] and set(deps)<=set(f["tech"]):
             opts.append(dict(type="RESEARCH",tech=k))
     from engine.network import connected
@@ -1895,15 +1935,24 @@ def income(w,t, *, base=False):
         result[2]+=1
         result[3]+=1
     if "Kornspeicher" in buildings:
-        result[0]+=2
+        result[0] += 2 + int("keramik" in tech)
+    if "Observatorium" in buildings and "mathematik" in tech:
+        result[3] += 1
+    project = t.get("build")
+    if project == "Wache" and "ehrenkodex" in tech:
+        result[1] += 1
+    if project == "Katapult" and "eisenverarbeitung" in tech:
+        result[1] += 1
+    if project == "Stadtmauer" and "bauwesen" in tech:
+        result[1] += 2
     if "Aquädukt" in buildings:
         result[0]+=3
     if "Bibliothek" in buildings:
-        result[3]+=2
+        result[3] += 2 + int("literatur" in tech)
     if "Markt" in buildings:
-        result[2]+=2
+        result[2] += 2 + int("waehrung" in tech)
     if "Hafen" in buildings:
-        harbor_gold = 3 if c == "D" else 2
+        harbor_gold = (3 if c == "D" else 2) + int("kartenanfertigung" in tech)
         if naval.is_city_blockaded(w, t) or t.get("harbor_pillaged"):
             harbor_gold = 0
         result[2] += harbor_gold
@@ -2312,6 +2361,12 @@ def _signal_victory(faction):
 
 
 def finish(w,c):
+    turn = w["round"]
+    _finish(w, c)
+    outcomes.record(w, c, turn)
+
+
+def _finish(w, c):
     _recover_if_solvent(w, c)
     f = w["civs"][c]
     f["economy_notice"] = ""
@@ -2442,13 +2497,16 @@ def finish(w,c):
     remember(w, c)
     register_diplomacy_contacts(w, c)
     k = f["goal"]
-    if k and f["science"]>=TECH[k][0]:
+    if k and k not in TECH:
+        f["goal"] = None
+        _advance_research_queue(f, c, w)
+    elif k and f["science"]>=TECH[k][0]:
         f["science"] -= TECH[k][0]
         f["goal"] = None
         f["tech"].append(k)
-        _advance_research_queue(f, c)
+        _advance_research_queue(f, c, w)
     if not w.get("sandbox_continue"):
-        if _signal_victory(f) or len(w["civs"]) == 1:
+        if (outcomes.enabled(w, "signal") and _signal_victory(f)) or len(w["civs"]) == 1:
             w["winner"] = c
             return
     if civic.enabled(w):
@@ -2458,7 +2516,10 @@ def finish(w,c):
             w["victory_reason"] = None
         elif w["winner"]:
             return
-    order = sorted(w["civs"])
+    # Frames without an explicit order retain the historical alphabetical cycle.
+    order = [side for side in w.get("turn_order", ()) if side in w["civs"]]
+    if len(set(order)) != len(w["civs"]) or len(order) != len(w["civs"]):
+        order = sorted(w["civs"])
     w["active"] = order[(order.index(c)+1)%len(order)]
     if w["active"]==order[0]:
         limit = w.get("max_rounds")
@@ -2509,7 +2570,7 @@ def apply(w,c,a):
             f.pop("research_queue", None)
             f.pop("research_target", None)
         else:
-            chain = plan_research_path(c, f["tech"], f["goal"], target)
+            chain = plan_research_path(c, f["tech"], f["goal"], target, w)
             f["goal"] = chain[0]
             if len(chain) > 1:
                 f["research_queue"] = chain[1:]
@@ -2742,7 +2803,7 @@ def legal_admin(w, c):
                 opts.append(dict(type="PRODUCE", city=j, item=item))
             if can_queue and item != t["build"] and item not in queued:
                 opts.append(dict(type="QUEUE", city=j, item=item))
-    for k, (_, deps) in tech_catalog(c).items():
+    for k, (_, deps) in tech_catalog(c, w).items():
         if k not in f["tech"] and set(deps) <= set(f["tech"]) and k != f["goal"]:
             opts.append(dict(type="RESEARCH", tech=k))
     return opts
@@ -2812,6 +2873,13 @@ class ActionValidator:
                     raise ValueError(reason)
             if isinstance(a, dict) and a.get("type") == "BUILD":
                 unit = w["units"].get(a.get("unit"))
+                if unit and unit["c"] == c and a.get("improvement") in ("MINE", "QUARRY") and w.get("economy_version") == 6:
+                    p = unit["p"]
+                    deposit = resources.resource(w, p)
+                    works = resources.DEPOSIT_WORKS.get(deposit, ())
+                    if deposit and a["improvement"] not in works and ("MINE" in works or "QUARRY" in works):
+                        required = "Steinbruch" if "QUARRY" in works else "Bergwerk"
+                        raise ValueError(f"{deposit} wird hier mit einem {required} erschlossen.")
                 if unit and is_city_tile(w, unit["p"]):
                     raise ValueError(
                         "Auf einem Stadtfeld sind keine Bautrupp-Modernisierungen möglich; "

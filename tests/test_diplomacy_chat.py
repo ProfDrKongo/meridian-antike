@@ -62,6 +62,154 @@ class StubClient:
         return StubResponse(self.answer)
 
 
+class DiplomacyTransport(unittest.IsolatedAsyncioTestCase):
+    def test_base_url(self):
+        resolve = ollama_client.transport.host
+        self.assertEqual(resolve("localmodel"), "http://localmodel:11434")
+        self.assertEqual(resolve("0.0.0.0:11434"), "http://127.0.0.1:11434")
+        self.assertEqual(resolve("https://models.example/api/"), "https://models.example")
+
+    async def test_compact_request_and_warmup(self):
+        requests = []
+        def handler(req):
+            requests.append((req.url.path, json.loads(req.content)))
+            return httpx.Response(200, json=StubResponse({"reply":"Willkommen."}).json())
+
+        history = [dict(role="user", content=str(i) + "x"*300) for i in range(10)]
+        with patch.dict("os.environ", {"KEEP_ALIVE":"20m"}):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                await ollama_client.prewarm(client, context=ollama_client.transport.CTX)
+                await diplomacy_chat(contacted_world(), "A", "B", "Hallo", history, client)
+        (warm_path, warm), (chat_path, chat) = requests
+        self.assertEqual((warm_path,chat_path), ("/api/generate","/api/chat"))
+        self.assertEqual(warm["options"], {"num_ctx":2048, "num_predict":1})
+        self.assertEqual(chat["options"]["num_ctx"], 2048)
+        self.assertEqual(chat["options"]["num_predict"], 128)
+        self.assertEqual((warm["keep_alive"],chat["keep_alive"]), ("20m","20m"))
+        self.assertEqual([m["content"][0] for m in chat["messages"][1:-1]], list("6789"))
+        self.assertTrue(all(len(m["content"]) <= 200 for m in chat["messages"][1:-1]))
+        self.assertEqual(chat["messages"][-1]["content"], "Hallo")
+
+    async def test_warmup_and_chat_keep_loaded_strategy_context(self):
+        calls = []
+        def handler(req):
+            if req.url.path == "/api/ps":
+                return httpx.Response(200, json={"models":[dict(name="qwen2.5:7b",context_length=4096)]})
+            calls.append(json.loads(req.content)["options"])
+            return httpx.Response(200, json=StubResponse({"reply":"Willkommen."}).json())
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await ollama_client.prewarm(client, "qwen2.5:7b", context=None)
+            await diplomacy_chat(contacted_world(), "A", "B", "Hallo", client=client,
+                                 model_name="qwen2.5:7b", reuse=True)
+            self.assertEqual(await ollama_client.transport.resident_context(client,"other"), 2048)
+        self.assertEqual([(o["num_ctx"],o["num_predict"]) for o in calls], [(4096,1),(4096,128)])
+
+    async def test_player_passes_waiting_ai(self):
+        limit = ollama_client.transport.PriorityLimit(1)
+        order = []
+
+        async def handler(req):
+            payload = json.loads(req.content)
+            if "relation_delta" in payload["format"]["properties"]:
+                order.append("chat")
+                answer = dict(reply="Willkommen.")
+            else:
+                order.append("turn")
+                answer = dict(reason="Wissen",mode="RESEARCH",target=None)
+            return httpx.Response(200, json=StubResponse(answer).json())
+
+        with patch.object(ollama_client, "LIMIT", limit):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                async with ollama_client.transport.slot(limit):
+                    turn = asyncio.create_task(ollama_client.decide(contacted_world(), client))
+                    await asyncio.sleep(0)
+                    chat = asyncio.create_task(diplomacy_chat(contacted_world(), "A", "B", "Hallo", client=client))
+                    await asyncio.sleep(0)
+                    self.assertEqual((len(limit.background),len(limit.direct)), (1,1))
+                await asyncio.gather(turn,chat)
+        self.assertEqual(order, ["chat","turn"])
+
+    async def test_cancelled_handoff_releases_slot(self):
+        limit = ollama_client.transport.PriorityLimit(1)
+        await limit.acquire()
+        waiter = asyncio.create_task(limit.acquire(direct=True))
+        await asyncio.sleep(0)
+        limit.release()
+        waiter.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiter
+        self.assertEqual(limit.free, 1)
+
+    async def test_timeout_and_gateway_retry(self):
+        for error in ("timeout", 502, 503, 504):
+            calls = []
+            def handler(request):
+                calls.append(request)
+                if len(calls) == 1:
+                    if error == "timeout":
+                        raise httpx.ReadTimeout("slow")
+                    return httpx.Response(int(error))
+                return httpx.Response(200, json=StubResponse({"reply":"Willkommen."}).json())
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                result = await diplomacy_chat(contacted_world(), "A", "B", "Hallo", client=client)
+            self.assertFalse(result["fallback"])
+            self.assertEqual(result["attempts"], 2)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0].content, calls[1].content)
+            self.assertIn("keep_alive", json.loads(calls[0].content))
+            self.assertEqual(calls[0].extensions["timeout"]["connect"], ollama_client.transport.CONNECT)
+
+    async def test_diagnostics(self):
+        for status, data, code, count in (
+            (404, {"error":"model not found"}, "model_missing", 1),
+            (400, {}, "http_400", 1), (500, {}, "http_500", 1), (503, {}, "http_503", 2),
+            (200, {"done":True,"message":{"content":""}}, "empty", 1),
+            (200, {"done":True,"done_reason":"length"}, "length", 1),
+            (200, {"done":True,"message":{"content":"bad json"}}, "invalid_response", 1),
+        ):
+            with self.subTest(code=code):
+                handler = httpx.MockTransport(lambda req: httpx.Response(status, json=data))
+                async with httpx.AsyncClient(transport=handler) as client:
+                    result = await diplomacy_chat(contacted_world(), "A", "B", "Hallo", client=client)
+                self.assertEqual((result["error_code"],result["attempts"]), (code,count))
+
+    async def test_chat_waits_for_ai_without_spending_read_budget(self):
+        started = asyncio.Event()
+        order = []
+
+        async def handler(request):
+            if "relation_delta" not in json.loads(request.content)["format"]["properties"]:
+                started.set()
+                order.append("turn")
+                await asyncio.sleep(.08)
+                order.append("finished")
+                return httpx.Response(200, json=StubResponse(dict(reason="Wissen",mode="RESEARCH",target=None)).json())
+            order.append("chat")
+            return httpx.Response(200, json=StubResponse({"reply":"Willkommen."}).json())
+
+        with patch.object(ollama_client, "LIMIT", asyncio.Semaphore(1)):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                world = contacted_world()
+                turn = asyncio.create_task(ollama_client.decide(world,client))
+                await asyncio.wait_for(started.wait(), 2)
+                result = await diplomacy_chat(world, "A", "B", "Hallo", client=client, timeout=.03)
+                await turn
+        self.assertEqual(order, ["turn","finished","chat"])
+        self.assertGreater(result["queue_ms"], 30)
+        self.assertFalse(result["fallback"])
+
+    async def test_warmup_coalesces_and_caches(self):
+        with patch.object(ollama_client, "_warm_cache", {}), patch.object(ollama_client, "prewarm") as warm:
+            await asyncio.gather(*(ollama_client.diplomacy_ready("test") for _ in range(3)))
+            await ollama_client.diplomacy_ready("test")
+            warm.assert_awaited_once()
+            ollama_client._warm_cache["test"] = 0
+            await ollama_client.diplomacy_ready("test")
+            self.assertEqual(warm.await_count, 2)
+
+
 class DiplomacyChatTests(unittest.TestCase):
     def test_chat_api_returns_a_fallback_when_ollama_is_offline(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -81,6 +229,10 @@ class DiplomacyChatTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             body = response.json()
             self.assertTrue(body["fallback"])
+            self.assertEqual(body["error_code"], "offline")
+            self.assertEqual(body["attempts"], 1)
+            self.assertIn("Verbindung", body["diagnosis"])
+            self.assertGreaterEqual(body["elapsed_ms"], 0)
             self.assertEqual(body["relation_delta"], 0)
             self.assertIsNone(body["triggered_action"])
             self.assertIsNone(body["demand_text"])

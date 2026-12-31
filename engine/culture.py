@@ -1,7 +1,7 @@
 """High cultures. All mutation happens through validated orders and turn resolution."""
 from collections import Counter
 from typing import Literal, NotRequired, TypedDict, overload
-from engine import contracts, resources, disease as sickness
+from engine import outcomes, contracts, resources, disease as sickness
 from rules.high_cultures import (
     BUILDINGS, EFFECTS, GOVERNMENTS, MONUMENTS, PROJECTS, REQUIRES, ROLES,
     SPECIALISTS, STAGES, SYSTEMS, TRADITIONS, WONDERS, WONDER_EFFECTS,
@@ -65,14 +65,23 @@ def defense(t):
 def upkeep(w, t):
     from engine.maya import extra_upkeep
     extra = extra_upkeep(w, t) + int("Stufenpyramide" in t.get("buildings", ()))
+    if "gesetzgebung" in w["civs"][t["c"]]["tech"]:
+        from engine.game import distance_on
+        core = next((town["p"] for town in w["cities"].values() if town["c"] == t["c"]), t["p"])
+        extra -= int(distance_on(w, core, t["p"]) >= 6)
     if not enabled(w):
-        return len(t.get("buildings", ())) + extra
+        return max(0, len(t.get("buildings", ())) + extra)
     base = extra + sum(PROJECTS[b][2] if b in PROJECTS else 1 for b in t["buildings"])
     return max(0, base + government(w, t["c"])[3])
 
 
 def effects(w, t):
     result = Counter()
+    tech = w["civs"][t["c"]]["tech"]
+    if "feierliche_bestattung" in tech and "Heiligtum" in t["buildings"]:
+        result["culture"] += 1
+    if "polytheismus" in tech and "Tempel" in t["buildings"]:
+        result["culture"] += 1
     for b in t["buildings"]:
         if b in PROJECTS:
             result.update(PROJECTS[b][-1])
@@ -301,7 +310,7 @@ def view(w, c):
                 cooldown=max(0, f.get("government_until", 0) - w["round"]),
                 roles=ROLES, tradition=TRADITIONS[c], prestige=f.get("prestige", 0),
                 golden=golden(w, c), events=[s for owner,s in w.get("culture_events", ()) if owner in (None,c)],
-                victory=dict(enabled=w.get("culture_victory", False), goals=goals(w,c)))
+                victory=dict(enabled=outcomes.enabled(w, "culture"), goals=goals(w,c)))
 
 
 THRESHOLDS = (20, 45, 80, 125, 180, 250)
@@ -351,6 +360,6 @@ def end_turn(w, c):
         announce(w, "Goldenes Zeitalter beginnt in der nächsten Runde", c)
     elif golden(w, c) == 1:
         announce(w, "Das Goldene Zeitalter endet", c)
-    if w.get("culture_victory") and all(have >= need for have, need in achievements.values()):
+    if outcomes.enabled(w, "culture") and all(have >= need for have, need in achievements.values()):
         w.update(winner=c, victory_reason="Kultur")
         announce(w, "Kultureller Sieg")

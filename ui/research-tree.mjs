@@ -9,9 +9,20 @@ const slots = {
   Reiterei: [1, 1], Optik: [1, 2], Belagerung: [1, 4], Signal: [2, 3],
 }
 
+const ancientSlots = {
+  ...slots, Reiterei:[1,4], rad:[0,4], Maurer:[0,3], Belagerung:[1,3], Gilde:[0,0], Signal:[2,2],
+  bronzeverarbeitung:[0,5], eisenverarbeitung:[1,5], bauwesen:[2,5],
+  steinmetzkunst:[0,6], mathematik:[1,6], waehrung:[2,6],
+  alphabet:[0,7], schrift:[1,7], philosophie:[2,7], republik:[3,7],
+  gesetzgebung:[2,8], literatur:[2,9], keramik:[0,10], kartenanfertigung:[2,10],
+  feierliche_bestattung:[0,11], mystik:[1,11], polytheismus:[2,11],
+  ehrenkodex:[0,12], monarchie:[3,12],
+}
+
 export function researchLayout(catalog) {
+  const positions = catalog.rad ? ancientSlots : slots
   const nodes = Object.keys(catalog).map(name => {
-    const [col, row] = slots[name] ?? [1, 0]
+    const [col, row] = positions[name] ?? [1, 0]
     return {name, col, row}
   }).sort((a, b) => a.col - b.col || a.row - b.row)
   const edges = []
@@ -20,7 +31,11 @@ export function researchLayout(catalog) {
       const source = nodes.find(n => n.name === from)
       const x = source.col * 370 + 260, y = source.row * 100 + 50
       const end = col * 370, target = row * 100 + 50
-      const path = 'M' + x + ' ' + y + ' H' + (x + 50) + ' V' + target +
+      // Cross intervening columns in the gutter between card rows.
+      const offset = catalog[name][1].length > 1 ? (from === catalog[name][1][0] ? -8 : 8) : 0
+      const lane = x + 24 + (row % 4) * 17
+      const bypass = col-source.col > 1 ? ' V' + (y+50) + ' H' + (end-24) : ''
+      const path = 'M' + x + ' ' + y + ' H' + lane + bypass + ' V' + (target+offset) +
         ' H' + (end - 4) + ' m-10 -6 l10 6 -10 6'
       edges.push({from, to: name, path})
     }
@@ -51,7 +66,34 @@ export function techIcon(name) {
 }
 
 // Painted technology illustrations in /assets/images/ with rich multi-tone SVG fallback.
+const ancient = {
+  bronzeverarbeitung: ['Bronzeverarbeitung', 'belagerung', 'Grundlage der Eisenverarbeitung'],
+  steinmetzkunst: ['Steinmetzkunst', 'belagerung', 'Grundlage der Mathematik'],
+  alphabet: ['Alphabet', 'schriftrollen', 'Grundlage der Schrift'],
+  keramik: ['Keramik', 'gilde', '+1 Nahrung im Kornspeicher'],
+  rad: ['Rad', 'wagenbau', 'Pferde sichtbar · Reiterei'],
+  ehrenkodex: ['Ehrenkodex', 'bogen', '+1 Arbeit für Wachen'],
+  feierliche_bestattung: ['Feierliche Bestattung', 'archiv', '+1 Kultur im Heiligtum'],
+  eisenverarbeitung: ['Eisenverarbeitung', 'belagerung', 'Eisen sichtbar · +1 Arbeit für Katapulte'],
+  mathematik: ['Mathematik', 'optik', '+1 Wissen im Observatorium'],
+  bauwesen: ['Bauwesen', 'belagerung', '+2 Arbeit für Stadtmauern'],
+  waehrung: ['Währung', 'gilde', '+1 Gold im Markt'],
+  schrift: ['Schrift', 'schriftrollen', 'Grundlage von Recht und Literatur'],
+  philosophie: ['Philosophie', 'archiv', 'Grundlage der Republik'],
+  gesetzgebung: ['Gesetzgebung', 'archiv', '−1 Gebäudeunterhalt ab 6 Feldern Entfernung zur Hauptstadt'],
+  literatur: ['Literatur', 'archiv', '+1 Wissen in Bibliotheken'],
+  kartenanfertigung: ['Kartenanfertigung', 'optik', '+1 Hafengold · mit Optik Schutz vor Stürmen'],
+  mystik: ['Mystik', 'schriftrollen', 'Grundlage des Polytheismus'],
+  polytheismus: ['Polytheismus', 'archiv', '+1 Kultur im Tempel'],
+  republik: ['Republik', 'gilde', 'Staatslehre · kein Regierungswechsel'],
+  monarchie: ['Monarchie', 'wagenbau', 'Staatslehre · kein Regierungswechsel'],
+}
+
+export const techLabel = id => ancient[id]?.[0] ?? id
+
 export const TECH_IMAGES = Object.freeze({
+  ...Object.fromEntries(Object.entries(ancient).map(([id, [, image]]) =>
+    [id, '/assets/images/tech-' + image + '.webp'])),
   Bogen: '/assets/images/tech-bogen.webp',
   Archiv: '/assets/images/tech-archiv.webp',
   Gilde: '/assets/images/tech-gilde.webp',
@@ -206,7 +248,7 @@ const PASSIVE_TECH_BONUSES = Object.freeze({
   Archiv: [{category: 'Wirtschaft & Wissen', label: '+2 Wissen je Stadt', detail: 'Erhöht den Grund-Wissensertrag jeder eigenen Stadt dauerhaft um +2/Runde.'}],
   Gilde: [{category: 'Wirtschaft & Handel', label: '+2 Gold je Stadt', detail: 'Erhöht den Grund-Goldertrag jeder eigenen Stadt dauerhaft um +2/Runde.'}],
   Optik: [{category: 'Seehandel & Küste', label: '+2 Gold an Küsten', detail: 'Jede eigene Stadt mit Meer im Stadtgebiet erwirtschaftet zusätzlich +2 Gold/Runde.'}],
-  Signal: [{category: 'Siegbedingung', label: 'Forschungssieg', detail: 'Vollendet die reichsweite Signalkette und gewinnt die Partie sofort.'}],
+  Signal: [{category: 'Siegbedingung', label: 'Forschungssieg', detail: 'Bei aktivem Forschungssieg gewinnt die erste vollendete Signalkette sofort.'}],
 })
 
 const REALM_HEALTH_NOTES = Object.freeze({
@@ -246,6 +288,7 @@ export function describeTechDetails(name, {
   )
 
   const effects = [...(PASSIVE_TECH_BONUSES[name] || [])]
+  if (ancient[name]) effects.push({category: 'Antike', label: ancient[name][2], detail: ancient[name][2]})
 
   for (const [uName, uDef] of Object.entries(units || {})) {
     if (uDef?.[4] !== name) continue
