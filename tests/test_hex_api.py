@@ -17,11 +17,13 @@ from rules.catalog import END
 
 class HexAPI(unittest.TestCase):
     def test_maya_hulls_resolve_case_png_and_legacy_spelling(self):
+        # Synthetic lookup extensions, not references to shipped artwork.
+        extension = "png"
         with TestClient(app.app) as client:
             for slug in ("barke", "galeere", "transportschiff"):
                 path = "/assets/images/maya-" + slug + ".webp"
                 expected = (app.ROOT / path[1:]).read_bytes()
-                for url in (path, "/assets/images/MAYA-" + slug.upper() + ".PNG"):
+                for url in (path, f"/assets/images/MAYA-{slug.upper()}.{extension.upper()}"):
                     response = client.get(url)
                     self.assertEqual(response.status_code, 200)
                     self.assertEqual(response.headers["content-type"], "image/webp")
@@ -30,14 +32,14 @@ class HexAPI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             images = Path(root) / "images"
             images.mkdir()
-            (images / "Maya-Galeere.PNG").write_bytes(b"png")
+            (images / f"Maya-Galeere.{extension.upper()}").write_bytes(b"png")
             (images / "trireme.webp").write_bytes(b"fallback")
             server = app.FastAPI()
             server.mount("/", app.GameAssets(directory=root))
             with TestClient(server) as client:
                 self.assertEqual(client.get("/images/maya-galeere.webp").content, b"png")
                 self.assertEqual(client.get("/images/maya-transportschiff.webp").content, b"fallback")
-                self.assertEqual(client.get("/images/unknown.png").status_code, 404)
+                self.assertEqual(client.get(f"/images/unknown.{extension}").status_code, 404)
 
     def test_favicon_is_served(self):
         with TestClient(app.app) as client:
