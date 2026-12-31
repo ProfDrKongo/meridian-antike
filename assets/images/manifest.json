@@ -479,6 +479,86 @@
       "file": "siedler.webp",
       "footAnchorY": 0.9609
     },
+    "tech-bronzeverarbeitung": {
+      "file": "tech-bronzeverarbeitung.webp",
+      "fallback": "/assets/images/tech-belagerung.webp"
+    },
+    "tech-steinmetzkunst": {
+      "file": "tech-steinmetzkunst.webp",
+      "fallback": "/assets/images/tech-belagerung.webp"
+    },
+    "tech-alphabet": {
+      "file": "tech-alphabet.webp",
+      "fallback": "/assets/images/tech-schriftrollen.webp"
+    },
+    "tech-keramik": {
+      "file": "tech-keramik.webp",
+      "fallback": "/assets/images/tech-gilde.webp"
+    },
+    "tech-rad": {
+      "file": "tech-rad.webp",
+      "fallback": "/assets/images/tech-wagenbau.webp"
+    },
+    "tech-ehrenkodex": {
+      "file": "tech-ehrenkodex.webp",
+      "fallback": "/assets/images/tech-bogen.webp"
+    },
+    "tech-feierliche_bestattung": {
+      "file": "tech-feierliche_bestattung.webp",
+      "fallback": "/assets/images/tech-archiv.webp"
+    },
+    "tech-eisenverarbeitung": {
+      "file": "tech-eisenverarbeitung.webp",
+      "fallback": "/assets/images/tech-belagerung.webp"
+    },
+    "tech-mathematik": {
+      "file": "tech-mathematik.webp",
+      "fallback": "/assets/images/tech-optik.webp"
+    },
+    "tech-bauwesen": {
+      "file": "tech-bauwesen.webp",
+      "fallback": "/assets/images/tech-belagerung.webp"
+    },
+    "tech-waehrung": {
+      "file": "tech-waehrung.webp",
+      "fallback": "/assets/images/tech-gilde.webp"
+    },
+    "tech-schrift": {
+      "file": "tech-schrift.webp",
+      "fallback": "/assets/images/tech-schriftrollen.webp"
+    },
+    "tech-philosophie": {
+      "file": "tech-philosophie.webp",
+      "fallback": "/assets/images/tech-archiv.webp"
+    },
+    "tech-gesetzgebung": {
+      "file": "tech-gesetzgebung.webp",
+      "fallback": "/assets/images/tech-archiv.webp"
+    },
+    "tech-literatur": {
+      "file": "tech-literatur.webp",
+      "fallback": "/assets/images/tech-archiv.webp"
+    },
+    "tech-kartenanfertigung": {
+      "file": "tech-kartenanfertigung.webp",
+      "fallback": "/assets/images/tech-optik.webp"
+    },
+    "tech-mystik": {
+      "file": "tech-mystik.webp",
+      "fallback": "/assets/images/tech-schriftrollen.webp"
+    },
+    "tech-polytheismus": {
+      "file": "tech-polytheismus.webp",
+      "fallback": "/assets/images/tech-archiv.webp"
+    },
+    "tech-republik": {
+      "file": "tech-republik.webp",
+      "fallback": "/assets/images/tech-gilde.webp"
+    },
+    "tech-monarchie": {
+      "file": "tech-monarchie.webp",
+      "fallback": "/assets/images/tech-wagenbau.webp"
+    },
     "tech-archiv": {
       "file": "tech-archiv.webp",
       "footAnchorY": 0.9609

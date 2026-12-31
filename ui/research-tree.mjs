@@ -71,11 +71,11 @@ const ancient = {
   steinmetzkunst: ['Steinmetzkunst', 'belagerung', 'Grundlage der Mathematik'],
   alphabet: ['Alphabet', 'schriftrollen', 'Grundlage der Schrift'],
   keramik: ['Keramik', 'gilde', '+1 Nahrung im Kornspeicher'],
-  rad: ['Rad', 'wagenbau', 'Pferde sichtbar · Reiterei'],
+  rad: ['Rad', 'wagenbau', 'Pferde sichtbar · +1 Arbeit für Streitwagen'],
   ehrenkodex: ['Ehrenkodex', 'bogen', '+1 Arbeit für Wachen'],
   feierliche_bestattung: ['Feierliche Bestattung', 'archiv', '+1 Kultur im Heiligtum'],
-  eisenverarbeitung: ['Eisenverarbeitung', 'belagerung', 'Eisen sichtbar · +1 Arbeit für Katapulte'],
-  mathematik: ['Mathematik', 'optik', '+1 Wissen im Observatorium'],
+  eisenverarbeitung: ['Eisenverarbeitung', 'belagerung', 'Eisen sichtbar · +1 Arbeit für Wachen und Katapulte'],
+  mathematik: ['Mathematik', 'optik', '+1 Wissen im Observatorium · +1 Arbeit für Katapulte'],
   bauwesen: ['Bauwesen', 'belagerung', '+2 Arbeit für Stadtmauern'],
   waehrung: ['Währung', 'gilde', '+1 Gold im Markt'],
   schrift: ['Schrift', 'schriftrollen', 'Grundlage von Recht und Literatur'],
@@ -92,8 +92,8 @@ const ancient = {
 export const techLabel = id => ancient[id]?.[0] ?? id
 
 export const TECH_IMAGES = Object.freeze({
-  ...Object.fromEntries(Object.entries(ancient).map(([id, [, image]]) =>
-    [id, '/assets/images/tech-' + image + '.webp'])),
+  ...Object.fromEntries(Object.keys(ancient).map(id =>
+    [id, '/assets/images/tech-' + id + '.webp'])),
   Bogen: '/assets/images/tech-bogen.webp',
   Archiv: '/assets/images/tech-archiv.webp',
   Gilde: '/assets/images/tech-gilde.webp',
@@ -147,12 +147,23 @@ export function techIllustrationSvg(name) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
+export function setTechArtwork(img, artwork) {
+  const sources = [...new Set([artwork.src, artwork.alternate, artwork.fallback].filter(Boolean))]
+  function next() {
+    const src = sources.shift()
+    img.onerror = sources.length ? next : null
+    img.src = src
+  }
+  next()
+}
+
 export function techArtwork(name) {
   const fallback = techIllustrationSvg(name)
   const image = TECH_IMAGES[name] || null
   const flavor = TECH_THEMES[name]?.[3] || 'Antike Wissensstufe deines Reiches.'
   return {
     src: image || fallback,
+    alternate: ancient[name] ? '/assets/images/tech-' + ancient[name][1] + '.webp' : null,
     image,
     fallback,
     flavor,

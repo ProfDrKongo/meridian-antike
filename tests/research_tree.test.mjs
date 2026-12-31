@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {
-  TECH_IMAGES,
+  TECH_IMAGES, setTechArtwork,
   activeResearchChain,
   describeTechDetails,
   planResearchPath,
@@ -155,4 +155,58 @@ test('Science menu and F6 council CSS preserve aspect ratio, queue path styling,
   assert.match(styleCss, /\.science-detail-flavor\s*\{[^}]*overflow-wrap:\s*anywhere/)
   assert.match(styleCss, /\.science-detail-effects\s+li\s*\{[^}]*overflow-wrap:\s*anywhere/)
   assert.match(councilCss, /\.council\s+\.science-shell\s*\{[^}]*overflow-y:\s*auto/)
+})
+
+test('Antike – alle Reiche haben freie Kartenplätze, gerichtete Pfeile und lokale Bilder', () => {
+  const branch = {
+    bronzeverarbeitung: [1, []],
+    steinmetzkunst: [1, []],
+    alphabet: [1, []],
+    keramik: [1, []],
+    rad: [1, []],
+    ehrenkodex: [1, []],
+    feierliche_bestattung: [1, []],
+    eisenverarbeitung: [1, ["bronzeverarbeitung"]],
+    mathematik: [1, ["steinmetzkunst"]],
+    bauwesen: [1, ["eisenverarbeitung","mathematik"]],
+    waehrung: [1, ["mathematik"]],
+    schrift: [1, ["alphabet"]],
+    philosophie: [1, ["schrift"]],
+    gesetzgebung: [1, ["schrift"]],
+    literatur: [1, ["schrift"]],
+    kartenanfertigung: [1, ["schrift","keramik"]],
+    mystik: [1, ["feierliche_bestattung"]],
+    polytheismus: [1, ["mystik"]],
+    republik: [1, ["philosophie","gesetzgebung"]],
+    monarchie: [1, ["ehrenkodex","polytheismus"]],
+    Reiterei: [18, ['rad']],
+  }
+  const {images} = JSON.parse(fs.readFileSync(path.join(root, 'assets/images/manifest.json'), 'utf8'))
+  for (const id of Object.keys(branch).filter(key => key !== 'Reiterei')) {
+    const art = techArtwork(id)
+    const entry = images['tech-' + id]
+    assert.equal(entry.file, 'tech-' + id + '.webp')
+    const img = {}
+    setTechArtwork(img, art)
+    assert.equal(img.src, '/assets/images/' + entry.file)
+    img.onerror()
+    assert.equal(img.src, entry.fallback)
+    assert.ok(fs.existsSync(path.join(root, img.src)))
+    img.onerror()
+    assert.match(img.src, /^data:image\/svg/)
+    assert.equal(img.onerror, null)
+  }
+  for (const unique of ['Wagenbau', 'Reichsstraße', 'Mechanik', 'Schriftrollen', 'Kalenderkunde']) {
+    const catalog = {...makeCatalog(unique), ...branch}
+    const {nodes, edges} = researchLayout(catalog)
+    assert.equal(nodes.length, 29)
+    assert.equal(new Set(nodes.map(n => [n.col,n.row].join())).size, nodes.length)
+    for (const {name, col} of nodes) {
+      const incoming = edges.filter(e => e.to === name)
+      assert.deepEqual(incoming.map(e => e.from), catalog[name][1])
+      assert.ok(incoming.every(e => nodes.find(n => n.name === e.from).col < col))
+      const src = techArtwork(name).src
+      assert.ok(src.endsWith('.webp') && fs.existsSync(path.join(root, src)), name)
+    }
+  }
 })

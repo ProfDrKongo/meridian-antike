@@ -620,8 +620,9 @@ def expand(w, c, plan):
             ]
             if c == "E" or _aggression(w, c) >= 0.6 and mode in ("ATTACK", "DEFEND"):
                 research_order[1:1] = ["Bogen", SPECIAL[c]["tech"]]
-            research_order.extend(a["tech"] for a in choices)
-            action = min(choices, key=lambda a: research_order.index(a["tech"]))
+            # Equal priority keeps the stable catalog order for optional branches.
+            priority = {name: i for i, name in reversed(list(enumerate(research_order)))}
+            action = min(choices, key=lambda a: priority.get(a["tech"], len(research_order)))
         elif kind == "PRODUCE" and not order:
             action = _production(scratch, c, mode, choices)
         if action:

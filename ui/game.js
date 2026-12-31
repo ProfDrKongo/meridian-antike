@@ -14,11 +14,11 @@ import {
   planResearchPath,
   removeQueuedTechAction,
   requiresFirstResearch,
-  researchLayout, techLabel,
+  researchLayout, techLabel, setTechArtwork,
   techArtwork,
   techIcon,
   techStatus,
-} from './research-tree.mjs?v=science5'
+} from './research-tree.mjs?v=science7'
 import {routeIndex, routeContactKey, routeBorderOpen, adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes4'
 import {productionQueue} from './city-menus.mjs?v=citymenu2'
 import {
@@ -4169,7 +4169,7 @@ function showRules() {
       const [,, damage, range, need] = values
       return [name, cost(values) + ' · ' + damage + ' Schaden · Reichweite ' + range + prereq(need ? [need] : [])]
     })],
-    ['Forschung · ' + profileName(viewer()), Object.entries(state.tech).map(([name, [knowledge, needs]]) => [name, knowledge + ' Wissen' + prereq(needs)])],
+    ['Forschung · ' + profileName(viewer()), Object.entries(state.tech).map(([name, [knowledge, needs]]) => [techLabel(name), knowledge + ' Wissen' + prereq(needs.map(techLabel))])],
     ['Doktrinen', Object.values(state.profiles).map(profile => [(profile.leader ? profile.leader + ' (' + profile.name + ')' : profile.name), profile.style])]
   ]
   for (const [title, rows] of stock) {
@@ -4719,12 +4719,9 @@ function renderScienceMenu() {
 
     const artWrap = add(mainEl, 'span', undefined, 'tech-art-wrap')
     const artImg = add(artWrap, 'img', undefined, 'tech-art')
-    artImg.src = detail.artwork.src
+    setTechArtwork(artImg, detail.artwork)
     artImg.alt = ''
     artImg.decoding = 'async'
-    artImg.onerror = () => {
-      if (artImg.src !== detail.artwork.fallback) artImg.src = detail.artwork.fallback
-    }
 
     const metaWrap = add(mainEl, 'span', undefined, 'tech-card-meta')
     add(metaWrap, 'strong', techLabel(name))
@@ -4793,13 +4790,10 @@ function renderScienceMenu() {
     panel.setAttribute('aria-label', 'Technologie-Details: ' + info.name)
 
     const artLarge = add(panel, 'img', undefined, 'science-detail-art')
-    artLarge.src = info.artwork.src
-    artLarge.alt = 'Illustration · ' + info.name
+    setTechArtwork(artLarge, info.artwork)
+    artLarge.alt = 'Illustration · ' + techLabel(info.name)
     artLarge.width = 116
     artLarge.height = 116
-    artLarge.onerror = () => {
-      if (artLarge.src !== info.artwork.fallback) artLarge.src = info.artwork.fallback
-    }
 
     const content = add(panel, 'div', undefined, 'science-detail-content')
     const headRow = add(content, 'div', undefined, 'science-detail-head')

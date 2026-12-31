@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## Antike Forschung
+
+- Alle 20 neuen Technologien haben eigene Illustrationen für Karten und Detailansicht. Bei Ladefehlern folgen ein thematisch passendes Bestandsbild und zuletzt das SVG-Symbol.
+
+- 20 zusätzliche Technologien und der neue Pfad vom Rad zur Reiterei erweitern den Forschungsbaum. Republik und Monarchie sind freiwillige Endknoten.
+- Neue Partien zeigen unerschlossene Eisen- und Pferdevorkommen nach der passenden Entdeckung. Keramik, Kartenanfertigung und Gesetzgebung stärken Vorräte, Häfen und Fernstädte.
+- Ältere Spielstände und Replays behalten ihren Forschungsbaum. Die Siegoption für Signal und die Kalenderkunde der Maya bleiben erhalten.
+
 ## Kartenlicht und Sprite-Import
 
 - Sonne und Wasserreflexe folgen derselben Richtung. Kontaktverschattung, Luftperspektive, Küstenschaum und weichere Kulturgrenzen verbessern die Kartenansicht.

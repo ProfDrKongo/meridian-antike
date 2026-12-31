@@ -1941,7 +1941,11 @@ def income(w,t, *, base=False):
     project = t.get("build")
     if project == "Wache" and "ehrenkodex" in tech:
         result[1] += 1
-    if project == "Katapult" and "eisenverarbeitung" in tech:
+    if project == "Streitwagen" and "rad" in tech:
+        result[1] += 1
+    if project == "Katapult" and "mathematik" in tech:
+        result[1] += 1
+    if project in ("Katapult", "Wache") and "eisenverarbeitung" in tech:
         result[1] += 1
     if project == "Stadtmauer" and "bauwesen" in tech:
         result[1] += 2
