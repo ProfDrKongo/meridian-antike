@@ -4,7 +4,7 @@ from collections import deque
 from engine import resources
 from engine.ai_sites import _unsafe_cells
 from engine.game import (
-    borders, distance_on, improvement_at, neighbors, owned, pair, passable, sight, unit_can_enter,
+    CIVILIAN_UNITS, borders, distance_on, unit_max_hp, improvement_at, neighbors, owned, pair, passable, sight, unit_can_enter,
 )
 from rules.catalog import is_water_unit
 
@@ -19,6 +19,9 @@ def fleet_project(w, c, mode, kinds, visible):
             u["p"] in visible and is_water_unit(u["k"]) and pair(c, u["c"]) in w["wars"]
             for u in w["units"].values()):
         projects.update(Kriegsgaleone=1, Galeere=2)
+    if mode == "ATTACK" and any(c in war for war in w["wars"]) and "Großtransporter" not in kinds:
+        if sum(k in ("Holkan", "Schütze", "Wache", "Katapult", "Makkabäer", "Unsterbliche") for k in kinds) >= 3:
+            projects["Großtransporter"] = 4
     if mode == "EXPAND" and "Siedler" in kinds and "Großtransporter" not in kinds:
         projects["Großtransporter"] = 3
     if any(resources.marine_resource(w, p) for p in sea):
@@ -50,7 +53,67 @@ def _route(w, c, ship, moves, visible, land, unsafe, goals):
     return None
 
 
-def naval_action(w, c, options, mode="EXPAND"):
+def _reinforce(w, c, target, fleet, visible, land, unsafe, options):
+    """Ferry spare troops only to a visible front across a water barrier."""
+    goals = {t["p"] for t in w["cities"].values() if t["p"] in visible
+             and (not target or t["c"] == target) and pair(c, t["c"]) in w["wars"]}
+    if not goals:
+        return None
+
+    def soldier(uid):
+        u = w["units"][uid]
+        return (u["k"] not in CIVILIAN_UNITS and not is_water_unit(u["k"])
+                and u["hp"] * 2 > unit_max_hp(u) and not u.get("fortified"))
+
+    def distance(p):
+        return min(distance_on(w, p, q) for q in goals)
+
+    # Work backwards over safe landing beaches, then use validated first hops.
+    beaches = {p for p in visible - unsafe if passable(w, p) and 0 < distance(p) <= 2
+               and (p not in land or pair(c, land[p][1]) in w["wars"])}
+    for uid, ship in sorted(fleet.items()):
+        cargo = ship.get("cargo_ids", ())
+        if not cargo or not all(soldier(i) for i in cargo):
+            continue
+        landings = [a for a in options if a["type"] == "DISEMBARK_ALL" and a["ship"] == uid
+                    and a["to"] in beaches]
+        if landings:
+            return min(landings, key=lambda a: (distance(a["to"]), a["to"]))
+        moves = {a["to"]: a for a in options if a["type"] == "MOVE" and a["unit"] == uid}
+        approaches = {q for p in beaches for q in neighbors(w, p)}
+        move = _route(w, c, ship, moves, visible, land, unsafe, approaches)
+        if move:
+            return move
+    if not beaches:
+        return None
+    for a in options:
+        if a["type"] != "EMBARK" or not soldier(a["unit"]):
+            continue
+        ship = fleet[a["ship"]]
+        start = w["units"][a["unit"]]["p"]
+        if ship["k"] != "Großtransporter" or ship.get("cargo_ids") or start in unsafe or distance(start) <= 2:
+            continue
+        if str(start) in w["cities"] and not any(
+                i != a["unit"] and u["p"] == start and not u.get("loaded_in")
+                and not is_water_unit(u["k"]) and u["k"] not in CIVILIAN_UNITS
+                for i, u in owned(w, c, "units").items()):
+            continue
+        # Do not board when the same landing area can be reached overland.
+        reached = {start}
+        queue = deque([start])
+        while queue and not beaches.intersection(reached):
+            for p in neighbors(w, queue.popleft()):
+                if p in visible and p not in reached and passable(w, p):
+                    reached.add(p)
+                    queue.append(p)
+        if not beaches.intersection(reached):
+            moves = {m["to"]: m for m in options if m["type"] == "MOVE" and m["unit"] == a["ship"]}
+            if _route(w, c, ship, moves, visible, land, unsafe, {q for p in beaches for q in neighbors(w, p)}):
+                return a
+    return None
+
+
+def naval_action(w, c, options, mode="EXPAND", target=None):
     fleet = {i: u for i, u in owned(w, c, "units").items() if is_water_unit(u["k"])}
     if not fleet:
         return None
@@ -66,6 +129,10 @@ def naval_action(w, c, options, mode="EXPAND"):
                 return a
     land = borders(w)
     unsafe = _unsafe_cells(w, c, visible)
+    if mode == "ATTACK":
+        order = _reinforce(w, c, target, fleet, visible, land, unsafe, options)
+        if order:
+            return order
     occupied = {u["p"] for u in w["units"].values() if not u.get("loaded_in")}
     sites = {p for p in visible - unsafe if p not in land and p not in occupied and passable(w, p)
              and all(distance_on(w, p, t) >= 3 for t in towns)}

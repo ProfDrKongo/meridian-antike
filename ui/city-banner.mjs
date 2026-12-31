@@ -49,8 +49,15 @@ function roundedRightRect(ctx, x, y, w, h, r) {
   ctx.closePath()
 }
 
+// Only public map attributes, never foreign production or food stockpiles.
+export function visibleCityFields(view, ref) {
+  const stats = view.visibleCityStats?.[ref]
+  return {pop: stats?.pop, stage: stats?.stage}
+}
+
 export function formatCityBanner(piece, {showCulture = false, town = null} = {}) {
-  const popText = String(Math.max(1, Number(piece?.pop) || 1))
+  const population = Number(piece?.pop)
+  const popText = Number.isSafeInteger(population) && population > 0 ? String(population) : '?'
   const isCapital = Boolean(piece?.capital)
   const prefix = piece?.golden ? '☀ ' : piece?.festival ? '✦ ' : ''
   const nameText = prefix + (piece?.name || 'Stadt')

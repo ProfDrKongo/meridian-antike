@@ -325,6 +325,19 @@ export function resolveMapSprite(kind, civ = null) {
   return Object.hasOwn(MAP_UNIT_SPRITES, normKind) ? MAP_UNIT_SPRITES[normKind] : null
 }
 
+// Only skip the model when this exact faction and class can already be painted.
+// A shared trireme becoming ready must not hide a still-loading Maya hull.
+export function readySpriteKinds(pieces, loaded) {
+  const keys = new Set()
+  for (const piece of pieces) {
+    const key = piece.c + ':' + piece.k
+    if (keys.has(key)) continue
+    const entry = resolveMapSprite(piece.k, piece.c)
+    if (entry && loaded(entry)) keys.add(key)
+  }
+  return keys
+}
+
 export function allMapSpriteEntries() {
   const entries = []
   for (const [civ, units] of Object.entries(CIV_UNIT_SPRITES)) {

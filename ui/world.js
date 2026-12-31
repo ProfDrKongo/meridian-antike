@@ -3,15 +3,15 @@ import {softwareRenderer} from './world-software.js'
 import {climate} from './world-climate.js'
 import {resources, visibleResources} from './resources.mjs?v=marine1'
 import {routes} from './world-routes.js?v=8'
-import {unitAnimator, poseTexture, sheetFrame, UNIT_SHEETS} from './world-unit-anim.mjs?v=4'
+import {unitAnimator, poseTexture, sheetFrame, UNIT_SHEETS, impactDuration} from './world-unit-anim.mjs?v=5'
 import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
-import {paintUnit} from './world-unit-paint.mjs?v=3'
+import {paintUnit} from './world-unit-paint.mjs?v=4'
 import {terrain} from './world-terrain.js?v=terrain1'
 import {models} from './world-models.js?v=civ6'
-import {drawCityBanner} from './city-banner.mjs?v=civ5'
+import {drawCityBanner} from './city-banner.mjs?v=civ6'
 import {nature} from './world-nature.js?v=terrain1'
 import {loadGrove} from './world-grove.js?v=flight'
-import {SHARED_SPRITE_UNITS, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites5'
+import {readySpriteKinds, allMapSpriteEntries, computeSpriteDrawRect, resolveMapSprite, unitSpriteSlot} from './world-sprites.mjs?v=sprites6'
 
 const clamp = T.MathUtils.clamp
 const squareOffsets = [[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>pair.map(v=>v*Math.sqrt(3)/2))
@@ -114,10 +114,9 @@ export function createWorld(host, fallback, forceCPU=false) {
   const vegetation = new T.Group(), land = new T.Group(), armies = new T.Group()
   scene.add(land,vegetation,armies)
   let data,cells,ground,flora,actors,forestKey,landKey,armyKey,loop,last=0,dirty=true
-  let spriteRevision=0, loadedSpriteKey=''
+  let spriteDirty=false
   const spriteCache=new Map()
   const spriteEntries=allMapSpriteEntries()
-  const sharedSpriteSet=new Set(SHARED_SPRITE_UNITS)
   function loadSpriteUrl(url,fallbackUrl){
     if(!url || typeof Image==='undefined') return null
     if(spriteCache.has(url)) return spriteCache.get(url)
@@ -125,16 +124,14 @@ export function createWorld(host, fallback, forceCPU=false) {
     const record={img,failed:false}
     img.decoding='async'
     img.onload=()=>{
-      spriteRevision++
-      armyKey=null
+      spriteDirty=true
       dirty=true
     }
     img.onerror=()=>{
       record.failed=true
       if(fallbackUrl && fallbackUrl!==url){
         loadSpriteUrl(fallbackUrl)
-        spriteRevision++
-        armyKey=null
+        spriteDirty=true
         dirty=true
       }
     }
@@ -161,14 +158,15 @@ export function createWorld(host, fallback, forceCPU=false) {
     }
     return null
   }
-  function readySpriteKinds(){
-    const kinds=new Set()
-    for(const {kind,civ,entry} of spriteEntries){
-      if(!loadedSpriteImage(entry)) continue
-      if(civ) kinds.add(`${civ}:${kind}`)
-      else if(sharedSpriteSet.has(kind)) kinds.add(kind)
-    }
-    return kinds
+  function refreshActors() {
+    spriteDirty=false
+    const readyKinds=readySpriteKinds(data.pieces, loadedSpriteImage)
+    const nextSpriteKey=[...readyKinds].sort().join(',')
+    const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources,nextSpriteKey])
+    if(armyKey===units) return
+    release(armies)
+    actors=models(T,armies,{...data,skipSpriteUnits:readyKinds},cells,ground.height)
+    armyKey=units
   }
   let w,h,scale,cx,cz,angle,zoom,grid=false,cursor=-1,hover=-1
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -260,6 +258,12 @@ export function createWorld(host, fallback, forceCPU=false) {
   function point(x,z,lift=0){
     vec.set(x,ground.height(x,z)+lift,z).project(camera)
     return [(1+vec.x)*w/2,(1-vec.y)*h/2]
+  }
+  function combatDistance(cell){
+    const c=cells?.[cell]
+    if(!c || !w || !h || !ground) return 0
+    const [x,y]=point(c.x,c.z)
+    return Math.hypot(2*x/w-1,2*y/h-1)
   }
   function line(color,width){
     ctx.strokeStyle=color
@@ -456,31 +460,43 @@ export function createWorld(host, fallback, forceCPU=false) {
       if(!spriteStacks.has(p.p)) spriteStacks.set(p.p,[])
       spriteStacks.get(p.p).push(p)
     }
-    const drawList=[]
+    const anchors=new Map()
     for(const [cellIdx,stack] of spriteStacks){
       const c=cells[cellIdx], inside=cityCells.has(cellIdx)
+      if(stack.length>5){
+        const fighting=p=>['attack','hit','death'].includes(animation.poses.get(p.id).state)
+        stack.sort((a,b)=>Number(fighting(b))-Number(fighting(a)))
+      }
+      stack.slice(0,5).forEach((p,i)=>{
+        const slot=unitSpriteSlot(i,stack.length,inside)
+        const shift=shifts?.get(p.id)
+        const offset=shift?.modelOnly?null:shift?.offset
+        const pos=point(c.x+slot.dx+(offset?.x||0),c.z+slot.dz+(offset?.z||0),.04)
+        anchors.set(p.id,{pos,slot})
+      })
+    }
+    const drawList=[]
+    for(const stack of spriteStacks.values()){
       const visible=stack.slice(0,5)
-      visible.forEach((p,i)=>{
+      visible.forEach(p=>{
         const entry=resolveMapSprite(p.k,p.c)
         const base=animation.poses.get(p.id)
-        const pose={...base, target:base.target ? point(base.target.x,base.target.z,.04) : null}
+        const {pos:[sx,sy],slot}=anchors.get(p.id)
+        const target=base.target ? anchors.get(base.targetId)?.pos || point(base.target.x,base.target.z,.04) : null
+        const pose={...base, target}
+        if(target) pose.facing=Math.sign(target[0]-sx) || base.facing
         if(base.elapsed<0) pose.state='idle'
         let img=loadedSpriteImage(entry)
-        const sheet=(UNIT_SHEETS[p.c+':'+p.k] || UNIT_SHEETS[p.k])?.[pose.state]
+        const sheet=UNIT_SHEETS[p.c+':'+p.k]?.[pose.state] || UNIT_SHEETS[p.k]?.[pose.state]
         if(sheet && img && !pose.reduced){
           const strip=loadSpriteUrl(sheet.src)?.img
           pose.frame=strip?.complete && sheetFrame(sheet,strip,pose.progress,pose.elapsed)
           if(pose.frame) img=strip
         }
-        if(img && entry?.nativeFacing && !pose.frame && !spriteCache.get(entry.src)?.failed){
+        if(img){
           img=poseTexture(base,img,pose.state)
-          pose.nativeFacing=entry.nativeFacing
+          if(!pose.frame && !spriteCache.get(entry.src)?.failed) pose.nativeFacing=entry.nativeFacing
         }
-        const slot=unitSpriteSlot(i,visible.length,inside)
-        const shift=pose.state==='move' && shifts?.get(p.id)?.offset
-        const wx=c.x+slot.dx+(shift?.x||0)
-        const wz=c.z+slot.dz+(shift?.z||0)
-        const [sx,sy]=point(wx,wz,.04)
         const color=data.colors[p.c] || '#eed7a6'
         if(!img){
           if(pose.state!=='idle') paintUnit(ctx,{sx,sy,p,slot},pose,scale)
@@ -518,16 +534,23 @@ export function createWorld(host, fallback, forceCPU=false) {
       if(!c) continue
       const city=p.k==='Stadt'
       if(city){cityOverlays.push({p,c});continue}
-      const offset=shifts?.get(p.id)?.offset
-      const [x,y]=offset?point(c.x+offset.x,c.z+offset.z):point(c.x,c.z)
+      const anchor=anchors.get(p.id)
+      if(!anchor) continue
+      const [x,y]=anchor.pos
+      const hit=animation.strikes.get(p.id)
+      const hp=hit?.elapsed<0 ? hit.hp : p.hp
       const color=data.colors[p.c] || '#eed7a6'
-      const base=y-.68*scale
+      const base=y-.68*scale*anchor.slot.unitScale
       const length=18
       const top=base
       ctx.fillStyle='#06121d'
       ctx.fillRect(x-length/2-1,top-1,length+2,4)
-      ctx.fillStyle=p.hp<p.maxHp*.4?'#ff855a':color
-      ctx.fillRect(x-length/2,top,length*clamp(p.hp/p.maxHp,0,1),2)
+      if(hit?.elapsed>=0){
+        ctx.fillStyle='#ffae91'
+        ctx.fillRect(x-length/2,top,length*clamp(hit.hp/p.maxHp,0,1),2)
+      }
+      ctx.fillStyle=hp<p.maxHp*.4?'#ff855a':color
+      ctx.fillRect(x-length/2,top,length*clamp(hp/p.maxHp,0,1),2)
       if(isNavalUnitKind(p.k)){
         ctx.save()
         ctx.fillStyle='#132e40'
@@ -544,9 +567,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         ctx.restore()
       }
       if(p.fortified){
-        const fx=c.x+(offset?.x||0), fz=c.z+(offset?.z||0)
-        const [ux,uy]=point(fx,fz,.02)
-        fortificationBadge(ux+.43*scale,uy+.12*scale,clamp(scale*.2,7,11))
+        fortificationBadge(x+.43*scale,y+.12*scale,clamp(scale*.2,7,11))
       }
       if(data.readyCells.includes(p.p)){
         ctx.beginPath()
@@ -566,8 +587,14 @@ export function createWorld(host, fallback, forceCPU=false) {
     for(const {p,c} of cityOverlays){
       const [x,y]=point(c.x,c.z)
       const color=data.colors[p.c] || '#eed7a6'
+      const hit=animation.strikes.get(p.id)
+      if(hit?.elapsed>=0){
+        const age=hit.elapsed/impactDuration
+        groundRing(c,.58+.35*age,hit.captured?'#ffdf95':'#ffa28f',3,1-age,.15)
+      }
       drawCityBanner(ctx,{
-        x, y:y+.56*scale, scale, color, piece:p,
+        x, y:y+.56*scale, scale, color,
+        piece:hit?.elapsed<0 && !hit.captured ? {...p,hp:hit.hp} : p,
         showCulture, town:data.culture?.towns?.[p.p] || null,
         ready:data.readyCells.includes(p.p),
         canvasWidth:w, canvasHeight:h,
@@ -665,6 +692,7 @@ export function createWorld(host, fallback, forceCPU=false) {
         const age = nowMs - item.start
         if (age >= dur) continue
         alive.push(item)
+        if(age<0) continue
         const c = cells[item.cell]
         if (!c) continue
         const u = clamp(age / dur, 0, 1)
@@ -702,6 +730,7 @@ export function createWorld(host, fallback, forceCPU=false) {
       const t=reduced.matches?0:now/1000
       if(flight) flyOver(now)
       if(dirty) view()
+      if(spriteDirty) refreshActors()
       ground.animate?.(t)
       shifts=animation.advance(dt,reduced.matches,angle)
       const light=atmosphere(t)
@@ -719,19 +748,6 @@ export function createWorld(host, fallback, forceCPU=false) {
     const before=data
     const turnChanged=before && before.turn!==next.turn
     data=next
-    if (fresh) {
-      floaters = []
-      lastFeedbackSeq = next.feedback?.seq || 0
-    } else if (next.feedback && next.feedback.seq && next.feedback.seq !== lastFeedbackSeq) {
-      lastFeedbackSeq = next.feedback.seq
-      const counts = new Map()
-      const start = performance.now()
-      for (const item of next.feedback.items || []) {
-        const stack = counts.get(item.cell) || 0
-        counts.set(item.cell, stack + 1)
-        floaters.push({...item, start, offsetY: stack * 22})
-      }
-    }
     hover=-1
     frame.querySelector('output').textContent=''
     resourceButton.hidden=!data.resources
@@ -791,15 +807,26 @@ export function createWorld(host, fallback, forceCPU=false) {
     }
     animation.sync(before,data,cells,reduced.matches)
     shifts=animation.advance(0,reduced.matches,angle)
-    const readyKinds=readySpriteKinds()
-    const nextSpriteKey=[...readyKinds].sort().join(',')
-    const units=JSON.stringify([data.pieces,data.improvements,data.roads,data.resources,nextSpriteKey,spriteRevision])
-    if(armyKey!==units || loadedSpriteKey!==nextSpriteKey){
-      release(armies)
-      actors=models(T,armies,{...data,skipSpriteUnits:readyKinds},cells,ground.height)
-      armyKey=units
-      loadedSpriteKey=nextSpriteKey
+    if(fresh || before.turn>next.turn ||
+        (before.turn===next.turn && (before.plan?.length||0)>(next.plan?.length||0))){
+      floaters=[]
+      lastFeedbackSeq=next.feedback?.seq || 0
+    }else if(next.feedback?.seq && next.feedback.seq!==lastFeedbackSeq){
+      lastFeedbackSeq=next.feedback.seq
+      const counts=new Map()
+      const now=performance.now()
+      const delays=new Map()
+      for(const hit of animation.strikes.values()){
+        delays.set(hit.cell,Math.max(delays.get(hit.cell)||0,-hit.elapsed*1000))
+      }
+      for(const item of next.feedback.items || []){
+        const stack=counts.get(item.cell) || 0
+        counts.set(item.cell,stack+1)
+        const start=now+(delays.get(item.cell)||0)
+        floaters.push({...item,start,offsetY:stack*22})
+      }
     }
+    refreshActors()
     if(flight && data.focus === true && cells[data.selected]) stopFlight()
     if(!flight && data.focus && cells[data.selected]){
       const cell=cells[data.selected]
@@ -1165,5 +1192,5 @@ export function createWorld(host, fallback, forceCPU=false) {
     release(scene)
     renderer.dispose()
   }
-  return {draw,pause,dispose,snapshotCity}
+  return {draw,pause,dispose,snapshotCity,combatDistance}
 }

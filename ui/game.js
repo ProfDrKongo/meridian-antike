@@ -18,7 +18,7 @@ import {
   techIcon,
   techStatus,
 } from './research-tree.mjs?v=science3'
-import {adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes3'
+import {routeIndex, routeContactKey, routeBorderOpen, adjacentCells, extendPath, findPath, hexStepByNumpad, numpadCommand, selectPathMove} from './unit-routes.mjs?v=routes4'
 import {productionQueue} from './city-menus.mjs?v=citymenu2'
 import {
   advanceTurnUnitCycle,
@@ -61,7 +61,7 @@ import {
   estimateCombatPreview,
   extractMapFeedback,
   summarizeAiTurn,
-} from './combat-feedback.mjs?v=combat3'
+} from './combat-feedback.mjs?v=combat4'
 import {
   MAX_STACK_MOVE,
   buildStackFortifyActions,
@@ -101,7 +101,8 @@ import {
   resolveProjectInfoBuildAction,
 } from './project-info.mjs?v=info5'
 import {renderBuildRecommendations} from './city-recommendations.mjs?v=3'
-import {createWorld} from './world.js?v=maps10'
+import {visibleCityFields} from './city-banner.mjs?v=civ6'
+import {createWorld} from './world.js?v=maps12'
 import {terrainColors, terrainLabel, terrainLegend, terrainNotes} from './terrain-info.mjs?v=terrain3'
 import {showCourt, showHighCity, highOrder, monumentIcon, formatVictoryRules} from './high-cultures.mjs?v=polish4'
 import {appendRelations} from './relation-panel.mjs?v=relations1'
@@ -496,10 +497,8 @@ function routeCanEnter(unitId, cell) {
   const unit = state.v.units?.[unitId]
   if (!unit || unit.loaded_in) return false
   if (cell === unit.p) return true
-  const tileKindMap = new Map([
-    ...(state.v.exploredTiles || []).map(([index, kind]) => [index, kind]),
-    ...(state.v.tiles || []).map(([index, kind]) => [index, kind]),
-  ])
+  if (!routeBorderOpen(state.v, unit, cell, WATER_UNITS.has(unit.k))) return false
+  const tileKindMap = routeIndex(state.v).terrain
   const terrain = tileKindMap.get(cell)
   if (WATER_UNITS.has(unit.k)) {
     if (terrain === 'Meer' && !unit.ocean_capable && !state.v.coast?.includes(cell)) return false
@@ -520,10 +519,6 @@ function routeCanEnter(unitId, cell) {
   }
   for (const [id, other] of Object.entries(state.v.units || {})) {
     if (id !== unitId && !other.loaded_in && other.p === cell && other.c !== unit.c) return false
-  }
-  for (const [id, realm, position] of state.v.visibleEnemies || []) {
-    if (position === cell && !id.startsWith('cities:')) return false
-    if (position === cell && id.startsWith('cities:') && realm !== unit.c && !WATER_UNITS.has(unit.k)) return false
   }
   const city = Object.values(state.v.cities || {}).find(item => item.p === cell)
   return !city || city.c === unit.c
@@ -580,7 +575,7 @@ function reconcileUnitRoutes() {
   for (const unitId of Object.keys(unitRoutes).sort()) {
     const route = unitRoutes[unitId]
     const unit = state.v.units?.[unitId]
-    if (!unit || unit.c !== state.player) {
+    if (!unit || unit.loaded_in || unit.c !== state.player) {
       delete unitRoutes[unitId]
       changed = true
       continue
@@ -593,6 +588,8 @@ function reconcileUnitRoutes() {
     if (Number.isInteger(route.lastPosition) && selected === route.lastPosition) selected = unit.p
     if (route.lastPosition !== unit.p) changed = true
     route.lastPosition = unit.p
+    const contact = routeContact(unitId)
+    if (route.paused || (contact && contact !== route.acknowledgedContact)) continue
     const offset = route.path.indexOf(unit.p)
     const remaining = offset >= 0 ? route.path.slice(offset) : null
     if (!routePathValid(unitId, remaining)) {
@@ -638,6 +635,7 @@ function resumeUnitRoute(unitId) {
   const route = unitRoutes[unitId]
   if (!route) return
   route.paused = false
+  route.acknowledgedContact = routeContact(unitId)
   delete route.pauseReason
   routeBatchBlocked = false
   saveUnitRoutes()
@@ -651,16 +649,17 @@ function resumeUnitRoute(unitId) {
 function setUnitRoute(unitId, path, invalid = false) {
   const unit = state.v.units?.[unitId]
   if (!human() || !atLiveTurn() || !unit || path.length < 2) return false
-  if (invalid) {
-    write('msg', 'Route abgebrochen: Das gezogene Zielfeld ist nicht erreichbar.')
-    return true
-  }
+
   const destination = path[path.length - 1]
   const direct = options().find(action =>
     action.unit === unitId && (action.type === 'MOVE' || action.type === 'ATTACK') &&
     resolveTargetCell(action) === destination
   )
-  if (path.length === 2 && direct) return false
+  if (direct && (direct.type === 'ATTACK' || path.length === 2)) return false
+  if (invalid) {
+    write('msg', 'Route abgebrochen: Das gezogene Zielfeld ist nicht erreichbar.')
+    return true
+  }
   const route = routePathValid(unitId, path)
     ? path
     : findPath(routeGrid(), unit.p, destination, cell => routeCanEnter(unitId, cell))
@@ -683,14 +682,9 @@ function extendUnitRoute(unitId, path, destination) {
   return extendPath(routeGrid(), path, destination, cell => routeCanEnter(unitId, cell))
 }
 
-function routeHasEnemyContact(unitId) {
+function routeContact(unitId) {
   const unit = state.v.units?.[unitId]
-  if (!unit) return false
-  const neighbors = new Set(adjacentCells(routeGrid(), unit.p))
-  return (state.v.visibleEnemies || []).some(([, realm, position]) =>
-    realm !== unit.c && neighbors.has(position) &&
-    (realm === 'X' || (state.v.wars || []).some(pair => pair.includes(unit.c) && pair.includes(realm)))
-  )
+  return unit && routeContactKey(state.v, routeGrid(), unit, currentTurnKey())
 }
 
 const currentTurnKey = (s = state) => s ? [s.game, s.round, s.active].join(':') : null
@@ -771,7 +765,8 @@ function dispatchUnitRoutes() {
     const route = unitRoutes[unitId]
     const unit = state.v.units?.[unitId]
     if (!unit || route.paused) continue
-    if (routeHasEnemyContact(unitId)) {
+    const contact = routeContact(unitId)
+    if (contact && contact !== route.acknowledgedContact) {
       route.paused = true
       route.pauseReason = 'contact'
       route.lastPosition = unit.p
@@ -801,6 +796,7 @@ function dispatchUnitRoutes() {
       continue
     }
     if (reservedTargets.has(selectedMove.action.to)) continue
+    delete route.acknowledgedContact
     route.path = selectedMove.path
     route.lastPosition = unit.p
     reservedTargets.add(selectedMove.action.to)
@@ -1032,15 +1028,17 @@ async function run(fn, routeBatch = false) {
   window.MeridianScreens.setBusy(true)
   controls()
   $('msg')?.classList.remove('is-error')
-  write('msg', 'Zug wird verarbeitet …')
+  const pendingText = 'Zug wird verarbeitet …'
+  write('msg', pendingText)
   if (!$('start-screen').hidden) window.MeridianScreens.setMessage('Partie wird geladen …', false)
   try {
     await fn()
     $('msg')?.classList.remove('is-error')
-    write('msg', '')
+    if ($('msg').textContent === pendingText) write('msg', '')
   } catch (error) {
     auto = false
     autoBlocked = true
+    unitCycle.pendingAutoAdvanceFrom = null
     if (routeBatch) routeBatchBlocked = true
     if (error?.status === 409) {
       syncDraftPlanWithState(409)
@@ -1156,7 +1154,7 @@ async function newGame(mode, mapSize = state?.map_size || 'medium', mapConfigOve
   planTurnKey = null
   cityMenuNotice = ''
   selected = null
-  window.sfx?.notifyTransition(prev, state)
+  window.sfx?.notifyTransition(prev, state, cell => world?.combatDistance?.(cell))
 }
 
 function start(mode, mapSize) {
@@ -1351,7 +1349,7 @@ function step({manualEndTurn = false} = {}) {
         write('msg', 'KI-Runde: ' + aiTurnDigest.join(' · '))
       }
     }
-    window.sfx?.notifyTransition(prev, state)
+    window.sfx?.notifyTransition(prev, state, cell => world?.combatDistance?.(cell))
   })
 }
 
@@ -1372,7 +1370,7 @@ function preview(actions, routeBatch = false) {
         feedbackSeq += 1
         pendingMapFeedback = feedback
       }
-      window.sfx?.playForAction(added, preView)
+      window.sfx?.playForAction(added, preView, state.v, cell => world?.combatDistance?.(cell))
     }
   }, routeBatch)
 }
@@ -1587,6 +1585,7 @@ function combatPreviewForAction(action, v = state?.v) {
     targetKind,
     target,
     baseDamage,
+    resolvedDamage: v.attackDamage?.[action.unit]?.[action.target],
     attackerRange: state.catalogs?.[attacker.c]?.units?.[attacker.k]?.[3] ?? state.units?.[attacker.k]?.[3],
     attackerTile: attackerTileEntry?.[1] || '',
     targetTile: targetTileEntry?.[1] || '',
@@ -2989,6 +2988,7 @@ function showMap(focus = false) {
       return {
         id, c, p,
         isOwn: false,
+        ...(isCity ? visibleCityFields(v, id) : {}),
         capital: isCity && capitalNames.has(k),
         k: isCity ? 'Stadt' : (k || 'Einheit'),
         name: isCity ? k : undefined,
@@ -3047,7 +3047,7 @@ function showMap(focus = false) {
       return previewPathCache.value
     },
     extendRoute: (unitId, path, destination) => extendUnitRoute(unitId, path, destination),
-    onRouteComplete: (unitId, path) => setUnitRoute(unitId, path),
+    onRouteComplete: setUnitRoute,
     onSelect(index, activate = false, forceSelect = false) {
       const direct = directTargets.get(index)
       if (activate && direct && !busy && plan.length < 8) {

@@ -629,6 +629,17 @@ def strategy_report(w, c, culture_state=None) -> StrategyReport:
             for kind in kinds:
                 grouped.setdefault(kind, []).append(p)
         sites = grouped
+    if any(c in war for war in w["wars"]):
+        from engine.game import borders, unit_max_hp
+        territory = borders(w)
+        deployed = [u for u in units if not u.get("loaded_in")]
+        summary["front"] = dict(
+            wounded=sum(2 * u["hp"] <= unit_max_hp(u) for u in deployed),
+            abroad=sum(territory.get(u["p"], (None, None))[1] not in (None, c) for u in deployed),
+            embarked=len(units) - len(deployed),
+            siege=sum(u["k"] in ("Katapult", "Kriegsgaleone") for u in deployed),
+            ports=sum("Hafen" in t.get("buildings", ()) for t in towns),
+        )
     summary.update(sites=sites, workers=[u["p"] for u in units if u["k"] in ("Bauarbeiter", "Han-Pionier")])
     return StrategyReport(
         me=c, round=w["round"],
@@ -1017,6 +1028,9 @@ async def _plan(w, c, client, timeout, model):
               "Nur JSON: reason kurz auf Deutsch, mode aus available_modes, target null oder "
               "bekannte Reichs-ID für Diplomatie/Angriff bzw. Forschungsziel. ATTACK kann Krieg auslösen."
               + " " + worker_prompt(w,c,strategy=True) + disease_prompt(w) + difficulty)
+    if any(c in war for war in w["wars"]):
+        system += (" Beachte front: Verwundete zurückziehen, bei Überseeangriffen Hafen und Nachschub sichern. "
+                   "Belagerungen mit Katapult oder Kriegsgaleone unterstützen.")
     targets = [k for k in tech_catalog(c) if k not in w["civs"][c]["tech"]]
     system += " RESEARCH: target null oder exakter Name aus " + compact(targets) + ". Voraussetzungen folgen automatisch."
     if w.get("economy_version") == 6:

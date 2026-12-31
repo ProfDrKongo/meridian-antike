@@ -1,6 +1,6 @@
 """One legal tactical order at a time, reevaluated after each simulated action."""
-from engine.game import CIVILIAN_UNITS, distance_on, owned, pair, sight, unit_max_hp
-from rules.catalog import UNITS
+from engine.game import CIVILIAN_UNITS, attack_damage, borders, distance_on, owned, pair, sight, unit_max_hp
+from rules.catalog import UNITS, is_water_unit
 
 
 def _hostiles(w, c, visible):
@@ -31,6 +31,9 @@ def tactical_action(w, c, mode, target, options):
     towns = {t["p"] for t in owned(w, c, "cities").values()}
     visible = sight(w, c)
     enemies = _hostiles(w, c, visible)
+    territory = borders(w)
+    ports = {t["p"] for t in owned(w, c, "cities").values()
+             if "Hafen" in t.get("buildings", ()) and not t.get("harbor_pillaged")}
     healthy = {i: u for i, u in troops.items() if not _wounded(u)}
     objectives = [t["p"] for key in ("cities", "units") for t in w[key].values()
                   if not t.get("loaded_in") and mode == "ATTACK" and t["p"] in visible and pair(c, t["c"]) in w["wars"]
@@ -42,8 +45,8 @@ def tactical_action(w, c, mode, target, options):
     def exposure(p):
         return sum(distance_on(w, p, e["p"]) <= UNITS[e["k"]][3] for e in enemies)
 
-    def homeward(p):
-        return exposure(p), distance(p, towns)
+    def homeward(p, havens):
+        return exposure(p), distance(p, havens), territory.get(p, (None, None))[1] != c
 
     def support(p):
         # A unit that has already attacked still participates in this engagement.
@@ -62,10 +65,12 @@ def tactical_action(w, c, mode, target, options):
         kind = order["type"]
         if uid not in healthy:
             # The engine heals unused troops. Once safe, spend no action at all.
-            if kind == "MOVE" and start not in towns and exposure(start):
+            abroad = territory.get(start, (None, None))[1] not in (None, c)
+            if kind == "MOVE" and start not in towns and (exposure(start) or abroad):
                 dest = order["to"]
-                if homeward(dest) < homeward(start):
-                    ranked.append(((1, *homeward(dest), uid, dest), order))
+                havens = ports if ports and is_water_unit(actor["k"]) else towns
+                if homeward(dest, havens) < homeward(start, havens):
+                    ranked.append(((1, *homeward(dest, havens), uid, dest), order))
             continue
         if kind == "ATTACK":
             group, enemy_id = order["target"].split(":")
@@ -77,11 +82,14 @@ def tactical_action(w, c, mode, target, options):
             if not defending and (mode != "ATTACK" or (target and foe["c"] != target)):
                 continue
             strength = support(p)
-            if not defending and strength < 2 and foe["hp"] > 1:
+            damage = attack_damage(w, c, order)
+            lethal = damage >= foe["hp"]
+            siege = group == "cities" and actor["k"] in ("Katapult", "Kriegsgaleone")
+            if not defending and strength < 2 and not lethal and not (siege and not exposure(start)):
                 continue
-            # Every fresh evaluation focuses on the same weakened target until it falls.
-            ranked.append(((0 if defending else 3, foe["hp"], -strength, order["target"],
-                            -UNITS[actor["k"]][2], uid), order))
+            # Use ranged siege to breach defenses before committing melee troops.
+            ranked.append(((0 if defending else 3, not lethal, not siege, foe["hp"], -strength,
+                            order["target"], -damage, uid), order))
         elif kind == "FORTIFY" and start in danger:
             ranked.append(((4, uid), order))
         elif kind == "MOVE" and start not in danger:

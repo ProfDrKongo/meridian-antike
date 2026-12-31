@@ -163,7 +163,7 @@ def city_work_remaining(w, c, town):
     return max(0, build_cost(w, c, item) - town.get("work", 0))
 
 def initial_world(seed, tiles) -> dict[str, Any]:
-    return dict(seed=seed,tiles=tiles,round=1,active="A",
+    return dict(seed=seed,tiles=tiles,round=1,active="A",combat_version=2,
              units={},cities={},civs={},improvements={},wars=[],offers=[],trades={},winner=None,
              rules=deepcopy(DEFAULT_RULES),barb_serial=0,war_peace={},
              diplomacy={},diplomacy_queue=[],diplomacy_event_serial=0,wonders_built={},
@@ -1271,15 +1271,21 @@ def _destinations(w, c, unit, occupied):
     if not fast:
         return first
     # A multi-step move still needs unobstructed intermediate tiles.
-    second = {q for mid in first for q in neighbors(w, mid) if open_tile(q)}
+    # Entering an enemy combat unit's control zone spends the remaining
+    # movement. Adjacent steps, attacks and retreats are still legal.
+    transit = first
+    if w.get("combat_version") == 2 and w["wars"]:
+        transit = [p for p in first if not naval.in_enemy_zoc(w, c, p)]
+    second = {q for mid in transit for q in neighbors(w, mid) if open_tile(q)}
     if kind == "Königsbote" and on_road:
-        third = {q for mid in second for q in neighbors(w, mid) if open_tile(q)}
+        third = {q for mid in second if w.get("combat_version") != 2 or not naval.in_enemy_zoc(w, c, mid)
+                 for q in neighbors(w, mid) if open_tile(q)}
         return sorted(third.union(second, first))
     return sorted(second.union(first))
 
 def _fortified_garrison(w, town):
     return any(
-        unit.get("fortified", False) and unit["c"] == town["c"] and unit["p"] == town["p"]
+        not unit.get("loaded_in") and unit.get("fortified", False) and unit["c"] == town["c"] and unit["p"] == town["p"]
         for unit in w["units"].values()
     )
 
@@ -1517,6 +1523,177 @@ def buildable(w, p):
     return result
 
 
+def _target_error(w, c, attacker, group, target, occupied):
+    if target["c"] == c:
+        return "Eigene Einheiten und Städte können nicht angegriffen werden."
+    if pair(c, target["c"]) not in w["wars"]:
+        return "Kein Krieg mit dem Zielreich. Zuerst Krieg erklären."
+    if target.get("loaded_in"):
+        return "Das Ziel ist an Bord. Greife das Schiff an."
+    reach = UNITS[attacker["k"]][3]
+    distance = distance_on(w, attacker["p"], target["p"])
+    if distance > reach:
+        return f"Ziel außerhalb der Reichweite ({distance} Felder, Reichweite {reach})."
+    if is_water_unit(attacker["k"]) and not is_water_unit(target.get("k")):
+        if not naval.coastal_bombard_power(attacker["k"]):
+            return "Dieses Schiff kann keine Landziele beschießen."
+        if not city_has_water_access(w, target):
+            return "Der Küstenbeschuss erreicht nur Ziele am Wasser."
+    if group == "cities" and target["p"] in occupied and not _fortified_garrison(w, target):
+        return "Die Garnison sperrt den Stadtangriff. Zuerst die Verteidiger angreifen."
+    return None
+
+
+def attack_error(w, c, a):
+    """Explain a rejected order without disclosing unrelated units or buildings."""
+    if w.get("winner") or c != w["active"]:
+        return "Dieses Reich ist nicht am Zug."
+    uid, ref = a.get("unit"), a.get("target")
+    u = w["units"].get(uid) if isinstance(uid, str) else None
+    if not u or u["c"] != c:
+        return "Angreifer fehlt oder gehört nicht zum eigenen Reich."
+    if u.get("loaded_in"):
+        return "Die Einheit ist an Bord. Zuerst anlanden."
+    if u.get("used"):
+        return "Die Einheit hat in diesem Zug bereits gehandelt."
+    if not UNITS[u["k"]][3]:
+        return "Diese Einheit kann nicht angreifen."
+    group, _, key = ref.partition(":") if isinstance(ref, str) else ("", "", "")
+    if group not in ("units", "cities") or key not in w[group]:
+        return "Ungültiges Angriffsziel. Einheit oder Stadt ist nicht mehr vorhanden."
+    occupied = {v["p"] for v in w["units"].values() if not v.get("loaded_in")}
+    return _target_error(w, c, u, group, w[group][key], occupied)
+
+
+def attack_damage(w, c, a):
+    """Damage of a legal attack, before clamping to remaining HP. No RNG or mutations."""
+    u = w["units"][a["unit"]]
+    key, j = a["target"].split(":")
+    v = w[key][j]
+    damage = UNITS[u["k"]][2] + maya.damage_modifier(w, u, v)
+    if is_water_unit(u["k"]):
+        spec = naval.ship_spec(u["k"])
+        if key == "units" and is_water_unit(v["k"]):
+            if naval.ship_spec(v["k"]).get("light"):
+                damage += int(spec.get("ram_bonus", 0))
+            # Persien (B): Kriegs- & Flankendoktrin (+2 Ramm-/Flankenschaden im Seekampf)
+            if c == "B":
+                damage += 2
+        else:
+            if spec.get("coastal_bombard", 0) > 0:
+                damage = int(spec["coastal_bombard"])
+            # Persien (B): +1 Bonus gegen blockierte oder küstennahe Ziele
+            if c == "B":
+                damage += 1
+    if u["k"] == "Katapult" and key == "cities":
+        damage += 2
+    if u["k"] == "Armbrustschütze":
+        damage += 1
+    if u["k"] == "Schleuderer" and (
+        canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
+        or canonical_terrain(w["tiles"][v["p"]]) == "Hügel"
+    ):
+        damage += 1
+    if u["k"] == "Makkabäer" and (
+        canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
+        or borders(w).get(u["p"], (None, None))[1] == c
+    ):
+        damage += 1
+    if has_wonder(w, c, "Terrakotta-Armee"):
+        damage += 1
+    reduction = 0
+    if w.get("grid") and key=="units" and w["tiles"][v["p"]]=="Forst":
+        reduction += 1
+    if key == "units" and is_water_unit(v["k"]) and resources.marine_resource(w, v["p"]) == "Korallenriffe":
+        reduction += 1
+    if key == "units" and v.get("fortified", False):
+        reduction += 2 if _fortified_in_own_city(w, v) else 1
+    elif key == "cities":
+        if _fortified_garrison(w, v):
+            reduction += 2
+        if "Stadtmauer" in v.get("buildings", ()):
+            reduction += 2
+        if has_wonder(w, v["c"], "Große Mauer"):
+            reduction += 2
+    # Legacy frames retain their original numerical rules during audit replay.
+    if w.get("combat_version") == 2 and w.get("grid"):
+        start, end = u["p"], v["p"]
+        source, terrain = w["tiles"][start], w["tiles"][end]
+        if not is_water_unit(u["k"]) and UNITS[u["k"]][3] == 1:
+            if key == "units" and terrain == "Hügel" and source != "Hügel" and v["k"] != "Holkan":
+                reduction += 1
+            if u["k"] in maya.CAVALRY and (terrain in ("Sumpf", "Fluss") or source in ("Sumpf", "Fluss")):
+                reduction += 1
+            # One bonus at most. Only support from a different, non-adjacent
+            # approach counts. Stacking, civilian escorts and cargo cannot flank.
+            if any(other["c"] == c and not other.get("loaded_in") and other["k"] not in CIVILIAN_UNITS
+                   and not is_water_unit(other["k"]) and UNITS[other["k"]][3] == 1
+                   and distance_on(w, other["p"], end) == 1 and distance_on(w, other["p"], start) > 1
+                   for other in w["units"].values()):
+                damage += 1
+        if key == "units" and is_water_unit(v["k"]):
+            port = w["cities"].get(str(end))
+            if (port and port["c"] == v["c"] and "Hafen" in port["buildings"]
+                    and not port.get("harbor_pillaged") and not naval.is_city_blockaded(w, port)):
+                reduction += 1
+        if key == "cities" and "Stadtmauer" in v["buildings"] and v["hp"] <= city_max_hp(w, v) // 2:
+            reduction -= 2  # A breached wall no longer absorbs subsequent blows.
+    return max(1, damage - reduction)
+
+
+
+def _evacuate_garrison(w, town):
+    """Withdraw surviving defenders one legal step or remove an encircled unit."""
+    side, pos = town["c"], town["p"]
+    blocked = {u["p"] for u in w["units"].values() if u["c"] != side and not u.get("loaded_in")}
+    blocked.add(pos)
+    adjacent = set(neighbors(w, pos))
+    land = borders(w)
+    for uid, u in sorted(owned(w, side, "units").items()):
+        if u["p"] != pos or u.get("loaded_in"):
+            continue
+        choices = adjacent.intersection(_destinations(w, side, u, blocked))
+        if not choices:
+            naval.destroy_unit_and_cargo(w, uid)
+            continue
+        def safety(p):
+            return naval.in_enemy_zoc(w, side, p), land.get(p, (None, None))[1] != side, p
+        u.update(p=min(choices, key=safety), fortified=False, used=True)
+        naval.sync_cargo_positions(w, u)
+
+
+def _capture_city(w, c, v):
+    b = v["c"]
+    modern = w.get("combat_version") == 2
+    if modern:
+        _evacuate_garrison(w, v)
+        _update_diplomacy(w, c, b, -5, f"{v['name']} wurde von {c} erobert.")
+    v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
+    v.pop("disease_measure", None)
+    v.pop("disease_science_pause", None)
+    v.pop("disease_no_work_pause", None)
+    if civic.enabled(w):
+        v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
+    if modern or civic.enabled(w):
+        for wonder in v.get("wonders", ()):
+            if wonder in w.get("wonders_built", {}):
+                w["wonders_built"][wonder]["civ"] = c
+    # Losing the Great Wall also lowers the limit in other cities.
+    for town in owned(w, b, "cities").values():
+        town["hp"] = min(town["hp"], city_max_hp(w, town))
+    for unit in w["units"].values():
+        if unit["p"] == v["p"]:
+            unit["fortified"] = False
+    if not owned(w,b,"cities"):
+        del w["civs"][b]
+        w["units"] = {i:x for i,x in w["units"].items() if x["c"]!=b}
+        w["wars"] = [x for x in w["wars"] if b not in x]
+        w["offers"] = [x for x in w["offers"] if b not in x]
+        if "trades" in w:
+            w["trades"] = {x: r for x, r in w["trades"].items() if b not in x}
+    normalize_naval_units(w)
+
+
 def legal(w,c):
     if w["winner"] or c!=w["active"]:
         return []
@@ -1580,19 +1757,11 @@ def legal(w,c):
                 and not any(unit_id!=i and other["p"]==p and not other.get("loaded_in")
                             for unit_id,other in w["units"].items())):
             opts.append(dict(type="FOUND_CITY",unit=i))
-        reach = UNITS[u["k"]][3]
-        for key in ("units","cities"):
-            for j,v in w[key].items():
-                if key == "units" and v.get("loaded_in"):
-                    continue
-                if pair(c,v["c"]) in w["wars"] and distance_on(w,p,v["p"])<=reach and reach:
-                    if is_water_unit(u["k"]) and not is_water_unit(v.get("k")):
-                        if not naval.coastal_bombard_power(u["k"]) or not city_has_water_access(w, v):
-                            continue
-                    if (key=="cities" and v["p"] in occupied
-                            and not _fortified_garrison(w,v)):
-                        continue
-                    opts.append(dict(type="ATTACK",unit=i,target=key+":"+j))
+        if UNITS[u["k"]][3] and w["wars"]:
+            for key in ("units", "cities"):
+                for j, v in w[key].items():
+                    if not _target_error(w, c, u, key, v, occupied):
+                        opts.append(dict(type="ATTACK", unit=i, target=key+":"+j))
     unit_catalog = catalog(c)
     unique = unique_buildings_for(c)
     wonders_built = w.get("wonders_built", {})
@@ -2495,53 +2664,7 @@ def apply(w,c,a):
         else:
             key,j = a["target"].split(":")
             v = w[key][j]
-            damage = UNITS[u["k"]][2] + maya.damage_modifier(w, u, v)
-            if is_water_unit(u["k"]):
-                spec = naval.ship_spec(u["k"])
-                if key == "units" and is_water_unit(v["k"]):
-                    if naval.ship_spec(v["k"]).get("light"):
-                        damage += int(spec.get("ram_bonus", 0))
-                    # Persien (B): Kriegs- & Flankendoktrin (+2 Ramm-/Flankenschaden im Seekampf)
-                    if c == "B":
-                        damage += 2
-                else:
-                    if spec.get("coastal_bombard", 0) > 0:
-                        damage = int(spec["coastal_bombard"])
-                    # Persien (B): +1 Bonus gegen blockierte oder küstennahe Ziele
-                    if c == "B":
-                        damage += 1
-            if u["k"] == "Katapult" and key == "cities":
-                damage += 2
-            if u["k"] == "Armbrustschütze":
-                damage += 1
-            if u["k"] == "Schleuderer" and (
-                canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
-                or canonical_terrain(w["tiles"][v["p"]]) == "Hügel"
-            ):
-                damage += 1
-            if u["k"] == "Makkabäer" and (
-                canonical_terrain(w["tiles"][u["p"]]) == "Hügel"
-                or borders(w).get(u["p"], (None, None))[1] == c
-            ):
-                damage += 1
-            if has_wonder(w, c, "Terrakotta-Armee"):
-                damage += 1
-            reduction = 0
-            if w.get("grid") and key=="units" and w["tiles"][v["p"]]=="Forst":
-                reduction += 1
-            if key == "units" and is_water_unit(v["k"]) and resources.marine_resource(w, v["p"]) == "Korallenriffe":
-                reduction += 1
-            if key == "units" and v.get("fortified", False):
-                reduction += 2 if _fortified_in_own_city(w, v) else 1
-            elif key == "cities":
-                if _fortified_garrison(w, v):
-                    reduction += 2
-                if "Stadtmauer" in v.get("buildings", ()):
-                    reduction += 2
-                if has_wonder(w, v["c"], "Große Mauer"):
-                    reduction += 2
-            # Fortification & walls reduce damage; a hit still deals at least one.
-            damage = max(1, damage - reduction)
+            damage = attack_damage(w, c, a)
             v["hp"] -= damage
             if v["hp"]<=0:
                 if key=="units":
@@ -2550,29 +2673,7 @@ def apply(w,c,a):
                         _record_economy_receipt(w, c, "loot", 3)
                     naval.destroy_unit_and_cargo(w, j)
                 else:
-                    b = v["c"]
-                    v.update(c=c,hp=6,build=None,work=0,buildings=[],captured=True)
-                    v.pop("disease_measure", None)
-                    v.pop("disease_science_pause", None)
-                    v.pop("disease_no_work_pause", None)
-                    if civic.enabled(w):
-                        v.update(queue=[], queueWork=[], specialists=[], culture=0, domain=[], festival_until=0)
-                        for wonder in v["wonders"]:
-                            w["wonders_built"][wonder]["civ"] = c
-                    # Losing the Great Wall also lowers the limit in other cities.
-                    for town in owned(w, b, "cities").values():
-                        town["hp"] = min(town["hp"], city_max_hp(w, town))
-                    for unit in w["units"].values():
-                        if unit["p"] == v["p"]:
-                            unit["fortified"] = False
-                    if not owned(w,b,"cities"):
-                        del w["civs"][b]
-                        w["units"] = {i:x for i,x in w["units"].items() if x["c"]!=b}
-                        w["wars"] = [x for x in w["wars"] if b not in x]
-                        w["offers"] = [x for x in w["offers"] if b not in x]
-                        if "trades" in w:
-                            w["trades"] = {x: r for x, r in w["trades"].items() if b not in x}
-                    normalize_naval_units(w)
+                    _capture_city(w, c, v)
     contracts.cleanup(w)
     remember(w, c)
     if k != "END_TURN":
@@ -2718,7 +2819,8 @@ class ActionValidator:
                     )
             if (a not in legal(w,c) and not is_legal_move_stack(w, c, a)
                     and not is_legal_research_target(w, c, a)) or (a==END and n!=len(actions)):
-                reason = move_block_reason(w, c, a)
+                reason = (attack_error(w, c, a) if isinstance(a, dict) and a.get("type") == "ATTACK"
+                          else move_block_reason(w, c, a))
                 if reason:
                     raise ValueError(f"Aktion {n} {a!s} illegal: {reason}"[:320])
                 raise ValueError(f"Aktion {n} {a!s} illegal. Prüfe Belegung, Gold, Reichweite und Verbrauch. Streiche sie."[:320])

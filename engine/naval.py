@@ -401,12 +401,14 @@ def disembark_targets(w: dict[str, Any], civ: str, ship_uid: str) -> list[int]:
     return sorted(targets)
 
 
-def _in_enemy_zoc(w: dict[str, Any], civ: str, tile: int) -> bool:
-    from engine.game import neighbors, pair
+def in_enemy_zoc(w: dict[str, Any], civ: str, tile: int) -> bool:
+    from engine.game import CIVILIAN_UNITS, neighbors, pair
     wars = w.get("wars", ())
     adj = set(neighbors(w, tile))
     for u in w.get("units", {}).values():
         if u["c"] != civ and not u.get("loaded_in") and u["p"] in adj:
+            if w.get("combat_version") == 2 and u["k"] in CIVILIAN_UNITS:
+                continue
             if pair(civ, u["c"]) in wars:
                 return True
     return False
@@ -453,7 +455,7 @@ def apply_disembark(w: dict[str, Any], civ: str, land_uid: str, target_tile: int
     in_port = is_allied_port_city(w, civ, target_tile)
     if civ != "A" and enabled(w) and not in_port and target_tile in w.get("delta", ()):
         land_u["hp"] = max(1, land_u["hp"] - 1)
-    land_u["used"] = bool(ship_u.get("used") or not in_port or _in_enemy_zoc(w, civ, target_tile))
+    land_u["used"] = bool(ship_u.get("used") or not in_port or in_enemy_zoc(w, civ, target_tile))
 
 
 def apply_disembark_all(w: dict[str, Any], civ: str, ship_uid: str, target_tile: int) -> None:

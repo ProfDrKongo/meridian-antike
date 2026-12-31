@@ -51,9 +51,14 @@ def _incoming(w, c):
 def needs_strategy(w, c):
     if not _active(w.get("plans", {}).get(c), w["round"]):
         return True
-    if any(c in war for war in w["wars"]):
-        return True
     previous = w.get("strategy_observations", {}).get(c, {})
+    fronts = sorted(war for war in w["wars"] if c in war)
+    # A running military mandate can respond tactically without calling Ollama
+    # every turn. A new front, peace or the loss of a town still invalidates it.
+    if fronts != previous.get("fronts", []):
+        return True
+    if fronts and w["plans"][c]["mode"] not in ("ATTACK", "DEFEND"):
+        return True
     return bool(
         set(previous.get("cities", ())) - owned(w, c, "cities").keys()
         or set(contacts(w, c)) - set(previous.get("contacts", w["civs"][c]["known"]))
@@ -73,6 +78,8 @@ def apply_plan(w, c, plan, actions):
         contacts=contacts(w, c), cities=sorted(owned(result, c, "cities")),
         offers=_incoming(result, c),
     )
+    if w.get("combat_version") == 2:
+        result["strategy_observations"][c]["fronts"] = sorted(war for war in w["wars"] if c in war)
     return result
 
 
@@ -521,7 +528,7 @@ def expand(w, c, plan):
         if len(actions) >= limit or len(scratch["civs"]) == 1:
             break
         if kind == "NAVAL":
-            action = _naval_action(scratch, c, options, mode)
+            action = _naval_action(scratch, c, options, mode, target)
             if action:
                 options = commit(action)
             continue

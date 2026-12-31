@@ -41,6 +41,34 @@ class HexAPI(unittest.TestCase):
                 self.assertEqual(client.get("/images/maya-transportschiff.webp").content, b"fallback")
                 self.assertEqual(client.get(f"/images/unknown.{extension}").status_code, 404)
 
+    def test_visible_foreign_population_tracks_growth_and_sight(self):
+        from engine.game import neighbors, passable, spawn
+        w = new_hex(19, human_player="E", culture=True)
+        w.update(player="E", active="B")
+        key, town = next((k, t) for k, t in w["cities"].items() if t["c"] == "B")
+        ref = "cities:" + key
+        w["units"] = {}
+        with patch.object(app, "last_reason", return_value=""):
+            def snapshot():
+                return app.view("growth", 0, "human", w, {})["v"]
+            self.assertNotIn(ref, snapshot()["visibleCityStats"])
+            scout = next(q for q in neighbors(w, town["p"]) if passable(w, q))
+            spawn(w, "E", scout, "Bote")
+            before = town["pop"]
+            for _ in range(6):
+                w = ActionValidator.run(w, "B", [END])
+                while w["active"] != "B" and not w["winner"]:
+                    w = ActionValidator.run(w, w["active"], [END])
+                town = w["cities"][key]
+                v = snapshot()
+                row = next(row for row in v["visibleEnemies"] if row[0] == ref)
+                self.assertEqual(len(row), 5)
+                self.assertEqual(v["visibleCityStats"][ref],
+                                 {"pop": town["pop"], "stage": app.culture.stage(town)})
+            self.assertGreater(town["pop"], before)
+            w["units"] = {}
+            self.assertNotIn(ref, snapshot()["visibleCityStats"])
+
     def test_favicon_is_served(self):
         with TestClient(app.app) as client:
             response = client.get("/favicon.ico")

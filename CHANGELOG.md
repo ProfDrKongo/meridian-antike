@@ -1,9 +1,19 @@
 # Änderungsprotokoll
 
+## Kampf und Belagerung
+
+- Die Schadensvorschau folgt den Kampfregeln der jeweiligen Partie. Neue Partien berücksichtigen Flanken, Kontrollzonen, Hafenschutz und Mauerdurchbrüche. Eingeschlossene Garnisonen ergeben sich, andere ziehen sich zurück.
+- Die KI nutzt laufende militärische Aufträge weiter, solange sich die Fronten nicht ändern. Sie priorisiert Belagerungswaffen und kann Verstärkung über See anlanden.
+- Aufprall, LP-Anzeige und Kampfgeräusche folgen demselben Zeitablauf. Einheitenrouten lassen sich nach Feindkontakt gezielt fortsetzen.
+
 ## Krieg im fremden Gebiet
 
 - Landeinheiten dürfen im Krieg feindliches Hoheitsgebiet betreten und von dort angreifen; Schiffe durften das bereits. Im Frieden bleibt fremdes Gebiet ohne offene Grenzen gesperrt.
 - Abgelehnte Züge nennen im Fehlertext den genauen Grund (z. B. fremdes Hoheitsgebiet, feindliche Stadt, unwegsames Gelände, fremde Einheit, Reichweite), der im UI angezeigt wird.
+
+## Fremde Stadtschilder
+
+- Sichtbare fremde Städte zeigen ihre tatsächliche Bevölkerung und Entwicklungsstufe. Bei fehlender Bevölkerungsangabe steht ein Fragezeichen im Schild.
 
 ## Maya-Schiffe
 

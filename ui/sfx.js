@@ -1,5 +1,5 @@
-// Standalone Sound Effects module for Meridian · Antike.
-// Drop into ui/sfx.js and load before game.js (or hook via window.sfx).
+import {battleCues, createBattleMixer} from './battle-audio.mjs?v=battle1'
+
 (() => {
   const FILES = {
     move: 'move.wav',
@@ -55,6 +55,38 @@
   })()
 
   let audioCtx = null
+  let battle = null
+  let unlocked = false
+  const playing = new Set()
+  const oscillators = new Set()
+  const music = document.getElementById('music')
+
+  function audible() {
+    return enabled && !masterMuted && volume > 0 && !music?.muted && music?.volume !== 0
+  }
+
+  function stopAll() {
+    battle?.stop()
+    for (const clip of playing) clip.pause()
+    playing.clear()
+    for (const oscillator of oscillators) oscillator.stop()
+    oscillators.clear()
+    lastPlayed.clear()
+  }
+
+  // Never create a suspended context on page load or queue shots until a later gesture.
+  function unlock(event) {
+    if (!event.isTrusted) return
+    unlocked = true
+    if (!audible()) return
+    const ctx = ensureCtx()
+    if (ctx?.state === 'suspended') ctx.resume().catch(() => {})
+  }
+  for (const type of ['pointerdown', 'keydown', 'click']) {
+    document.addEventListener(type, unlock, true)
+  }
+  music?.addEventListener('volumechange', () => { if (!audible()) stopAll() })
+
   function ensureCtx() {
     if (audioCtx) return audioCtx
     const Ctx = window.AudioContext || window.webkitAudioContext
@@ -63,14 +95,20 @@
     return audioCtx
   }
 
+  function trackedOscillator(ctx) {
+    const osc = ctx.createOscillator()
+    oscillators.add(osc)
+    osc.onended = () => oscillators.delete(osc)
+    return osc
+  }
+
   function playSynthCue(name) {
     const ctx = ensureCtx()
-    if (!ctx) return
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx?.state !== 'running' || oscillators.size) return
     const now = ctx.currentTime
     const gainLevel = Math.max(0.01, Math.min(1, volume))
     if (name === 'click') {
-      const osc = ctx.createOscillator()
+      const osc = trackedOscillator(ctx)
       const gain = ctx.createGain()
       osc.type = 'triangle'
       osc.frequency.setValueAtTime(620, now)
@@ -83,7 +121,7 @@
     } else if (name === 'wonder') {
       const freqs = [293.66, 369.99, 440.0, 587.33]
       freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator()
+        const osc = trackedOscillator(ctx)
         const gain = ctx.createGain()
         osc.type = 'sine'
         const start = now + idx * 0.085
@@ -113,11 +151,11 @@
   }
 
   function play(name, minGapMs = 70) {
-    if (!enabled || masterMuted || volume <= 0) return
+    if (!unlocked || !audible()) return
     const isSynth = name === 'click' || name === 'wonder'
     if (!isSynth && !FILES[name]) return
     const now = performance.now()
-    if (now - (lastPlayed.get(name) || 0) < minGapMs) return
+    if (now - (lastPlayed.get(name) ?? -Infinity) < minGapMs) return
     lastPlayed.set(name, now)
     if (isSynth) {
       playSynthCue(name)
@@ -125,12 +163,20 @@
     }
     const template = getTemplate(name)
     if (!template) return
+    if (playing.size >= 2) {
+      const oldest = playing.values().next().value
+      oldest.pause()
+      playing.delete(oldest)
+    }
     const node = template.cloneNode()
-    node.volume = Math.max(0, Math.min(1, volume * (GAIN[name] ?? 0.8)))
-    node.play().catch(() => {})
+    playing.add(node)
+    const release = () => playing.delete(node)
+    node.onended = node.onerror = release
+    node.volume = volume * (GAIN[name] ?? 0.8) * .32
+    node.play().catch(release)
   }
 
-  function playForAction(action, view) {
+  function playForAction(action, view, after, distance) {
     if (!action) return
     switch (action.type) {
       case 'MOVE':
@@ -154,12 +200,11 @@
         else if (action.mode === 'PEACE') play('peace', 150)
         break
       case 'ATTACK': {
-        const kind = view?.units?.[action.unit]?.k
-        if (kind === 'Streitwagen') play('chariot')
-        else if (kind === 'Schütze' || kind === 'Armbrustschütze') play('ranged')
-        else if (kind === 'Unsterbliche') play('sword')
-        else if (kind === 'Wache' || kind === 'Bote') play('spear')
-        else play('melee')
+        if (!unlocked || !audible() || audioCtx?.state !== 'running') return
+        const cue = battleCues(action, view, after)
+        if (!cue) return
+        battle ??= createBattleMixer(audioCtx)
+        battle.play(cue, volume, distance?.(cue.cell))
         break
       }
     }
@@ -171,11 +216,19 @@
     )
   }
 
-  function notifyTransition(prevState, nextState) {
+  function notifyTransition(prevState, nextState, distance) {
     if (!nextState) return
     if (!prevState || prevState.game !== nextState.game) {
+      stopAll()
       if (nextState.n === 0) play('newGame', 250)
       return
+    }
+    // Human actions have already sounded after a successful preview.
+    if (nextState.n > prevState.n && (nextState.mode === 'arena' || prevState.active !== nextState.player)) {
+      const actions = nextState.v?.animationActions ?? nextState.event?.actions ?? []
+      for (const action of actions) {
+        if (action.type === 'ATTACK') playForAction(action, prevState.v, nextState.v, distance)
+      }
     }
     if (nextState.winner && !prevState.winner) {
       if (nextState.mode === 'human') {
@@ -250,11 +303,13 @@
 
     checkbox.addEventListener('change', () => {
       enabled = checkbox.checked
+      if (!enabled) stopAll()
       localStorage.setItem('antike.sfx.enabled', enabled ? '1' : '0')
       if (enabled) play('move', 0)
     })
     slider.addEventListener('input', () => {
       volume = Number(slider.value)
+      if (!volume) stopAll()
       localStorage.setItem('antike.sfx.volume', String(volume))
     })
 
@@ -274,12 +329,14 @@
     playForAction,
     notifyTransition,
     mountControls,
-    isEnabled: () => enabled && !masterMuted,
+    isEnabled: audible,
     setMasterMuted(muted) {
       masterMuted = Boolean(muted)
+      if (masterMuted) stopAll()
     },
     setEnabled(next) {
       enabled = Boolean(next)
+      if (!enabled) stopAll()
       localStorage.setItem('antike.sfx.enabled', enabled ? '1' : '0')
     },
   }

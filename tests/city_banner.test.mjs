@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '../ui/vendor/three.module.js'
 import {models} from '../ui/world-models.js'
-import {drawCityBanner, formatCityBanner} from '../ui/city-banner.mjs'
+import {drawCityBanner, formatCityBanner, visibleCityFields} from '../ui/city-banner.mjs'
 
 function mockCtx() {
   const texts = []
@@ -56,6 +56,20 @@ test('formatCityBanner covers capital star, growth turns, active build, idle and
   )
   assert.equal(culture.rightTop, '♜ 18 (+3)')
   assert.equal(culture.prodText, 'Kornspeicher · 4')
+})
+
+test('visible foreign population reaches the painted badge and old frames stay unknown', () => {
+  const ref = 'cities:54'
+  const view = {visibleCityStats: {[ref]: {pop: 6, stage: 'Stadt', build: 'Wache'}}}
+  const piece = {isOwn: false, name: 'Susa', ...visibleCityFields(view, ref)}
+  assert.equal(piece.stage, 'Stadt')
+  assert.equal(formatCityBanner(piece).prodText, '–')
+  const ctx = mockCtx()
+  drawCityBanner(ctx, {piece, x: 200, y: 120, scale: 48, color: '#154ec0', canvasWidth: 400, canvasHeight: 240})
+  assert.ok(ctx.texts.some(t => t.text === '6'))
+  assert.equal(formatCityBanner(visibleCityFields({}, ref)).popText, '?')
+  assert.equal(formatCityBanner(visibleCityFields(view, 'cities:30')).popText, '?')
+  assert.equal(formatCityBanner({pop: 1}).popText, '1')
 })
 
 test('drawCityBanner renders badge, star, 2-line plate, and clamps inside canvas bounds', () => {

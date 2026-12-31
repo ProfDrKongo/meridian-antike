@@ -13,6 +13,7 @@ export function estimateCombatPreview({
   targetKind,
   target,
   baseDamage,
+  resolvedDamage,
   attackerRange = rangedUnits.has(attacker?.k) ? 2 : 1,
   attackerTile = '',
   targetTile = '',
@@ -86,7 +87,14 @@ export function estimateCombatPreview({
     }
   }
 
-  const finalDamage = Math.max(1, damage - reduction)
+  // Server knows defenses and supporting units omitted from the public tuple.
+  const estimate = Math.max(1, damage - reduction)
+  const finalDamage = Number.isSafeInteger(resolvedDamage) && resolvedDamage > 0 ? resolvedDamage : estimate
+  if (finalDamage !== estimate) {
+    const delta = finalDamage - estimate
+    const list = delta > 0 ? bonuses : reductions
+    list.push({label: 'Gefechtslage', value: Math.abs(delta)})
+  }
   const targetHpBefore = Math.max(0, Number(target?.hp) || 0)
   const targetHpAfter = Math.max(0, targetHpBefore - finalDamage)
   const lethal = targetHpBefore > 0 && targetHpAfter <= 0
@@ -145,7 +153,7 @@ export function extractMapFeedback(prevState, nextState, actions = []) {
 
   const allActions = [
     ...(actions || []),
-    ...(nextState.event?.actions || []),
+    ...(nextState.v?.animationActions || nextState.event?.actions || []),
   ]
   const attackedTargets = new Set(
     allActions.filter(action => action?.type === 'ATTACK' && action.target).map(action => action.target)
@@ -156,7 +164,8 @@ export function extractMapFeedback(prevState, nextState, actions = []) {
     if (!before) {
       floaters.push({cell: city.p, text: '✦ Neue Stadt', kind: 'found'})
     } else if (before.c !== city.c) {
-      floaters.push({cell: city.p, text: '⚔ Stadt erobert!', kind: 'capture'})
+      const lost = before.c === nextState.player && nextState.mode === 'human'
+      floaters.push({cell: city.p, text: lost ? 'Stadt verloren!' : '⚔ Stadt erobert!', kind: 'capture'})
     } else if (city.hp < before.hp) {
       floaters.push({cell: city.p, text: `−${before.hp - city.hp} LP`, kind: 'damage'})
     }

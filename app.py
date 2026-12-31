@@ -215,6 +215,14 @@ def view(game,n,mode,w,event) -> Frame:
         v["navalBonuses"] = naval.CIV_NAVAL_BONUSES
         v["shipSpecs"] = naval.SHIP_SPECS
         v["visibleMaxHp"] = {}
+        v["visibleCityStats"] = {}
+        if human:
+            from engine.game import attack_damage
+            damage: dict[str, dict[str, int]] = {}
+            for order in v.get("options", ()):
+                if order["type"] == "ATTACK":
+                    damage.setdefault(order["unit"], {})[order["target"]] = attack_damage(w, viewer, order)
+            v["attackDamage"] = damage
         if human and event.get("actor") != player:
             # Expose only commands already observable in the player's sight.
             seen = set("units:" + uid for uid in v["units"])
@@ -229,6 +237,11 @@ def view(game,n,mode,w,event) -> Frame:
         for ref, *_ in v.get("visibleEnemies", ()):
             group, key = ref.split(":", 1)
             piece = w[group][key]
+            if group == "cities":
+                stats = {"pop": piece.get("pop")}
+                if modern and stats["pop"] is not None:
+                    stats["stage"] = culture.stage(piece)
+                v["visibleCityStats"][ref] = stats
             if group == "units" and piece.get("cargo_ids"):
                 # Only a warning, never passenger identities, types or slot counts.
                 treaty = w.get("diplomacy", {}).get(diplomacy_pair_key(viewer, piece["c"]), {})

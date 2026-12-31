@@ -100,7 +100,7 @@ async function startIsolatedServer(port, dbPath) {
 from pathlib import Path
 import uvicorn
 import app
-from engine.game import new_hex, legal
+from engine.game import new_hex, legal, spawn
 from rules.catalog import base_terrain
 
 app.DB = Path(${JSON.stringify(dbPath)})
@@ -146,6 +146,14 @@ for idx, (name, pos) in enumerate(zip(extra_names, candidates)):
     }
 w["active"] = "A"
 app.save("e2e-multicity", 0, "human", w, {})
+battle = new_hex(19, human_player="E", culture=True)
+battle.update(player="E", active="E", wars=["BE"], units={})
+battle["civs"]["E"]["goal"] = "Archiv"
+for city in battle["cities"].values():
+    city["build"] = "Wache"
+spawn(battle, "E", 48, "Holkan")
+battle["cities"]["31"].update(hp=3, pop=5)
+app.save("e2e-battle", 0, "human", battle, {})
 uvicorn.run(app.app, host="127.0.0.1", port=${port}, log_level="warning")
 `
   let stderrBuf = ''
@@ -665,7 +673,8 @@ async function main() {
       if (msg.method === 'Network.responseReceived') {
         const {url, status, mimeType} = msg.params.response
         if (url.startsWith(server.baseUrl) && !url.endsWith('/favicon.ico')) {
-          if (status >= 400 && !(interceptSave500 && url.includes('broken-save-500'))) {
+          const expectedAttackError = status === 422 && url.startsWith(server.baseUrl + 'step?game=e2e-battle&n=0&preview=true')
+          if (status >= 400 && !expectedAttackError && !(interceptSave500 && url.includes('broken-save-500'))) {
             badResponses.push({url, status, mimeType})
           }
           if (url.toLowerCase().includes('.webp')) {
@@ -773,7 +782,43 @@ async function main() {
     }
     viewports.push(await runViewportChecks(send, 1366, 768, {expectMultiCity: true, checkKeyboard: true}))
 
-    // 3. Verify Save/Load HTTP 500 plain-text error feedback (no silent no-op / SyntaxError)
+    // A stale target must reach the real validator and surface in #msg.
+    await send('Runtime.evaluate', {expression: `localStorage.antike = 'e2e-battle'; location.reload();`})
+    await sleep(2000)
+    const battle = await send('Runtime.evaluate', {
+      awaitPromise: true, returnByValue: true,
+      expression: `(async () => {
+        const wait = async predicate => {
+          for (let i=0; i<80; ++i) {
+            if (predicate()) return true
+            await new Promise(resolve => setTimeout(resolve, 100))
+          }
+          return false
+        }
+        const attack = () => [...document.querySelectorAll('#choices button')].find(
+          b => !b.disabled && b.textContent.includes('Eroberung!'))
+        if (!await wait(attack)) return 'siege preview missing'
+        const original = window.fetch
+        window.fetch = (url, opts) => {
+          if (!String(url).includes('step?game=e2e-battle')) return original(url, opts)
+          window.fetch = original
+          const actions = JSON.parse(opts.body)
+          actions[0].target = 'units:Z9'
+          return original(url, {...opts, body: JSON.stringify(actions)})
+        }
+        attack().click()
+        const msg = document.getElementById('msg')
+        if (!await wait(() => msg.classList.contains('is-error') &&
+            msg.textContent.includes('422') && msg.textContent.includes('Angriffsziel'))) return msg.textContent
+        attack().click()
+        if (!await wait(() => document.getElementById('reason').textContent.includes('1/8'))) return 'retry failed'
+        return 'ok'
+      })()`,
+    })
+    if (battle.result?.result?.value !== 'ok') throw new Error('Battle: ' + JSON.stringify(battle.result))
+    await sleep(1200)
+
+    // 4. Verify Save/Load HTTP 500 plain-text error feedback (no silent no-op / SyntaxError)
     interceptSave500 = true
     await send('Fetch.enable', {patterns: [{urlPattern: '*frame?game=broken-save-500*'}]})
     await send('Runtime.evaluate', {expression: `localStorage.antike = 'broken-save-500'; location.reload();`})
@@ -808,7 +853,7 @@ async function main() {
     if (opts.json) {
       console.log(JSON.stringify({ok: failures.length === 0, failures, report}, null, 2))
     } else if (failures.length === 0) {
-      console.log(`PASS ui_e2e_smoke (1440x900 + 1366x768[3 Städte], F1–F7/Escape, Save-500) · ${webpCount} WebP-Antworten · 0 Asset-404 · 0 Console-Errors`)
+      console.log(`PASS ui_e2e_smoke (1440x900 + 1366x768[3 Städte], F1–F7/Escape, Attack-422, Save-500) · ${webpCount} WebP-Antworten · 0 Asset-404 · 0 Console-Errors`)
     } else {
       console.error('FAIL ui_e2e_smoke:')
       for (const f of failures) console.error('  -', f)

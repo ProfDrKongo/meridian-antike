@@ -1,3 +1,42 @@
+// A manual resume acknowledges contact only for this exact position and turn.
+export function routeContactKey(view, grid, unit, turn) {
+  const adjacent = new Set(adjacentCells(grid, unit.p))
+  const hostiles = (view.visibleEnemies || []).filter(([, realm, p]) =>
+    adjacent.has(p) && realm !== unit.c && (realm === 'X' ||
+      (view.wars || []).some(war => war.includes(realm) && war.includes(unit.c))))
+    .map(([ref, , p]) => ref + '@' + p).sort()
+  return hostiles.length ? [turn, unit.p, ...hostiles].join('|') : null
+}
+
+// View snapshots are replaced atomically by preview, undo and turn changes.
+// A path search visits hundreds of cells but builds these indexes only once.
+const routeIndexes = new WeakMap()
+export function routeIndex(view) {
+  let index = routeIndexes.get(view)
+  if (!index) {
+    const terrain = new Map(view.exploredTiles || [])
+    const owners = new Map()
+    for (const [p, kind, owner] of view.tiles || []) {
+      terrain.set(p, kind)
+      if (owner) owners.set(p, owner)
+    }
+    index = {terrain, owners}
+    routeIndexes.set(view, index)
+  }
+  return index
+}
+
+export function routeBorderOpen(view, unit, cell, naval) {
+  const atWar = realm => (view.wars || []).some(w => w.includes(unit.c) && w.includes(realm))
+  const open = realm => view.diplomacy?.[[unit.c, realm].sort().join('|')]?.open_borders
+  for (const [ref, realm, p] of view.visibleEnemies || []) {
+    if (p !== cell) continue
+    if (!ref.startsWith('cities:') || !naval || atWar(realm) || !open(realm)) return false
+  }
+  const owner = routeIndex(view).owners.get(cell)
+  return !owner || owner === unit.c || atWar(owner) || Boolean(open(owner))
+}
+
 export function adjacentCells(grid, index) {
   const {width, height, layout} = grid
   const row = Math.floor(index / width)

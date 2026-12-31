@@ -1,5 +1,6 @@
 /** Screen-space unit effects. Only the animation controller owns time and state. */
 import {isNavalUnitKind} from './unit-stack.mjs?v=stack3'
+import {impactPhase, releasePhase} from './world-unit-anim.mjs?v=5'
 const TAU = 2 * Math.PI
 const clamp = t => Math.max(0, Math.min(1, t))
 function ramp(t, a, b) {
@@ -165,9 +166,10 @@ export function paintUnit(ctx, {sx, sy, rect, img, p, slot}, pose = {}, scale = 
     burst(ctx, sx + f * size * .27, sy, ((2 * t) % 1 - .54) / .46, size, debris(pose.kind))
   } else if (state === 'attack' && target) {
     const tx = target[0], ty = target[1] - size * .37
+    const impact = impactPhase(ranged)
     if (ranged) projectile(ctx, sx + f * size * .16, sy - size * .55, tx, ty,
-      (t - .30) / .44, size, p.k === 'Katapult' || p.k === 'Kriegsgaleone')
-    burst(ctx, tx, ty, (t - (ranged ? .74 : .48)) / .25, size, sparks)
+      (t - releasePhase) / (impact - releasePhase), size, p.k === 'Katapult' || p.k === 'Kriegsgaleone')
+    burst(ctx, tx, ty, (t - impact) / .25, size, sparks)
   } else if (state === 'death') {
     burst(ctx, sx, sy, (t - .51) / .49, size, boat ? water : earth)
   }
